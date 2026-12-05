@@ -1,0 +1,399 @@
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { useNavigate, useParams } from 'react-router-dom';
+import QRCode from 'qrcode';
+import { Copy, Pencil, QrCode, RefreshCw, Trash2, UserPlus, X } from 'lucide-react';
+import { useCommunity } from '../../components/CommunityLayout.jsx';
+import { api, appUrl, ATTENDED, copyText, fmtDate, STATUS, STATUS_ORDER, statusLabel, useApi } from '../../lib.js';
+import { Button, ErrorBox, IconButton, Loading, Modal, PageHeader, confirmDialog, toast } from '../../components/ui.jsx';
+import { ServiceModal } from './Attendance.jsx';
+
+const NEXT = { undefined: 'present', present: 'absent', absent: 'present', late: 'absent', online: 'absent', cell: 'absent' };
+
+export default function ServiceCheck() {
+  const { sid } = useParams();
+  const { base, me, cellLabel } = useCommunity();
+  const navigate = useNavigate();
+  const { data, error, loading, reload, setData } = useApi(`${base}/services/${sid}`);
+  const { data: cells } = useApi(`${base}/cells`);
+  const [filter, setFilter] = useState(null);
+  const [menuFor, setMenuFor] = useState(null);
+  const [qrOpen, setQrOpen] = useState(false);
+  const [editOpen, setEditOpen] = useState(false);
+  const [guestName, setGuestName] = useState('');
+
+  useEffect(() => {
+    if (filter === null && data) setFilter(!me.isAdmin && me.leaderCellIds.length ? me.leaderCellIds[0] : 'all');
+  }, [data, filter, me]);
+
+  const editable = (m) => data?.editableCellIds === 'all' || (m.cell_id != null && data?.editableCellIds?.includes(m.cell_id));
+
+  const visible = useMemo(() => {
+    if (!data) return [];
+    if (filter === 'all' || filter === null) return data.members;
+    if (filter === 'none') return data.members.filter((m) => m.cell_id == null);
+    return data.members.filter((m) => m.cell_id === filter);
+  }, [data, filter]);
+
+  const groups = useMemo(() => {
+    if (filter !== 'all' || !cells) return [{ key: 'flat', title: null, members: visible }];
+    const out = cells
+      .map((c) => ({ key: c.id, title: c.name, members: visible.filter((m) => m.cell_id === c.id) }))
+      .filter((g) => g.members.length);
+    const none = visible.filter((m) => m.cell_id == null || !cells.some((c) => c.id === m.cell_id));
+    if (none.length) out.push({ key: 'none', title: `${cellLabel} 미배정`, members: none });
+    return out;
+  }, [cells, visible, filter, cellLabel]);
+
+  if (loading && !data) return <Loading />;
+  if (error && !data)
+    return (
+      <div className="page">
+        <ErrorBox error={error} onRetry={reload} />
+      </div>
+    );
+
+  const { service, records, guests } = data;
+  const counts = { present: 0, late: 0, online: 0, cell: 0, absent: 0, none: 0 };
+  for (const m of visible) counts[records[m.id]?.status || 'none']++;
+  const attended = counts.present + counts.late + counts.online;
+  const total = visible.length;
+
+  const setStatus = async (memberIds, status) => {
+    const prev = data.records;
+    const nextRecords = { ...prev };
+    for (const id of memberIds) {
+      if (status) nextRecords[id] = { ...(prev[id] || {}), status, method: 'manual' };
+      else delete nextRecords[id];
+    }
+    setData((d) => ({ ...d, records: nextRecords }));
+    try {
+      if (memberIds.length === 1)
+        await api(`${base}/services/${sid}/attendance/${memberIds[0]}`, { method: 'PUT', body: { status } });
+      else await api(`${base}/services/${sid}/attendance`, { method: 'PUT', body: { member_ids: memberIds, status } });
+    } catch (e) {
+      setData((d) => ({ ...d, records: prev }));
+      toast(e.message, 'error');
+    }
+  };
+
+  const markRest = async (status) => {
+    const ids = visible.filter((m) => editable(m) && !records[m.id]).map((m) => m.id);
+    if (!ids.length) return toast('체크하지 않은 인원이 없어요');
+    if (!(await confirmDialog(`체크하지 않은 ${ids.length}명을 ${STATUS[status].label} 처리할까요?`))) return;
+    setStatus(ids, status);
+  };
+
+  const addGuest = async (e) => {
+    e.preventDefault();
+    if (!guestName.trim()) return;
+    try {
+      const g = await api(`${base}/services/${sid}/guests`, { method: 'POST', body: { name: guestName } });
+      setData((d) => ({ ...d, guests: [...d.guests, g] }));
+      setGuestName('');
+    } catch (err) {
+      toast(err.message, 'error');
+    }
+  };
+  const removeGuest = async (g) => {
+    await api(`${base}/services/${sid}/guests/${g.id}`, { method: 'DELETE' });
+    setData((d) => ({ ...d, guests: d.guests.filter((x) => x.id !== g.id) }));
+  };
+
+  const copyReport = async () => {
+    const all = data.members;
+    const lines = [`[${service.title}] ${fmtDate(service.date)}`];
+    const allCounts = { present: 0, late: 0, online: 0, cell: 0, absent: 0 };
+    for (const m of all) if (records[m.id]) allCounts[records[m.id].status]++;
+    const att = allCounts.present + allCounts.late + allCounts.online;
+    const extra = [allCounts.late && `지각 ${allCounts.late}`, allCounts.online && `온라인 ${allCounts.online}`]
+      .filter(Boolean)
+      .join(' · ');
+    lines.push(
+      `출석 ${att}명${extra ? ` (${extra})` : ''} / 결석 ${allCounts.absent}명${guests.length ? ` / 새 얼굴 ${guests.length}명` : ''}`,
+    );
+    const groupsAll = [
+      ...(cells || []).map((c) => ({ title: c.name, members: all.filter((m) => m.cell_id === c.id) })),
+      { title: `${cellLabel} 미배정`, members: all.filter((m) => m.cell_id == null) },
+    ].filter((g) => g.members.length);
+    for (const g of groupsAll) {
+      const came = g.members.filter((m) => ATTENDED.has(records[m.id]?.status));
+      const absent = g.members.filter((m) => !ATTENDED.has(records[m.id]?.status));
+      lines.push('', `■ ${g.title} (${came.length}/${g.members.length})`);
+      if (came.length) lines.push(`출석: ${came.map((m) => m.name).join(', ')}`);
+      if (absent.length) lines.push(`미출석: ${absent.map((m) => m.name).join(', ')}`);
+    }
+    if (guests.length) lines.push('', `새 얼굴: ${guests.map((g) => g.name).join(', ')}`);
+    await copyText(lines.join('\n'));
+    toast('보고용 텍스트를 복사했어요');
+  };
+
+  const remove = async () => {
+    if (!(await confirmDialog('이 예배와 출석 기록을 삭제할까요?', { danger: true, okText: '삭제', detail: '삭제하면 되돌릴 수 없어요.' })))
+      return;
+    await api(`${base}/services/${sid}`, { method: 'DELETE' });
+    toast('삭제했어요');
+    navigate(`${base}/attendance`, { replace: true });
+  };
+
+  const cellChips = [
+    ...(me.isAdmin || !me.leaderCellIds.length ? [{ value: 'all', label: '전체' }] : []),
+    ...(cells || [])
+      .filter((c) => me.isAdmin || me.leaderCellIds.includes(c.id))
+      .map((c) => ({ value: c.id, label: c.name })),
+    ...(me.isAdmin && data.members.some((m) => m.cell_id == null) ? [{ value: 'none', label: '미배정' }] : []),
+  ];
+  if (!me.isAdmin && me.leaderCellIds.length) cellChips.push({ value: 'all', label: '전체 보기' });
+
+  return (
+    <div className="page">
+      <PageHeader
+        back={`${base}/attendance`}
+        title={service.title}
+        sub={`${fmtDate(service.date, { year: true })}${service.time ? ` · ${service.time}` : ''}${service.memo ? ` · ${service.memo}` : ''}`}
+        actions={
+          <>
+            {me.isAdmin && (
+              <Button size="sm" variant="soft" icon={QrCode} onClick={() => setQrOpen(true)}>
+                QR 출석
+              </Button>
+            )}
+            <Button size="sm" variant="secondary" icon={Copy} onClick={copyReport}>
+              보고 복사
+            </Button>
+            {me.isAdmin && <IconButton icon={Pencil} label="예배 수정" onClick={() => setEditOpen(true)} />}
+            {me.isAdmin && <IconButton icon={Trash2} label="예배 삭제" onClick={remove} />}
+          </>
+        }
+      />
+
+      <div className="check-summary">
+        <div className="chips">
+          {cellChips.map((c) => (
+            <button key={String(c.value)} className={`chip ${filter === c.value ? 'active' : ''}`} onClick={() => setFilter(c.value)}>
+              {c.label}
+            </button>
+          ))}
+        </div>
+        <div className="summary-bar" aria-hidden="true">
+          {STATUS_ORDER.map((st) => (
+            <span key={st} style={{ width: total ? `${(counts[st] / total) * 100}%` : 0, background: STATUS[st].color }} />
+          ))}
+        </div>
+        <div className="row between wrap gap-8">
+          <div className="stat-chips">
+            <span className="stat-chip strong" style={{ fontSize: 14, color: 'var(--text)' }}>
+              출석 {attended} / {total}
+            </span>
+            {STATUS_ORDER.filter((s) => s !== 'present' && counts[s]).map((s) => (
+              <span key={s} className="stat-chip">
+                <span className="dot" style={{ background: STATUS[s].color }} />
+                {statusLabel(s, cellLabel)} {counts[s]}
+              </span>
+            ))}
+            {counts.none > 0 && <span className="stat-chip muted">미체크 {counts.none}</span>}
+          </div>
+          {counts.none > 0 && (
+            <div className="row gap-6">
+              <Button size="sm" variant="ghost" onClick={() => markRest('present')}>
+                나머지 출석
+              </Button>
+              <Button size="sm" variant="ghost" onClick={() => markRest('absent')}>
+                나머지 결석
+              </Button>
+            </div>
+          )}
+        </div>
+      </div>
+
+      <p className="muted small mb-12">이름을 누르면 출석 ↔ 결석, 길게 누르면 지각 · 온라인 · {cellLabel} 모임만을 고를 수 있어요.</p>
+
+      {!data.members.length && <p className="muted">명부에 등록된 구성원이 없어요. 명부에서 먼저 구성원을 추가해 주세요.</p>}
+
+      {groups.map((g) => (
+        <div key={g.key}>
+          {g.title && (
+            <div className="cell-group-title">
+              {g.title}
+              <span className="muted small">
+                {g.members.filter((m) => ATTENDED.has(records[m.id]?.status)).length}/{g.members.length}
+              </span>
+              <span className="grow" />
+            </div>
+          )}
+          <div className="name-grid">
+            {g.members.map((m) => (
+              <NameCard
+                key={m.id}
+                member={m}
+                record={records[m.id]}
+                disabled={!editable(m)}
+                cellLabel={cellLabel}
+                onTap={() => setStatus([m.id], NEXT[records[m.id]?.status])}
+                onMenu={() => setMenuFor(m)}
+              />
+            ))}
+          </div>
+        </div>
+      ))}
+
+      <div className="section-title">
+        <h2>미등록 출석자 · 새 얼굴</h2>
+      </div>
+      <div className="card">
+        <form onSubmit={addGuest} className="row gap-8">
+          <input
+            className="input"
+            placeholder="이름을 입력하고 추가"
+            value={guestName}
+            onChange={(e) => setGuestName(e.target.value)}
+            maxLength={40}
+          />
+          <Button type="submit" icon={UserPlus} variant="secondary">
+            추가
+          </Button>
+        </form>
+        {guests.length > 0 && (
+          <div className="chips wrap mt-12">
+            {guests.map((g) => (
+              <span key={g.id} className="chip row gap-4">
+                {g.name}
+                <button className="icon-btn" style={{ width: 20, height: 20 }} aria-label={`${g.name} 삭제`} onClick={() => removeGuest(g)}>
+                  <X size={14} />
+                </button>
+              </span>
+            ))}
+          </div>
+        )}
+      </div>
+
+      {menuFor && (
+        <Modal title={menuFor.name} onClose={() => setMenuFor(null)} small>
+          <div className="status-options">
+            {STATUS_ORDER.map((st) => (
+              <button
+                key={st}
+                className={`status-opt ${records[menuFor.id]?.status === st ? 'active' : ''}`}
+                onClick={() => {
+                  setStatus([menuFor.id], st);
+                  setMenuFor(null);
+                }}
+              >
+                <span className="dot" style={{ background: STATUS[st].color }} />
+                {statusLabel(st, cellLabel)}
+              </button>
+            ))}
+            <button
+              className="status-opt"
+              onClick={() => {
+                setStatus([menuFor.id], null);
+                setMenuFor(null);
+              }}
+            >
+              <span className="dot" style={{ background: 'var(--st-none)' }} />
+              체크 해제
+            </button>
+          </div>
+        </Modal>
+      )}
+      {qrOpen && <QrModal service={service} onClose={() => setQrOpen(false)} onChange={(s) => setData((d) => ({ ...d, service: s }))} />}
+      {editOpen && (
+        <ServiceModal service={service} onClose={() => setEditOpen(false)} onSaved={(s) => setData((d) => ({ ...d, service: s }))} />
+      )}
+    </div>
+  );
+}
+
+function NameCard({ member, record, disabled, cellLabel, onTap, onMenu }) {
+  const timer = useRef(null);
+  const longPressed = useRef(false);
+  const st = record?.status;
+  const start = () => {
+    longPressed.current = false;
+    timer.current = setTimeout(() => {
+      longPressed.current = true;
+      navigator.vibrate?.(15);
+      onMenu();
+    }, 450);
+  };
+  const cancel = () => clearTimeout(timer.current);
+  return (
+    <button
+      className="name-card"
+      data-st={st || 'none'}
+      disabled={disabled}
+      onPointerDown={start}
+      onPointerUp={cancel}
+      onPointerLeave={cancel}
+      onPointerCancel={cancel}
+      onContextMenu={(e) => {
+        e.preventDefault();
+        cancel();
+        if (!longPressed.current) onMenu();
+        longPressed.current = true;
+      }}
+      onClick={() => {
+        if (longPressed.current) {
+          longPressed.current = false;
+          return;
+        }
+        onTap();
+      }}
+      title={disabled ? '담당 셀이 아니에요' : '눌러서 출석 · 길게 눌러 상태 선택'}
+    >
+      {record?.method === 'qr' && <span className="qr-tag">QR</span>}
+      <span className="nm">{member.name}</span>
+      <span className="st">{st ? statusLabel(st, cellLabel) : member.position || ' '}</span>
+    </button>
+  );
+}
+
+function QrModal({ service, onClose, onChange }) {
+  const { base } = useCommunity();
+  const [img, setImg] = useState(null);
+  const url = appUrl(`/checkin/${service.checkin_token}`);
+  useEffect(() => {
+    QRCode.toDataURL(url, { width: 640, margin: 1 }).then(setImg);
+  }, [url]);
+  const update = async (body) => {
+    const s = await api(`${base}/services/${service.id}/checkin`, { method: 'POST', body });
+    onChange(s);
+  };
+  return (
+    <Modal title="QR 출석" onClose={onClose}>
+      <div className="qr-wrap">
+        <p className="muted">구성원이 휴대폰 카메라로 QR을 찍으면 본인 이름으로 출석이 기록돼요.</p>
+        {img && <img src={img} alt="QR 출석 코드" style={{ opacity: service.checkin_open ? 1 : 0.25 }} />}
+        <p className="small muted" style={{ wordBreak: 'break-all' }}>
+          {url}
+        </p>
+        <div className="row gap-8 wrap" style={{ justifyContent: 'center' }}>
+          <Button
+            size="sm"
+            variant="secondary"
+            icon={Copy}
+            onClick={async () => {
+              await copyText(url);
+              toast('출석 링크를 복사했어요');
+            }}
+          >
+            링크 복사
+          </Button>
+          <Button size="sm" variant={service.checkin_open ? 'secondary' : 'primary'} onClick={() => update({ open: !service.checkin_open })}>
+            {service.checkin_open ? 'QR 출석 닫기' : 'QR 출석 열기'}
+          </Button>
+          <Button
+            size="sm"
+            variant="ghost"
+            icon={RefreshCw}
+            onClick={async () => {
+              if (await confirmDialog('새 QR 코드를 만들까요?', { detail: '이전 QR 코드는 더 이상 쓸 수 없어요.' })) update({ regenerate: true });
+            }}
+          >
+            새 QR
+          </Button>
+        </div>
+        <p className="muted small">QR 출석은 예배 당일에만 받을 수 있어요.</p>
+      </div>
+    </Modal>
+  );
+}

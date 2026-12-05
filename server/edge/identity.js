@@ -1,0 +1,167 @@
+/**
+ * Supabase replacement for server/identity.js. Sign-up, login, logout and password changes
+ * happen in the browser with Supabase Auth; each API request carries the user's access token
+ * (Authorization: Bearer …). The first request of a new Auth user creates their app account.
+ */
+import { Router } from 'express';
+import { createRemoteJWKSet, decodeProtectedHeader, jwtVerify } from 'npm:jose@6.2.19';
+import { q } from './db.js';
+import { env, serviceHeaders, supabaseKey } from './env.js';
+import { fail, str } from '../util.js';
+
+const SUPABASE_URL = env('SUPABASE_URL');
+const jwks = createRemoteJWKSet(new URL(`${SUPABASE_URL}/auth/v1/.well-known/jwks.json`));
+
+/** Projects still on the legacy shared JWT secret: ask the Auth server, briefly cached. */
+const userCache = new Map();
+async function fetchAuthUser(token) {
+  const hit = userCache.get(token);
+  if (hit && hit.until > Date.now()) return hit.user;
+  const res = await fetch(`${SUPABASE_URL}/auth/v1/user`, {
+    headers: { apikey: supabaseKey('publishable'), Authorization: `Bearer ${token}` },
+  });
+  const u = res.ok ? await res.json() : null;
+  const user = u?.id && u.email ? { id: u.id, email: u.email, meta: u.user_metadata || {} } : null;
+  if (userCache.size > 1000) userCache.clear();
+  userCache.set(token, { user, until: Date.now() + 60_000 });
+  return user;
+}
+
+/** The Supabase Auth user an access token belongs to, or null. */
+async function authUser(token) {
+  let header;
+  try {
+    header = decodeProtectedHeader(token);
+  } catch {
+    return null;
+  }
+  if (header.alg === 'HS256') return fetchAuthUser(token);
+  try {
+    const { payload } = await jwtVerify(token, jwks, { audience: 'authenticated' });
+    if (!payload.sub || !payload.email) return null;
+    return { id: payload.sub, email: payload.email, meta: payload.user_metadata || {} };
+  } catch {
+    return null;
+  }
+}
+
+/** The name the sign-up form or a social login left in user_metadata. */
+const metaName = (meta) => str(meta.name || meta.full_name || meta.nickname || meta.user_name || meta.preferred_username, 40);
+
+/** The app account of an Auth user, created on first use from the name given at sign-up. */
+async function appUser(au) {
+  const email = au.email.toLowerCase();
+  const row = await q.get('SELECT id, email, name, phone FROM users WHERE auth_id = ?', au.id);
+  if (row) {
+    if (row.email !== email) {
+      await q.run('UPDATE users SET email = ? WHERE id = ?', email, row.id);
+      row.email = email;
+    }
+    return row;
+  }
+  return await q.get(
+    `INSERT INTO users (auth_id, email, name, phone) VALUES (?, ?, ?, ?)
+     ON CONFLICT (email) DO UPDATE SET auth_id = excluded.auth_id
+     RETURNING id, email, name, phone`,
+    au.id,
+    email,
+    metaName(au.meta) || email.split('@')[0].slice(0, 40),
+    str(au.meta.phone, 30),
+  );
+}
+
+/** Attaches req.user when the request carries a valid Supabase access token. */
+export async function loadUser(req, _res, next) {
+  const m = /^Bearer (.+)$/.exec(req.headers.authorization || '');
+  const au = m ? await authUser(m[1]) : null;
+  if (au) req.user = await appUser(au);
+  next();
+}
+
+/**
+ * Sign-up and login happen in the browser with Supabase Auth. The API only lists the social
+ * logins that are turned on, and signs in with Naver, which Supabase Auth has no provider for.
+ */
+export const identityRouter = Router();
+
+const SOCIAL = ['kakao', 'naver', 'google', 'apple'];
+const naverConfig = () => {
+  const id = env('NAVER_CLIENT_ID');
+  const secret = env('NAVER_CLIENT_SECRET');
+  return id && secret ? { id, secret } : null;
+};
+
+/** Social logins turned on: Kakao, Google and Apple in the Auth settings, Naver by its function secrets. */
+let providerCache = null;
+async function enabledProviders() {
+  if (providerCache && providerCache.until > Date.now()) return providerCache.list;
+  let external = null;
+  try {
+    const res = await fetch(`${SUPABASE_URL}/auth/v1/settings`, { headers: { apikey: supabaseKey('publishable') } });
+    if (res.ok) external = (await res.json()).external;
+  } catch {
+    /* Auth unreachable: offer only Naver for now */
+  }
+  const list = SOCIAL.filter((p) => (p === 'naver' ? !!naverConfig() : external?.[p] === true));
+  providerCache = { list, until: Date.now() + (external ? 60_000 : 5_000) };
+  return list;
+}
+
+identityRouter.get('/providers', async (_req, res) => {
+  res.json({ providers: await enabledProviders(), naver_client_id: naverConfig()?.id || null });
+});
+
+async function authAdmin(path, body) {
+  const res = await fetch(`${SUPABASE_URL}/auth/v1/admin${path}`, {
+    method: 'POST',
+    headers: { ...serviceHeaders(), 'Content-Type': 'application/json' },
+    body: JSON.stringify(body),
+  });
+  return { status: res.status, data: await res.json().catch(() => ({})) };
+}
+
+const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
+/**
+ * Naver login: the browser comes back from Naver with a code; this trades it for the Naver
+ * profile, makes sure a Supabase Auth user with that e-mail exists (an account that already
+ * uses the e-mail is the same person), and returns a one-time token the browser turns into a
+ * Supabase session (auth.verifyOtp).
+ */
+identityRouter.post('/naver', async (req, res) => {
+  const naver = naverConfig();
+  if (!naver) fail(404, '네이버 로그인이 아직 준비되지 않았어요.');
+  const code = str(req.body.code, 512);
+  const state = str(req.body.state, 128);
+  if (!code || !state) fail(400, '네이버 로그인 정보가 올바르지 않아요. 다시 시도해 주세요.');
+
+  const tokenUrl = `https://nid.naver.com/oauth2.0/token?${new URLSearchParams({
+    grant_type: 'authorization_code',
+    client_id: naver.id,
+    client_secret: naver.secret,
+    code,
+    state,
+  })}`;
+  const token = await (await fetch(tokenUrl)).json().catch(() => ({}));
+  if (!token.access_token) fail(400, '네이버 로그인이 만료되었어요. 다시 시도해 주세요.');
+  const profile = await (await fetch('https://openapi.naver.com/v1/nid/me', { headers: { Authorization: `Bearer ${token.access_token}` } }))
+    .json()
+    .catch(() => ({}));
+  const me = profile.response;
+  if (profile.resultcode !== '00' || !me?.id) fail(502, '네이버에서 회원 정보를 받지 못했어요. 다시 시도해 주세요.');
+  const email = (str(me.email, 200) || '').toLowerCase();
+  if (!EMAIL_RE.test(email)) fail(400, '네이버 로그인에서 이메일 제공에 동의해야 가입할 수 있어요.');
+
+  const created = await authAdmin('/users', {
+    email,
+    email_confirm: true,
+    user_metadata: { name: str(me.name || me.nickname, 40) || undefined, phone: str(me.mobile, 30) || undefined },
+    app_metadata: { naver_id: me.id },
+  });
+  // 422 email_exists: the e-mail already has an account, which this login opens.
+  if (created.status >= 300 && created.status !== 422) throw new Error(`auth admin users ${created.status}: ${JSON.stringify(created.data)}`);
+  const link = await authAdmin('/generate_link', { type: 'magiclink', email });
+  const tokenHash = link.data.properties?.hashed_token ?? link.data.hashed_token;
+  if (!tokenHash) throw new Error(`auth admin generate_link ${link.status}: ${JSON.stringify(link.data)}`);
+  res.json({ token_hash: tokenHash });
+});

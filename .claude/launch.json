@@ -1,0 +1,17 @@
+{
+  "version": "0.0.1",
+  "configurations": [
+    {
+      "name": "saltybank",
+      "runtimeExecutable": "npm",
+      "runtimeArgs": ["run", "dev"],
+      "port": 5173
+    },
+    {
+      "name": "saltybank-pages-demo",
+      "runtimeExecutable": "npm",
+      "runtimeArgs": ["run", "preview:demo", "--", "--port", "4173", "--strictPort"],
+      "port": 4173
+    }
+  ]
+}

@@ -1,0 +1,160 @@
+# SaltyApp
+
+교회 공동체(교육부·청년부·셀) 운영 웹앱입니다. 회원가입부터 명부, 출석(QR 체크인 포함), 모바일 주보, 큐티, 나눔, 기도제목, 일정, 재정까지 한 곳에서 관리합니다. 휴대폰 화면에 맞춘 모바일 우선 UI이고, PC에서는 왼쪽 사이드바 레이아웃으로 바뀝니다.
+
+**주소:** https://paracleadmin.github.io/SaltyApp/
+
+같은 코드를 세 가지 방식으로 돌릴 수 있습니다.
+
+| 방식 | 계정 · 데이터 | 용도 |
+| --- | --- | --- |
+| **Supabase** (`--mode supabase`) | Supabase Auth 회원가입, Postgres에 저장 → **여러 사람이 같이 씀** | 실제 운영 (GitHub Pages + Supabase) |
+| 브라우저 데모 (`--mode demo`) | 각자 브라우저(IndexedDB)에만 저장 | 체험용 |
+| Node 서버 (`npm run dev`) | 내 PC의 SQLite 파일 | 개발 · 자체 서버 |
+
+## Supabase (회원가입 · 데이터 공유)
+
+- 화면은 GitHub Pages에 올리고, 서버는 **Supabase Edge Function `api` 하나**입니다. `server/` 의 API 코드를 그대로 묶어서(`npm run build:api`) 올립니다.
+  - DB: Supabase Postgres (`supabase/migrations/`). 테이블은 RLS를 켜고 정책을 두지 않아서, 공개 키(anon)로는 직접 못 읽고 Edge Function을 거쳐야만 읽고 씁니다. 권한 검사는 Node 서버와 같은 코드(`server/access.js` 등)가 합니다.
+  - 회원가입 · 로그인 · 비밀번호 변경/찾기: Supabase Auth (브라우저에서 `@supabase/supabase-js`). 로그인한 사람의 첫 요청 때 앱 계정(`users`)이 자동으로 만들어집니다.
+  - 소셜 로그인: 카카오 · Google · Apple 은 Supabase Auth, 네이버는 Supabase에 없어서 Edge Function 이 처리합니다 (`/auth/naver` 가 네이버 프로필로 Supabase 사용자를 만들고 일회용 로그인 토큰을 돌려줌). 대시보드에서 켠 것만 버튼으로 보입니다 (`/auth/providers`).
+  - 인증 · 비밀번호 찾기 메일의 링크는 앱의 `/auth/confirm` 을 엽니다 (메일 검사기가 링크를 미리 열어도 소모되지 않도록). 한국어 템플릿: `supabase/templates/`.
+  - 사진: Supabase Storage 공개 버킷 `uploads`.
+  - 날짜·시간은 한국 시간 기준입니다(`server/util.js` 의 `APP_TZ`).
+- `server/` 에서 바뀌는 부분만 `server/edge/` 로 바꿔 끼웁니다: `db.js`(Postgres), `platform.js`(Storage), `identity.js`(Supabase 토큰 확인).
+
+### 처음 설정
+
+1. [supabase.com](https://supabase.com) 에서 프로젝트를 만듭니다 (Region: Seoul 권장).
+2. 프로젝트 주소와 공개 키를 `.env.supabase` 에 넣습니다 (Project Settings → API). 둘 다 브라우저에 공개되는 값이라 저장소에 올려도 됩니다.
+   ```
+   VITE_SUPABASE_URL=https://<project-ref>.supabase.co
+   VITE_SUPABASE_ANON_KEY=<anon 또는 publishable 키>
+   ```
+3. 터미널에서 Supabase CLI 로그인 · 연결 후 DB와 서버를 올립니다.
+   ```powershell
+   npx supabase@3 login
+   npx supabase@3 link --project-ref <project-ref>
+   npm run deploy:db    # supabase/migrations → 테이블 만들기 (DB 비밀번호를 물어봄)
+   npm run deploy:api   # server/ → Edge Function "api"
+   ```
+4. Auth 설정(Site URL · Redirect URLs · 메일 템플릿)은 `supabase/config.jsonc` 에 있습니다. `npx supabase@3 config diff` 로 확인하고 `npx supabase@3 config push` 로 올립니다 (파일에 적힌 항목만 바뀜). 메일 템플릿은 무료 플랜에서 SMTP를 연결해야 올라갑니다.
+5. 메일 발송(SMTP) · 이메일 인증 · 소셜 로그인(카카오 · 네이버 · Google · Apple) 설정은 **[docs/login-setup.md](docs/login-setup.md)** 를 따라 대시보드에서 합니다.
+   - Supabase 기본 메일은 **프로젝트 팀원 주소로만** 보내져서, SMTP를 연결하기 전에는 Confirm email 을 꺼 두어야 다른 사람이 가입할 수 있습니다.
+6. `.env.supabase` 를 커밋해서 `main` 에 push하면 Pages 워크플로가 Supabase 버전으로 빌드합니다 (`.env.supabase` 가 없으면 브라우저 데모로 빌드).
+
+```powershell
+npm run dev:supabase     # 로컬 화면 + 실제 Supabase (http://localhost:5173/SaltyApp/)
+npm run build:supabase   # dist/ 에 Pages용 빌드
+```
+
+서버 코드(`server/`)를 고치면 `npm run deploy:api`, 테이블을 바꾸면 `supabase/migrations/` 에 새 SQL 파일을 추가하고 `npm run deploy:db` 를 실행합니다 (SQLite 쪽은 `server/schema.js` 도 같이).
+
+## GitHub Pages 데모
+
+GitHub Pages는 정적 파일만 올릴 수 있어서, 데모 빌드는 `server/` 의 API 코드를 **브라우저 안에서** 그대로 실행합니다.
+
+- `vite build --mode demo` 가 `server/` 에서 쓰는 `express`, `./db.js`, `./platform.js` 를 `src/demo/` 의 브라우저용 파일로 바꿔 끼웁니다.
+  - DB: SQLite WebAssembly(sql.js) → 변경할 때마다 브라우저 IndexedDB에 저장
+  - 로그인 세션: localStorage, 비밀번호 해시: Web Crypto PBKDF2, 이미지: data URL
+- 처음 열면 데모 공동체(소금교회 청년부)가 자동으로 만들어지고, 로그인 화면의 버튼으로 역할별 데모 계정에 바로 들어갈 수 있습니다.
+- 데이터는 그 브라우저에만 있어서 다른 사람·다른 기기와 공유되지 않습니다. 화면 위 노란 안내줄의 **초기화** 로 처음 상태로 되돌립니다.
+- `main` 에 push하면 `.github/workflows/pages.yml` 이 빌드해서 배포합니다 (`.env.supabase` 가 있으면 Supabase 버전).
+
+```powershell
+npm run dev:demo      # 데모 모드 개발 서버 (http://localhost:5173/SaltyApp/)
+npm run build:demo    # dist/ 에 Pages용 빌드 (404.html 포함 → /b/..., /join/... 같은 주소도 열림)
+npm run preview:demo  # 빌드 결과 미리보기
+```
+
+## 실행 (Node 서버)
+
+Node.js 22.5 이상이 필요합니다(내장 `node:sqlite` 사용, 별도 DB 설치 없음).
+
+```powershell
+npm install
+npm run seed   # (선택) 데모 데이터 만들기
+npm run dev    # http://localhost:5173
+```
+
+배포용 실행:
+
+```powershell
+npm run build
+npm start      # dist/ 를 서빙, 기본 포트 5173 (PORT 환경변수로 변경)
+```
+
+### 데모 계정 (`npm run seed` 로 생성, 로컬 테스트 전용)
+
+| 역할 | 이메일 | 비밀번호 |
+| --- | --- | --- |
+| 관리자 (사역자) | demo@saltybank.test | demo1234 |
+| 셀 리더 (사랑셀) | leader@saltybank.test | demo1234 |
+| 구성원 (사랑셀) | member@saltybank.test | demo1234 |
+
+데이터를 처음 상태로 되돌리려면 서버를 끄고 `data/` 폴더를 지운 뒤 `npm run seed` 를 다시 실행하세요.
+
+## 기능
+
+| 영역 | 내용 |
+| --- | --- |
+| 회원가입 · 로그인 | 이메일/비밀번호(영문+숫자 8자 이상), 약관 동의, 내 정보·비밀번호 변경. Supabase 버전은 이메일 인증·인증 메일 재발송·비밀번호 찾기, 카카오 · 네이버 · Google · Apple 로그인 |
+| 시작하기 | 공동체 만들기(유형 선택 → 교회/공동체 이름, 소그룹 명칭 셀/반/목장…) 또는 초대 코드로 참여 |
+| 초대 | 6자리 초대 코드 · 링크 · QR, 코드 재발급. 가입자는 명부의 같은 이름(+연락처)과 자동 연결 |
+| 권한 | 관리자 / 셀 리더(셀의 리더로 지정되면 자동) / 구성원. 리더는 담당 셀만 출석 체크 |
+| 명부 | 추가·수정·보관함·삭제, 역할 태그, 생일, CSV 가져오기(엑셀 붙여넣기 가능, 최대 1,000명)·내보내기 |
+| 셀(반) 관리 | 셀 만들기, 리더 지정, 구성원 배정, 지난 편성 보관 |
+| 출석 | 예배 만들기(자주 쓰는 예배 템플릿), 이름 탭으로 출석↔결석, 길게 눌러 지각·온라인·셀 모임만·결석, 나머지 일괄 처리, 새 얼굴(미등록 출석자), 보고용 텍스트 복사 |
+| QR 체크인 | 예배별 QR 표시 → 구성원이 휴대폰 카메라로 찍어 본인 출석(시작 10분 후 지각), 열기/닫기, 재발급 |
+| 출석 통계 | 4주~6개월 평균 출석률·인원, 예배별 막대 그래프, 셀별 출석률, 3주 이상 연속 결석자, 성실 출석자 TOP 10 |
+| 출석 시트 | 구성원 × 예배 표, 칸을 눌러 상태 변경, CSV 내보내기 |
+| 큐티 | 관리자가 날짜별 본문·말씀·묵상 질문 등록, 구성원 묵상 작성(공개/나만 보기), 함께 나눈 묵상 |
+| 나눔 | 글·사진 게시, 아멘 반응, 댓글 |
+| 기도제목 | 공개 범위(전체 / 우리 셀 / 셀 리더만 / 사역자만), 익명, 함께 기도하기, 응답 표시 |
+| 일정 | 월간 달력, 여러 날 일정, 시작·끝 시간, 색상, 공개 범위(전체 / 리더만 / 나만 보기), 구성원 생일 자동 표시 |
+| 하루 일정 | 00:00~23:59 하루 시간표. 일정이 시간 막대로 표시되고 겹치는 일정은 나란히, 24시간 한눈에 보기 막대, 현재 시각 선, 빈 시간을 눌러 바로 추가, 새 창으로 열기 |
+| 모바일 주보 | 블록 편집(설교·본문·예배 순서·찬양 콘티·광고·글·이미지/악보), 실시간 미리보기, 지난 주보 복사, 발행 → 공개 링크·QR, 주보 아카이브 검색 |
+| 재정 | 월별 수입·지출, 분류, 영수증 사진, 예산 연결과 사용률, CSV 내보내기 (관리자 전용) |
+
+## 구조
+
+```
+server/            Express API (Node 서버 · 브라우저 데모 · Supabase Edge Function이 같이 씀)
+  index.js         Node 서버 진입점 (개발 모드는 Vite 미들웨어 내장, 한 포트로 동작)
+  api.js           API 라우터 조립
+  schema.js        테이블 정의 (SQLite)
+  db.js            DB 헬퍼 (node:sqlite, data/app.db). q.get/all/run · tx 는 모두 async
+  pg.js            같은 SQL을 Postgres에서 돌리는 변환 (? → $1, RETURNING id)
+  platform.js      Node 전용 부분 (비밀번호 해시 · 업로드 파일 저장)
+  identity.js      이메일 회원가입 · 로그인 · 세션 쿠키 (Node · 데모)
+  auth.js          /auth/me, 로그인 확인
+  edge/            Supabase용 교체 파일 (db · platform · identity) 과 Edge Function 진입점
+  access.js        공동체 권한 (관리자 / 리더 / 구성원)
+  community.js     공동체 · 초대 · 사용자 권한 · 명부 · 셀
+  attendance.js    예배 · 출석 · 통계 · 시트 · QR 체크인
+  content.js       홈 · 큐티 · 나눔 · 기도제목 · 일정 · 주보
+  finance.js       재정 · 예산
+  seedData.js      데모 데이터 (seed.js 와 브라우저 데모가 같이 씀)
+src/               React (Vite) 화면
+  account.js       회원가입 · 로그인 · 비밀번호 (Supabase 버전은 Supabase Auth)
+  supabase.js      Supabase 클라이언트 (Supabase 빌드에만 포함)
+  demo/            GitHub Pages 데모용 브라우저 백엔드 (sql.js · IndexedDB · Express 호환 라우터)
+supabase/          Supabase CLI 설정(config.jsonc) · DB 마이그레이션 · 메일 템플릿 · Edge Function "api" (app.js 는 build:api 가 생성)
+docs/login-setup.md  SMTP · 소셜 로그인 설정 방법
+  pages/           로그인·가입·시작하기·초대·체크인·공개 주보
+  pages/c/         공동체 안의 화면들
+  components/      레이아웃(사이드바/하단 탭), UI 컴포넌트, 주보 렌더러
+```
+
+## 아직 없는 것
+
+- Google 스프레드시트 / Google 캘린더 연동, 푸시·카카오 알림톡
+- 앱스토어용 네이티브 앱 (현재는 모바일 웹. 홈 화면에 추가해서 쓸 수 있음)
+- 유료 요금제·결제, 학부모 계정, 성경 퀴즈·마라톤, 설문·회의록, 공동체 홈페이지 만들기, AI 큐티 업로드
+- 비밀번호 찾기(이메일 발송)는 Supabase 버전에만 있음
+
+## 운영 시 참고
+
+- HTTPS로 배포하면 `COOKIE_SECURE=1` 을 설정하세요.
+- 데이터 위치는 `DATA_DIR` 환경변수로 바꿀 수 있습니다. 지금 폴더는 OneDrive 동기화 대상이라, 실제 운영 DB는 동기화되지 않는 경로에 두는 것이 안전합니다.
+- 업로드 이미지(영수증·주보 이미지·나눔 사진)는 `data/uploads/` (Supabase는 Storage `uploads` 버킷)에 추측하기 어려운 파일명으로 저장되고 로그인 없이 URL로 열립니다.

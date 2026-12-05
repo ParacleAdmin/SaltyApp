@@ -1,0 +1,36 @@
+{
+  "$schema": "https://supabase.com/schemas/config/v1.json",
+  // Settings this app keeps in code for the hosted project (Salty_APP). `npx supabase@3 config push`
+  // changes only the properties declared here; see the changes first with `npx supabase@3 config diff`.
+  // Everything else stays in the dashboard: SMTP, Confirm email, social login keys, rate limits.
+  "project_id": "SaltyApp",
+
+  "auth": {
+    // E-mail links and social logins may only lead back to these addresses.
+    // site_url must end with "/": the e-mail templates add "auth/confirm" to it.
+    "site_url": "https://paracleadmin.github.io/SaltyApp/",
+    "additional_redirect_urls": ["https://paracleadmin.github.io/SaltyApp/**", "http://localhost:5173/SaltyApp/**"],
+    "email": {
+      // Korean e-mails whose links open /auth/confirm in the app (see src/account.js confirmEmailLink).
+      "template": {
+        "confirmation": {
+          "subject": "[SaltyApp] 이메일 인증을 완료해 주세요",
+          "content_path": "./supabase/templates/confirmation.html"
+        },
+        "recovery": {
+          "subject": "[SaltyApp] 비밀번호 재설정 안내",
+          "content_path": "./supabase/templates/recovery.html"
+        }
+      }
+    }
+  },
+
+  "functions": {
+    "api": {
+      "enabled": true,
+      // The function checks the user's token itself (server/edge/identity.js).
+      "verify_jwt": false,
+      "entrypoint": "./functions/api/index.ts"
+    }
+  }
+}

@@ -1,0 +1,76 @@
+import { Navigate, Route, Routes } from 'react-router-dom';
+import { Logout, RequireAuth, homePath, useAuth } from './auth.jsx';
+import { Loading } from './components/ui.jsx';
+import CommunityLayout from './components/CommunityLayout.jsx';
+import Landing from './pages/Landing.jsx';
+import { EmailConfirm, ForgotPassword, Login, NaverCallback, ResetPassword, Signup } from './pages/Auth.jsx';
+import Start from './pages/Start.jsx';
+import Join from './pages/Join.jsx';
+import Checkin from './pages/Checkin.jsx';
+import PublicBulletin from './pages/PublicBulletin.jsx';
+import Me from './pages/Me.jsx';
+import NotFound from './pages/NotFound.jsx';
+import Home from './pages/c/Home.jsx';
+import Attendance from './pages/c/Attendance.jsx';
+import ServiceCheck from './pages/c/ServiceCheck.jsx';
+import AttendanceStats from './pages/c/AttendanceStats.jsx';
+import AttendanceSheet from './pages/c/AttendanceSheet.jsx';
+import Qt from './pages/c/Qt.jsx';
+import Board from './pages/c/Board.jsx';
+import Prayers from './pages/c/Prayers.jsx';
+import Calendar from './pages/c/Calendar.jsx';
+import DayTimeline from './pages/c/DayTimeline.jsx';
+import Bulletins from './pages/c/Bulletins.jsx';
+import BulletinEdit from './pages/c/BulletinEdit.jsx';
+import Members from './pages/c/Members.jsx';
+import Cells from './pages/c/Cells.jsx';
+import Finance from './pages/c/Finance.jsx';
+import Settings from './pages/c/Settings.jsx';
+import More from './pages/c/More.jsx';
+
+function Root() {
+  const { user, communities, ready } = useAuth();
+  if (!ready) return <Loading />;
+  if (!user) return <Landing />;
+  return <Navigate to={homePath(communities)} replace />;
+}
+
+export default function App() {
+  return (
+    <Routes>
+      <Route path="/" element={<Root />} />
+      <Route path="/login" element={<Login />} />
+      <Route path="/signup" element={<Signup />} />
+      <Route path="/forgot-password" element={<ForgotPassword />} />
+      <Route path="/reset-password" element={<ResetPassword />} />
+      <Route path="/auth/confirm" element={<EmailConfirm />} />
+      <Route path="/oauth/naver" element={<NaverCallback />} />
+      <Route path="/logout" element={<Logout />} />
+      <Route path="/join/:code" element={<Join />} />
+      <Route path="/b/:slug" element={<PublicBulletin />} />
+      <Route path="/start" element={<RequireAuth><Start /></RequireAuth>} />
+      <Route path="/checkin/:token" element={<RequireAuth><Checkin /></RequireAuth>} />
+      <Route path="/me" element={<RequireAuth><Me /></RequireAuth>} />
+      <Route path="/c/:cid" element={<RequireAuth><CommunityLayout /></RequireAuth>}>
+        <Route index element={<Home />} />
+        <Route path="attendance" element={<Attendance />} />
+        <Route path="attendance/stats" element={<AttendanceStats />} />
+        <Route path="attendance/sheet" element={<AttendanceSheet />} />
+        <Route path="attendance/:sid" element={<ServiceCheck />} />
+        <Route path="qt" element={<Qt />} />
+        <Route path="board" element={<Board />} />
+        <Route path="prayers" element={<Prayers />} />
+        <Route path="calendar" element={<Calendar />} />
+        <Route path="day" element={<DayTimeline />} />
+        <Route path="bulletins" element={<Bulletins />} />
+        <Route path="bulletins/:bid" element={<BulletinEdit />} />
+        <Route path="members" element={<Members />} />
+        <Route path="cells" element={<Cells />} />
+        <Route path="finance" element={<Finance />} />
+        <Route path="settings" element={<Settings />} />
+        <Route path="more" element={<More />} />
+      </Route>
+      <Route path="*" element={<NotFound />} />
+    </Routes>
+  );
+}

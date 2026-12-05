@@ -1,0 +1,546 @@
+import { Router } from 'express';
+import { q } from './db.js';
+import { canSeePrayer, own, requireAdmin } from './access.js';
+import { addDays, fail, isDate, localDate, localStamp, randomToken, required, saveImage, str } from './util.js';
+
+/* Mounted under /api/c/:cid (community already loaded). */
+export const contentRouter = Router({ mergeParams: true });
+
+/* ---------- home dashboard ---------- */
+
+async function upcomingBirthdays(cid, days) {
+  const today = localDate();
+  const window = new Map();
+  for (let i = 0; i < days; i++) {
+    const d = addDays(today, i);
+    window.set(d.slice(5), d);
+  }
+  return (await q
+    .all("SELECT id, name, birthday, cell_id FROM members WHERE community_id = ? AND archived = 0 AND birthday IS NOT NULL", cid))
+    .filter((m) => window.has(m.birthday.slice(-5)))
+    .map((m) => ({ id: m.id, name: m.name, date: window.get(m.birthday.slice(-5)) }))
+    .sort((a, b) => a.date.localeCompare(b.date));
+}
+
+/** Events overlapping [from, to] that the caller may see (private ones only for their author). */
+async function visibleEvents(req, from, to) {
+  return (await q
+    .all(
+      `SELECT * FROM events
+       WHERE community_id = ? AND start_date <= ? AND end_date >= ? AND (private = 0 OR created_by = ?)
+       ORDER BY start_date, start_time IS NOT NULL, start_time, time`,
+      req.c.id,
+      to,
+      from,
+      req.user.id,
+    ))
+    .filter((e) => !e.leaders_only || req.isAdmin || req.isLeader);
+}
+
+contentRouter.get('/home', async (req, res) => {
+  const today = localDate();
+  const qt = await q.get('SELECT id, date, title, passage FROM qts WHERE community_id = ? AND date = ?', req.c.id, today);
+  const qtDone = qt ? !!await q.get('SELECT 1 FROM qt_notes WHERE qt_id = ? AND user_id = ?', qt.id, req.user.id) : false;
+  const bulletin = await q.get(
+    'SELECT id, title, date, slug FROM bulletins WHERE community_id = ? AND published = 1 ORDER BY date DESC, id DESC LIMIT 1',
+    req.c.id,
+  );
+  let lastService = null;
+  if (req.isAdmin || req.isLeader) {
+    lastService = await q.get(
+      `SELECT s.id, s.title, s.date,
+         COUNT(CASE WHEN a.status IN ('present','late','online') THEN 1 END) AS attended, COUNT(a.member_id) AS checked,
+         (SELECT COUNT(*) FROM guests g WHERE g.service_id = s.id) AS guests
+       FROM services s LEFT JOIN attendance a ON a.service_id = s.id
+       WHERE s.community_id = ? AND s.date <= ? GROUP BY s.id, s.title, s.date ORDER BY s.date DESC, s.id DESC LIMIT 1`,
+      req.c.id,
+      today,
+    );
+  }
+  const posts = await q.all(
+    `SELECT p.id, p.body, p.created_at, u.name AS author FROM posts p JOIN users u ON u.id = p.user_id
+     WHERE p.community_id = ? ORDER BY p.id DESC LIMIT 3`,
+    req.c.id,
+  );
+  const prayers = (await q
+    .all('SELECT * FROM prayers WHERE community_id = ? AND answered = 0 ORDER BY id DESC LIMIT 50', req.c.id))
+    .filter((p) => canSeePrayer(req, p)).length;
+  res.json({
+    today,
+    qt: qt ? { ...qt, done: qtDone } : null,
+    bulletin,
+    lastService,
+    events: (await visibleEvents(req, today, addDays(today, 30))).slice(0, 5),
+    birthdays: await upcomingBirthdays(req.c.id, 7),
+    posts,
+    openPrayers: prayers,
+  });
+});
+
+/* ---------- Q.T ---------- */
+
+contentRouter.get('/qts', async (req, res) => {
+  const month = /^\d{4}-\d{2}$/.test(req.query.month) ? req.query.month : localDate().slice(0, 7);
+  res.json(
+    await q.all(
+      `SELECT t.id, t.date, t.title, t.passage,
+         (SELECT COUNT(*) FROM qt_notes n WHERE n.qt_id = t.id) AS note_count,
+         CASE WHEN EXISTS (SELECT 1 FROM qt_notes n WHERE n.qt_id = t.id AND n.user_id = ?) THEN 1 ELSE 0 END AS done
+       FROM qts t WHERE t.community_id = ? AND substr(t.date, 1, 7) = ? ORDER BY t.date`,
+      req.user.id,
+      req.c.id,
+      month,
+    ),
+  );
+});
+
+contentRouter.get('/qts/date/:date', async (req, res) => {
+  if (!isDate(req.params.date)) fail(400, '날짜 형식이 올바르지 않아요.');
+  const qt = await q.get('SELECT * FROM qts WHERE community_id = ? AND date = ?', req.c.id, req.params.date);
+  if (!qt) return res.json({ qt: null, notes: [], mine: null });
+  const notes = await q.all(
+    `SELECT n.id, n.body, n.shared, n.updated_at, n.user_id, u.name AS author
+     FROM qt_notes n JOIN users u ON u.id = n.user_id WHERE n.qt_id = ? ORDER BY n.updated_at`,
+    qt.id,
+  );
+  res.json({
+    qt,
+    mine: notes.find((n) => n.user_id === req.user.id) || null,
+    notes: notes.filter((n) => n.user_id !== req.user.id && n.shared && n.body),
+    doneCount: notes.length,
+  });
+});
+
+contentRouter.put('/qts/date/:date', requireAdmin, async (req, res) => {
+  if (!isDate(req.params.date)) fail(400, '날짜 형식이 올바르지 않아요.');
+  const passage = required(req.body.passage, '본문', 100);
+  await q.run(
+    `INSERT INTO qts (community_id, date, title, passage, body, question, created_by) VALUES (?, ?, ?, ?, ?, ?, ?)
+     ON CONFLICT (community_id, date) DO UPDATE SET title = excluded.title, passage = excluded.passage,
+       body = excluded.body, question = excluded.question`,
+    req.c.id,
+    req.params.date,
+    str(req.body.title, 100),
+    passage,
+    str(req.body.body, 20000),
+    str(req.body.question, 2000),
+    req.user.id,
+  );
+  res.json(await q.get('SELECT * FROM qts WHERE community_id = ? AND date = ?', req.c.id, req.params.date));
+});
+
+contentRouter.delete('/qts/:id', requireAdmin, async (req, res) => {
+  const qt = await own(req, 'qts', req.params.id);
+  await q.run('DELETE FROM qts WHERE id = ?', qt.id);
+  res.json({ ok: true });
+});
+
+contentRouter.put('/qts/:id/note', async (req, res) => {
+  const qt = await own(req, 'qts', req.params.id);
+  await q.run(
+    `INSERT INTO qt_notes (qt_id, user_id, body, shared, updated_at) VALUES (?, ?, ?, ?, ?)
+     ON CONFLICT (qt_id, user_id) DO UPDATE SET body = excluded.body, shared = excluded.shared,
+       updated_at = excluded.updated_at`,
+    qt.id,
+    req.user.id,
+    str(req.body.body, 5000) || '',
+    req.body.shared === false ? 0 : 1,
+    localStamp(),
+  );
+  res.json({ ok: true });
+});
+
+contentRouter.delete('/qts/:id/note', async (req, res) => {
+  const qt = await own(req, 'qts', req.params.id);
+  await q.run('DELETE FROM qt_notes WHERE qt_id = ? AND user_id = ?', qt.id, req.user.id);
+  res.json({ ok: true });
+});
+
+/* ---------- board ---------- */
+
+contentRouter.get('/posts', async (req, res) => {
+  const before = Number(req.query.before) || 2147483647; // largest Postgres integer
+  const posts = await q.all(
+    `SELECT p.*, u.name AS author,
+       (SELECT COUNT(*) FROM reactions r WHERE r.post_id = p.id) AS amen,
+       CASE WHEN EXISTS (SELECT 1 FROM reactions r WHERE r.post_id = p.id AND r.user_id = ?) THEN 1 ELSE 0 END AS reacted
+     FROM posts p JOIN users u ON u.id = p.user_id
+     WHERE p.community_id = ? AND p.id < ? ORDER BY p.id DESC LIMIT 20`,
+    req.user.id,
+    req.c.id,
+    before,
+  );
+  for (const p of posts) {
+    p.comments = await q.all(
+      `SELECT c.id, c.body, c.created_at, c.user_id, u.name AS author FROM comments c
+       JOIN users u ON u.id = c.user_id WHERE c.post_id = ? ORDER BY c.id`,
+      p.id,
+    );
+    p.mine = p.user_id === req.user.id;
+  }
+  res.json(posts);
+});
+
+contentRouter.post('/posts', async (req, res) => {
+  const body = required(req.body.body, '내용', 5000);
+  const image = await saveImage(req.body.image);
+  const { id } = await q.run(
+    'INSERT INTO posts (community_id, user_id, body, image) VALUES (?, ?, ?, ?)',
+    req.c.id,
+    req.user.id,
+    body,
+    image,
+  );
+  res.status(201).json({ id });
+});
+
+contentRouter.delete('/posts/:id', async (req, res) => {
+  const p = await own(req, 'posts', req.params.id);
+  if (p.user_id !== req.user.id && !req.isAdmin) fail(403, '작성자만 삭제할 수 있어요.');
+  await q.run('DELETE FROM posts WHERE id = ?', p.id);
+  res.json({ ok: true });
+});
+
+contentRouter.post('/posts/:id/react', async (req, res) => {
+  const p = await own(req, 'posts', req.params.id);
+  const had = await q.get('SELECT 1 FROM reactions WHERE post_id = ? AND user_id = ?', p.id, req.user.id);
+  if (had) await q.run('DELETE FROM reactions WHERE post_id = ? AND user_id = ?', p.id, req.user.id);
+  else await q.run('INSERT INTO reactions (post_id, user_id) VALUES (?, ?)', p.id, req.user.id);
+  res.json({ reacted: !had, amen: (await q.get('SELECT COUNT(*) n FROM reactions WHERE post_id = ?', p.id)).n });
+});
+
+contentRouter.post('/posts/:id/comments', async (req, res) => {
+  const p = await own(req, 'posts', req.params.id);
+  const { id } = await q.run(
+    'INSERT INTO comments (post_id, user_id, body) VALUES (?, ?, ?)',
+    p.id,
+    req.user.id,
+    required(req.body.body, '댓글', 1000),
+  );
+  res.status(201).json({ id });
+});
+
+contentRouter.delete('/comments/:id', async (req, res) => {
+  const c = await q.get(
+    'SELECT c.* FROM comments c JOIN posts p ON p.id = c.post_id WHERE c.id = ? AND p.community_id = ?',
+    Number(req.params.id),
+    req.c.id,
+  );
+  if (!c) fail(404, '댓글을 찾을 수 없어요.');
+  if (c.user_id !== req.user.id && !req.isAdmin) fail(403, '작성자만 삭제할 수 있어요.');
+  await q.run('DELETE FROM comments WHERE id = ?', c.id);
+  res.json({ ok: true });
+});
+
+/* ---------- prayer requests ---------- */
+
+const SCOPES = ['all', 'cell', 'leader', 'pastor'];
+
+contentRouter.get('/prayers', async (req, res) => {
+  const rows = await q.all(
+    `SELECT p.*, u.name AS author, c.name AS cell_name,
+       (SELECT COUNT(*) FROM prayer_marks k WHERE k.prayer_id = p.id) AS prayed,
+       CASE WHEN EXISTS (SELECT 1 FROM prayer_marks k WHERE k.prayer_id = p.id AND k.user_id = ?) THEN 1 ELSE 0 END AS iprayed
+     FROM prayers p JOIN users u ON u.id = p.user_id LEFT JOIN cells c ON c.id = p.cell_id
+     WHERE p.community_id = ? ORDER BY p.answered, p.id DESC LIMIT 200`,
+    req.user.id,
+    req.c.id,
+  );
+  const out = [];
+  for (const p of rows.filter((p) => canSeePrayer(req, p))) {
+    const mine = p.user_id === req.user.id;
+    out.push({
+      ...p,
+      mine,
+      author: p.anonymous && !mine ? '익명' : p.author,
+      user_id: p.anonymous && !mine ? null : p.user_id,
+      prayers: mine
+        ? (
+            await q.all(
+              'SELECT u.name FROM prayer_marks k JOIN users u ON u.id = k.user_id WHERE k.prayer_id = ? ORDER BY k.created_at',
+              p.id,
+            )
+          ).map((r) => r.name)
+        : undefined,
+    });
+  }
+  res.json(out);
+});
+
+contentRouter.post('/prayers', async (req, res) => {
+  const scope = SCOPES.includes(req.body.scope) ? req.body.scope : 'all';
+  if ((scope === 'cell' || scope === 'leader') && !req.myCellId)
+    fail(400, `소속된 ${req.c.cell_label}이 없어서 이 공개 범위를 쓸 수 없어요.`);
+  const { id } = await q.run(
+    'INSERT INTO prayers (community_id, user_id, cell_id, body, scope, anonymous) VALUES (?, ?, ?, ?, ?, ?)',
+    req.c.id,
+    req.user.id,
+    req.myCellId,
+    required(req.body.body, '기도제목', 2000),
+    scope,
+    req.body.anonymous ? 1 : 0,
+  );
+  res.status(201).json({ id });
+});
+
+contentRouter.patch('/prayers/:id', async (req, res) => {
+  const p = await own(req, 'prayers', req.params.id);
+  if (p.user_id !== req.user.id) fail(403, '작성자만 수정할 수 있어요.');
+  await q.run(
+    'UPDATE prayers SET body = ?, answered = ? WHERE id = ?',
+    req.body.body !== undefined ? required(req.body.body, '기도제목', 2000) : p.body,
+    req.body.answered !== undefined ? (req.body.answered ? 1 : 0) : p.answered,
+    p.id,
+  );
+  res.json({ ok: true });
+});
+
+contentRouter.delete('/prayers/:id', async (req, res) => {
+  const p = await own(req, 'prayers', req.params.id);
+  if (p.user_id !== req.user.id && !req.isAdmin) fail(403, '작성자만 삭제할 수 있어요.');
+  await q.run('DELETE FROM prayers WHERE id = ?', p.id);
+  res.json({ ok: true });
+});
+
+contentRouter.post('/prayers/:id/pray', async (req, res) => {
+  const p = await own(req, 'prayers', req.params.id);
+  if (!canSeePrayer(req, p)) fail(404, '항목을 찾을 수 없어요.');
+  const had = await q.get('SELECT 1 FROM prayer_marks WHERE prayer_id = ? AND user_id = ?', p.id, req.user.id);
+  if (had) await q.run('DELETE FROM prayer_marks WHERE prayer_id = ? AND user_id = ?', p.id, req.user.id);
+  else await q.run('INSERT INTO prayer_marks (prayer_id, user_id) VALUES (?, ?)', p.id, req.user.id);
+  res.json({ iprayed: !had, prayed: (await q.get('SELECT COUNT(*) n FROM prayer_marks WHERE prayer_id = ?', p.id)).n });
+});
+
+/* ---------- calendar ---------- */
+
+contentRouter.get('/events', async (req, res) => {
+  const from = isDate(req.query.from) ? req.query.from : localDate().slice(0, 8) + '01';
+  const to = isDate(req.query.to) ? req.query.to : addDays(from, 41);
+  const events = await visibleEvents(req, from, to);
+  const birthdays = [];
+  const members = await q.all(
+    'SELECT id, name, birthday FROM members WHERE community_id = ? AND archived = 0 AND birthday IS NOT NULL',
+    req.c.id,
+  );
+  for (let d = from; d <= to; d = addDays(d, 1)) {
+    for (const m of members) if (m.birthday.slice(-5) === d.slice(5)) birthdays.push({ id: m.id, name: m.name, date: d });
+  }
+  res.json({ events, birthdays });
+});
+
+const TIME_RE = /^([01]\d|2[0-3]):[0-5]\d$/;
+const toMinutes = (t) => Number(t.slice(0, 2)) * 60 + Number(t.slice(3, 5));
+const fromMinutes = (m) => `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`;
+
+/**
+ * Validated event columns, in the order the INSERT/UPDATE below use.
+ * start_time applies to start_date and end_time to end_date; no start_time = all-day.
+ * Admins write community events; everyone else can only keep private ("나만 보기") ones.
+ */
+function eventInput(req) {
+  const body = req.body;
+  const start = isDate(body.start_date) ? body.start_date : fail(400, '시작일을 입력해 주세요.');
+  const end = isDate(body.end_date) && body.end_date >= start ? body.end_date : start;
+  let startTime = null;
+  let endTime = null;
+  if (body.start_time) {
+    if (!TIME_RE.test(body.start_time)) fail(400, '시작 시간을 확인해 주세요.');
+    startTime = body.start_time;
+    if (body.end_time) {
+      if (!TIME_RE.test(body.end_time)) fail(400, '끝나는 시간을 확인해 주세요.');
+      endTime = body.end_time;
+    } else if (end === start) {
+      endTime = fromMinutes(Math.min(toMinutes(startTime) + 60, 23 * 60 + 59));
+    }
+    if (end === start && toMinutes(endTime) <= toMinutes(startTime)) fail(400, '끝나는 시간이 시작 시간보다 늦어야 해요.');
+  }
+  const isPrivate = !req.isAdmin || !!body.private;
+  return {
+    isPrivate,
+    values: [
+      required(body.title, '일정 이름', 60),
+      start,
+      end,
+      startTime ? null : str(body.time, 20), // the old free-text time only stays on all-day events
+      startTime,
+      endTime,
+      str(body.location, 100),
+      str(body.memo, 2000),
+      !isPrivate && body.leaders_only ? 1 : 0,
+      isPrivate ? 1 : 0,
+      str(body.color, 20),
+    ],
+  };
+}
+
+/** Private events belong to their author; community events to the admins. */
+async function editableEvent(req) {
+  const e = await own(req, 'events', req.params.id);
+  if (e.private ? e.created_by !== req.user.id : !req.isAdmin) fail(403, '이 일정을 바꿀 권한이 없어요.');
+  return e;
+}
+
+contentRouter.post('/events', async (req, res) => {
+  const { values } = eventInput(req);
+  const { id } = await q.run(
+    `INSERT INTO events (title, start_date, end_date, time, start_time, end_time, location, memo, leaders_only, private, color,
+       community_id, created_by)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    ...values,
+    req.c.id,
+    req.user.id,
+  );
+  res.status(201).json(await q.get('SELECT * FROM events WHERE id = ?', id));
+});
+
+contentRouter.patch('/events/:id', async (req, res) => {
+  const e = await editableEvent(req);
+  const { isPrivate, values } = eventInput(req);
+  await q.run(
+    `UPDATE events SET title = ?, start_date = ?, end_date = ?, time = ?, start_time = ?, end_time = ?, location = ?, memo = ?,
+       leaders_only = ?, private = ?, color = ?
+     WHERE id = ?`,
+    ...values,
+    e.id,
+  );
+  // An admin turning a community event into a private one becomes its owner, so it stays visible to them.
+  if (isPrivate && !e.private) await q.run('UPDATE events SET created_by = ? WHERE id = ?', req.user.id, e.id);
+  res.json(await q.get('SELECT * FROM events WHERE id = ?', e.id));
+});
+
+contentRouter.delete('/events/:id', async (req, res) => {
+  const e = await editableEvent(req);
+  await q.run('DELETE FROM events WHERE id = ?', e.id);
+  res.json({ ok: true });
+});
+
+/* ---------- bulletins ---------- */
+
+const BLOCK_TYPES = ['scripture', 'sermon', 'order', 'songs', 'notice', 'text', 'image'];
+
+/** Validated bulletin blocks; image blocks are stored, so this is async. */
+async function cleanBlocks(blocks) {
+  if (!Array.isArray(blocks)) return [];
+  return Promise.all(blocks.slice(0, 60).map(async (b) => {
+    if (!BLOCK_TYPES.includes(b?.type)) fail(400, '알 수 없는 블록이에요.');
+    const out = { id: str(b.id, 40) || randomToken(6), type: b.type, title: str(b.title, 100) };
+    switch (b.type) {
+      case 'scripture':
+        return { ...out, reference: str(b.reference, 100), text: str(b.text, 5000) };
+      case 'sermon':
+        return { ...out, sermonTitle: str(b.sermonTitle, 100), preacher: str(b.preacher, 40), reference: str(b.reference, 100) };
+      case 'order':
+        return {
+          ...out,
+          items: (Array.isArray(b.items) ? b.items : []).slice(0, 40).map((i) => ({ label: str(i.label, 40), person: str(i.person, 60) })),
+        };
+      case 'songs':
+        return {
+          ...out,
+          items: (Array.isArray(b.items) ? b.items : []).slice(0, 30).map((i) => ({ title: str(i.title, 80), key: str(i.key, 10), note: str(i.note, 100) })),
+        };
+      case 'notice':
+        return { ...out, items: (Array.isArray(b.items) ? b.items : []).slice(0, 40).map((i) => str(i, 1000)).filter(Boolean) };
+      case 'text':
+        return { ...out, body: str(b.body, 10000) };
+      case 'image':
+        return { ...out, url: await saveImage(b.url), caption: str(b.caption, 200) };
+    }
+  }));
+}
+
+const DEFAULT_BLOCKS = () => [
+  { id: randomToken(6), type: 'sermon', title: '말씀', sermonTitle: '', preacher: '', reference: '' },
+  { id: randomToken(6), type: 'scripture', title: '본문 말씀', reference: '', text: '' },
+  {
+    id: randomToken(6),
+    type: 'order',
+    title: '예배 순서',
+    items: ['찬양', '대표기도', '성경봉독', '설교', '봉헌', '광고', '축도'].map((label) => ({ label, person: '' })),
+  },
+  { id: randomToken(6), type: 'songs', title: '찬양 콘티', items: [{ title: '', key: '', note: '' }] },
+  { id: randomToken(6), type: 'notice', title: '광고', items: [''] },
+];
+
+contentRouter.get('/bulletins', async (req, res) => {
+  res.json(
+    (await q.all(
+      `SELECT id, title, date, published, slug, updated_at, blocks FROM bulletins
+       WHERE community_id = ? ${req.isAdmin ? '' : 'AND published = 1'} ORDER BY date DESC, id DESC`,
+      req.c.id,
+    )).map((b) => {
+      const blocks = JSON.parse(b.blocks);
+      const sermon = blocks.find((x) => x.type === 'sermon');
+      const scripture = blocks.find((x) => x.type === 'scripture');
+      return {
+        ...b,
+        blocks: undefined,
+        sermonTitle: sermon?.sermonTitle || null,
+        reference: sermon?.reference || scripture?.reference || null,
+      };
+    }),
+  );
+});
+
+contentRouter.post('/bulletins', requireAdmin, async (req, res) => {
+  let blocks = DEFAULT_BLOCKS();
+  let title = str(req.body.title, 60) || '주일 예배';
+  if (req.body.copy_from) {
+    const src = await own(req, 'bulletins', req.body.copy_from);
+    blocks = JSON.parse(src.blocks).map((b) => ({ ...b, id: randomToken(6) }));
+    title = str(req.body.title, 60) || src.title;
+  }
+  const date = isDate(req.body.date) ? req.body.date : localDate();
+  const { id } = await q.run(
+    'INSERT INTO bulletins (community_id, title, date, blocks, slug, created_by) VALUES (?, ?, ?, ?, ?, ?)',
+    req.c.id,
+    title,
+    date,
+    JSON.stringify(blocks),
+    randomToken(9),
+    req.user.id,
+  );
+  res.status(201).json({ id });
+});
+
+contentRouter.get('/bulletins/:id', async (req, res) => {
+  const b = await own(req, 'bulletins', req.params.id);
+  if (!b.published && !req.isAdmin) fail(404, '주보를 찾을 수 없어요.');
+  res.json({ ...b, blocks: JSON.parse(b.blocks) });
+});
+
+contentRouter.put('/bulletins/:id', requireAdmin, async (req, res) => {
+  const b = await own(req, 'bulletins', req.params.id);
+  await q.run(
+    'UPDATE bulletins SET title = ?, date = ?, blocks = ?, updated_at = ? WHERE id = ?',
+    required(req.body.title, '예배 이름', 60),
+    isDate(req.body.date) ? req.body.date : b.date,
+    JSON.stringify(await cleanBlocks(req.body.blocks)),
+    localStamp(),
+    b.id,
+  );
+  const nb = await q.get('SELECT * FROM bulletins WHERE id = ?', b.id);
+  res.json({ ...nb, blocks: JSON.parse(nb.blocks) });
+});
+
+contentRouter.post('/bulletins/:id/publish', requireAdmin, async (req, res) => {
+  const b = await own(req, 'bulletins', req.params.id);
+  await q.run('UPDATE bulletins SET published = ? WHERE id = ?', req.body.published === false ? 0 : 1, b.id);
+  res.json({ ok: true, published: req.body.published !== false, slug: b.slug });
+});
+
+contentRouter.delete('/bulletins/:id', requireAdmin, async (req, res) => {
+  const b = await own(req, 'bulletins', req.params.id);
+  await q.run('DELETE FROM bulletins WHERE id = ?', b.id);
+  res.json({ ok: true });
+});
+
+/* ---------- public bulletin (no login) ---------- */
+
+export const publicBulletinRouter = Router();
+publicBulletinRouter.get('/:slug', async (req, res) => {
+  const b = await q.get('SELECT * FROM bulletins WHERE slug = ? AND published = 1', String(req.params.slug));
+  if (!b) fail(404, '주보를 찾을 수 없어요.');
+  const c = await q.get('SELECT name, church_name FROM communities WHERE id = ?', b.community_id);
+  res.json({ title: b.title, date: b.date, updated_at: b.updated_at, blocks: JSON.parse(b.blocks), community: c });
+});

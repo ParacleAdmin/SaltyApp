@@ -1,0 +1,232 @@
+/** Database schema, shared by the Node server (node:sqlite) and the browser demo (sql.js). */
+export const SCHEMA = `
+CREATE TABLE IF NOT EXISTS users (
+  id INTEGER PRIMARY KEY,
+  email TEXT NOT NULL UNIQUE COLLATE NOCASE,
+  password_hash TEXT NOT NULL,
+  name TEXT NOT NULL,
+  phone TEXT,
+  created_at TEXT NOT NULL DEFAULT (datetime('now','localtime'))
+);
+
+CREATE TABLE IF NOT EXISTS sessions (
+  token TEXT PRIMARY KEY,
+  user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  expires_at TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS communities (
+  id INTEGER PRIMARY KEY,
+  name TEXT NOT NULL,
+  church_name TEXT,
+  kind TEXT,
+  cell_label TEXT NOT NULL DEFAULT '셀',
+  invite_code TEXT NOT NULL UNIQUE,
+  created_by INTEGER REFERENCES users(id) ON DELETE SET NULL,
+  created_at TEXT NOT NULL DEFAULT (datetime('now','localtime'))
+);
+
+CREATE TABLE IF NOT EXISTS cells (
+  id INTEGER PRIMARY KEY,
+  community_id INTEGER NOT NULL REFERENCES communities(id) ON DELETE CASCADE,
+  name TEXT NOT NULL,
+  leader_member_id INTEGER REFERENCES members(id) ON DELETE SET NULL,
+  sort INTEGER NOT NULL DEFAULT 0,
+  archived INTEGER NOT NULL DEFAULT 0,
+  created_at TEXT NOT NULL DEFAULT (datetime('now','localtime'))
+);
+
+CREATE TABLE IF NOT EXISTS members (
+  id INTEGER PRIMARY KEY,
+  community_id INTEGER NOT NULL REFERENCES communities(id) ON DELETE CASCADE,
+  name TEXT NOT NULL,
+  phone TEXT,
+  birthday TEXT,
+  gender TEXT,
+  position TEXT,
+  cell_id INTEGER REFERENCES cells(id) ON DELETE SET NULL,
+  memo TEXT,
+  user_id INTEGER REFERENCES users(id) ON DELETE SET NULL,
+  archived INTEGER NOT NULL DEFAULT 0,
+  created_at TEXT NOT NULL DEFAULT (datetime('now','localtime'))
+);
+CREATE INDEX IF NOT EXISTS idx_members_c ON members(community_id);
+
+CREATE TABLE IF NOT EXISTS memberships (
+  community_id INTEGER NOT NULL REFERENCES communities(id) ON DELETE CASCADE,
+  user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  role TEXT NOT NULL DEFAULT 'member',
+  member_id INTEGER REFERENCES members(id) ON DELETE SET NULL,
+  joined_at TEXT NOT NULL DEFAULT (datetime('now','localtime')),
+  PRIMARY KEY (community_id, user_id)
+);
+
+CREATE TABLE IF NOT EXISTS services (
+  id INTEGER PRIMARY KEY,
+  community_id INTEGER NOT NULL REFERENCES communities(id) ON DELETE CASCADE,
+  title TEXT NOT NULL,
+  date TEXT NOT NULL,
+  time TEXT,
+  memo TEXT,
+  checkin_token TEXT UNIQUE,
+  checkin_open INTEGER NOT NULL DEFAULT 1,
+  created_by INTEGER REFERENCES users(id) ON DELETE SET NULL,
+  created_at TEXT NOT NULL DEFAULT (datetime('now','localtime'))
+);
+CREATE INDEX IF NOT EXISTS idx_services_c ON services(community_id, date);
+
+CREATE TABLE IF NOT EXISTS attendance (
+  service_id INTEGER NOT NULL REFERENCES services(id) ON DELETE CASCADE,
+  member_id INTEGER NOT NULL REFERENCES members(id) ON DELETE CASCADE,
+  status TEXT NOT NULL,
+  method TEXT NOT NULL DEFAULT 'manual',
+  checked_by INTEGER REFERENCES users(id) ON DELETE SET NULL,
+  checked_at TEXT NOT NULL DEFAULT (datetime('now','localtime')),
+  PRIMARY KEY (service_id, member_id)
+);
+
+CREATE TABLE IF NOT EXISTS guests (
+  id INTEGER PRIMARY KEY,
+  service_id INTEGER NOT NULL REFERENCES services(id) ON DELETE CASCADE,
+  name TEXT NOT NULL,
+  note TEXT,
+  created_at TEXT NOT NULL DEFAULT (datetime('now','localtime'))
+);
+
+CREATE TABLE IF NOT EXISTS bulletins (
+  id INTEGER PRIMARY KEY,
+  community_id INTEGER NOT NULL REFERENCES communities(id) ON DELETE CASCADE,
+  title TEXT NOT NULL,
+  date TEXT NOT NULL,
+  blocks TEXT NOT NULL DEFAULT '[]',
+  published INTEGER NOT NULL DEFAULT 0,
+  slug TEXT NOT NULL UNIQUE,
+  created_by INTEGER REFERENCES users(id) ON DELETE SET NULL,
+  created_at TEXT NOT NULL DEFAULT (datetime('now','localtime')),
+  updated_at TEXT NOT NULL DEFAULT (datetime('now','localtime'))
+);
+
+CREATE TABLE IF NOT EXISTS qts (
+  id INTEGER PRIMARY KEY,
+  community_id INTEGER NOT NULL REFERENCES communities(id) ON DELETE CASCADE,
+  date TEXT NOT NULL,
+  title TEXT,
+  passage TEXT,
+  body TEXT,
+  question TEXT,
+  created_by INTEGER REFERENCES users(id) ON DELETE SET NULL,
+  created_at TEXT NOT NULL DEFAULT (datetime('now','localtime')),
+  UNIQUE (community_id, date)
+);
+
+CREATE TABLE IF NOT EXISTS qt_notes (
+  id INTEGER PRIMARY KEY,
+  qt_id INTEGER NOT NULL REFERENCES qts(id) ON DELETE CASCADE,
+  user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  body TEXT NOT NULL DEFAULT '',
+  shared INTEGER NOT NULL DEFAULT 1,
+  created_at TEXT NOT NULL DEFAULT (datetime('now','localtime')),
+  updated_at TEXT NOT NULL DEFAULT (datetime('now','localtime')),
+  UNIQUE (qt_id, user_id)
+);
+
+CREATE TABLE IF NOT EXISTS posts (
+  id INTEGER PRIMARY KEY,
+  community_id INTEGER NOT NULL REFERENCES communities(id) ON DELETE CASCADE,
+  user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  body TEXT NOT NULL,
+  image TEXT,
+  created_at TEXT NOT NULL DEFAULT (datetime('now','localtime'))
+);
+
+CREATE TABLE IF NOT EXISTS comments (
+  id INTEGER PRIMARY KEY,
+  post_id INTEGER NOT NULL REFERENCES posts(id) ON DELETE CASCADE,
+  user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  body TEXT NOT NULL,
+  created_at TEXT NOT NULL DEFAULT (datetime('now','localtime'))
+);
+
+CREATE TABLE IF NOT EXISTS reactions (
+  post_id INTEGER NOT NULL REFERENCES posts(id) ON DELETE CASCADE,
+  user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  PRIMARY KEY (post_id, user_id)
+);
+
+CREATE TABLE IF NOT EXISTS prayers (
+  id INTEGER PRIMARY KEY,
+  community_id INTEGER NOT NULL REFERENCES communities(id) ON DELETE CASCADE,
+  user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  cell_id INTEGER REFERENCES cells(id) ON DELETE SET NULL,
+  body TEXT NOT NULL,
+  scope TEXT NOT NULL DEFAULT 'all',
+  anonymous INTEGER NOT NULL DEFAULT 0,
+  answered INTEGER NOT NULL DEFAULT 0,
+  created_at TEXT NOT NULL DEFAULT (datetime('now','localtime'))
+);
+
+CREATE TABLE IF NOT EXISTS prayer_marks (
+  prayer_id INTEGER NOT NULL REFERENCES prayers(id) ON DELETE CASCADE,
+  user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  created_at TEXT NOT NULL DEFAULT (datetime('now','localtime')),
+  PRIMARY KEY (prayer_id, user_id)
+);
+
+CREATE TABLE IF NOT EXISTS events (
+  id INTEGER PRIMARY KEY,
+  community_id INTEGER NOT NULL REFERENCES communities(id) ON DELETE CASCADE,
+  title TEXT NOT NULL,
+  start_date TEXT NOT NULL,
+  end_date TEXT NOT NULL,
+  time TEXT,                -- old free-text time ("저녁 8시"); new events use start_time/end_time
+  start_time TEXT,          -- HH:MM on start_date; NULL = all-day
+  end_time TEXT,            -- HH:MM on end_date
+  location TEXT,
+  memo TEXT,
+  leaders_only INTEGER NOT NULL DEFAULT 0,
+  private INTEGER NOT NULL DEFAULT 0, -- only visible to created_by
+  color TEXT,
+  created_by INTEGER REFERENCES users(id) ON DELETE SET NULL,
+  created_at TEXT NOT NULL DEFAULT (datetime('now','localtime'))
+);
+
+CREATE TABLE IF NOT EXISTS budgets (
+  id INTEGER PRIMARY KEY,
+  community_id INTEGER NOT NULL REFERENCES communities(id) ON DELETE CASCADE,
+  name TEXT NOT NULL,
+  amount INTEGER NOT NULL DEFAULT 0,
+  year INTEGER NOT NULL,
+  created_at TEXT NOT NULL DEFAULT (datetime('now','localtime'))
+);
+
+CREATE TABLE IF NOT EXISTS finance (
+  id INTEGER PRIMARY KEY,
+  community_id INTEGER NOT NULL REFERENCES communities(id) ON DELETE CASCADE,
+  type TEXT NOT NULL,
+  date TEXT NOT NULL,
+  amount INTEGER NOT NULL,
+  category TEXT,
+  budget_id INTEGER REFERENCES budgets(id) ON DELETE SET NULL,
+  memo TEXT,
+  receipt TEXT,
+  created_by INTEGER REFERENCES users(id) ON DELETE SET NULL,
+  created_at TEXT NOT NULL DEFAULT (datetime('now','localtime'))
+);
+CREATE INDEX IF NOT EXISTS idx_finance_c ON finance(community_id, date);
+`;
+
+/** Columns added after the first release: [table, column, definition]. */
+const ADDED_COLUMNS = [
+  ['events', 'start_time', 'TEXT'],
+  ['events', 'end_time', 'TEXT'],
+  ['events', 'private', 'INTEGER NOT NULL DEFAULT 0'],
+];
+
+/** Brings an existing database up to date. `q` is the db.js helper (Node or browser). */
+export async function migrate(q) {
+  for (const [table, column, def] of ADDED_COLUMNS) {
+    if (!(await q.all(`PRAGMA table_info(${table})`)).some((c) => c.name === column)) {
+      await q.run(`ALTER TABLE ${table} ADD COLUMN ${column} ${def}`);
+    }
+  }
+}

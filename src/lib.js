@@ -1,0 +1,268 @@
+import { useCallback, useEffect, useRef, useState } from 'react';
+
+export class ApiError extends Error {
+  constructor(status, message) {
+    super(message);
+    this.status = status;
+  }
+}
+
+/** True in the browser-only demo build, where the backend runs inside the browser. */
+export const IS_DEMO = import.meta.env.MODE === 'demo';
+/** True in the Supabase build: Supabase Auth for accounts, the Edge Function "api" as the server. */
+export const IS_SUPABASE = import.meta.env.MODE === 'supabase';
+export const SUPABASE_URL = import.meta.env.VITE_SUPABASE_URL;
+export const SUPABASE_KEY = import.meta.env.VITE_SUPABASE_ANON_KEY;
+if (IS_SUPABASE && !(SUPABASE_URL && SUPABASE_KEY)) {
+  throw new Error('VITE_SUPABASE_URL / VITE_SUPABASE_ANON_KEY가 없어요. .env.supabase를 확인해 주세요.');
+}
+/** The app's base path without the trailing slash ('' locally, '/SaltyApp' on GitHub Pages). */
+export const BASE_PATH = import.meta.env.BASE_URL.replace(/\/$/, '');
+/** Absolute URL of an in-app path, for links shared outside the app (QR codes, invites). */
+export const appUrl = (path) => `${location.origin}${BASE_PATH}${path}`;
+
+async function send(path, method, body) {
+  const json = body !== undefined ? { 'Content-Type': 'application/json' } : {};
+  const payload = body !== undefined ? JSON.stringify(body) : undefined;
+  if (import.meta.env.MODE === 'supabase') {
+    const { accessToken } = await import('./supabase.js');
+    const token = await accessToken();
+    return fetch(`${SUPABASE_URL}/functions/v1/api${path}`, {
+      method,
+      headers: { ...json, apikey: SUPABASE_KEY, ...(token ? { Authorization: `Bearer ${token}` } : {}) },
+      body: payload,
+    });
+  }
+  return fetch(`/api${path}`, { method, headers: json, body: payload, credentials: 'same-origin' });
+}
+
+export async function api(path, { method = 'GET', body } = {}) {
+  if (import.meta.env.MODE === 'demo') {
+    // Written out (not IS_DEMO) so other builds drop the in-browser backend entirely.
+    const { demoRequest } = await import('./demo/backend.js');
+    const { status, data } = await demoRequest(path, { method, body });
+    if (status >= 400) throw new ApiError(status, data?.error || '요청을 처리하지 못했어요.');
+    return data;
+  }
+  let res;
+  try {
+    res = await send(path, method, body);
+  } catch {
+    throw new ApiError(0, '서버에 연결하지 못했어요. 인터넷 연결을 확인해 주세요.');
+  }
+  let data = null;
+  try {
+    data = await res.json();
+  } catch {
+    /* empty body */
+  }
+  if (!res.ok) throw new ApiError(res.status, data?.error || '요청을 처리하지 못했어요.');
+  return data;
+}
+
+/** Fetches `path` (skips when null) and exposes { data, error, loading, reload, setData }. */
+export function useApi(path) {
+  const [state, setState] = useState({ data: null, error: null, loading: false, path: null });
+  const seq = useRef(0);
+  const load = useCallback(
+    async (quiet = false) => {
+      if (!path) return;
+      const n = ++seq.current;
+      if (!quiet) setState((s) => ({ ...s, loading: true, error: null }));
+      try {
+        const data = await api(path);
+        if (n === seq.current) setState({ data, error: null, loading: false, path });
+      } catch (error) {
+        if (n === seq.current) setState((s) => ({ ...s, error, loading: false, path }));
+      }
+    },
+    [path],
+  );
+  useEffect(() => {
+    load();
+  }, [load]);
+  const setData = useCallback((fn) => setState((s) => ({ ...s, data: typeof fn === 'function' ? fn(s.data) : fn })), []);
+  return {
+    data: state.data,
+    error: state.error,
+    // Also "loading" for the first render after `path` changes, before the effect has started the request.
+    loading: !!path && (state.loading || state.path !== path),
+    reload: () => load(true),
+    setData,
+  };
+}
+
+/* ---------- dates ---------- */
+
+const pad = (n) => String(n).padStart(2, '0');
+export const toDateStr = (d) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+export const today = () => toDateStr(new Date());
+export const isDateStr = (s) => typeof s === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(s) && !Number.isNaN(parseDate(s).getTime());
+export function parseDate(s) {
+  const [y, m, d] = s.split('-').map(Number);
+  return new Date(y, m - 1, d);
+}
+export function addDays(s, n) {
+  const d = parseDate(s);
+  d.setDate(d.getDate() + n);
+  return toDateStr(d);
+}
+const WD = ['일', '월', '화', '수', '목', '금', '토'];
+export function fmtDate(s, { year = false, weekday = true } = {}) {
+  if (!s) return '';
+  const d = parseDate(s.slice(0, 10));
+  const y = year || d.getFullYear() !== new Date().getFullYear() ? `${d.getFullYear()}년 ` : '';
+  return `${y}${d.getMonth() + 1}월 ${d.getDate()}일${weekday ? ` (${WD[d.getDay()]})` : ''}`;
+}
+export const fmtShort = (s) => {
+  const d = parseDate(s.slice(0, 10));
+  return `${d.getMonth() + 1}/${d.getDate()}`;
+};
+export const weekday = (s) => WD[parseDate(s).getDay()];
+
+/* ---------- event times ---------- */
+
+/** "HH:MM" ⇄ minutes after midnight. */
+export const toMinutes = (t) => Number(t.slice(0, 2)) * 60 + Number(t.slice(3, 5));
+export const fromMinutes = (m) => `${pad(Math.floor(m / 60))}:${pad(m % 60)}`;
+
+/** "1시간 30분" */
+export function fmtDuration(min) {
+  const h = Math.floor(min / 60);
+  const m = min % 60;
+  return [h && `${h}시간`, m && `${m}분`].filter(Boolean).join(' ') || '0분';
+}
+
+/**
+ * When an event happens. start_time belongs to start_date and end_time to end_date;
+ * events without start_time are all-day (old events may carry a free-text `time` instead).
+ * `dates: false` leaves out the date of a one-day event.
+ */
+export function eventWhen(e, { dates = true } = {}) {
+  if (e.end_date !== e.start_date) {
+    const from = `${fmtDate(e.start_date)}${e.start_time ? ` ${e.start_time}` : ''}`;
+    const to = `${fmtDate(e.end_date)}${e.end_time ? ` ${e.end_time}` : ''}`;
+    return `${from} ~ ${to}${e.time ? ` · ${e.time}` : ''}`;
+  }
+  const time = e.start_time ? `${e.start_time} – ${e.end_time}` : e.time || '하루 종일';
+  return dates ? `${fmtDate(e.start_date)} · ${time}` : time;
+}
+export function nextSunday(from = today()) {
+  const d = parseDate(from);
+  d.setDate(d.getDate() + ((7 - d.getDay()) % 7));
+  return toDateStr(d);
+}
+export function timeAgo(dt) {
+  if (!dt) return '';
+  const t = new Date(dt.replace(' ', 'T'));
+  const diff = (Date.now() - t.getTime()) / 1000;
+  if (diff < 60) return '방금';
+  if (diff < 3600) return `${Math.floor(diff / 60)}분 전`;
+  if (diff < 86400) return `${Math.floor(diff / 3600)}시간 전`;
+  if (diff < 86400 * 7) return `${Math.floor(diff / 86400)}일 전`;
+  return fmtDate(dt.slice(0, 10), { weekday: false });
+}
+
+/* ---------- numbers ---------- */
+
+export const won = (n) => `${Math.round(n || 0).toLocaleString('ko-KR')}원`;
+export const pct = (r) => (r == null ? '-' : `${Math.round(r * 100)}%`);
+
+/* ---------- misc ---------- */
+
+export async function copyText(text) {
+  try {
+    await navigator.clipboard.writeText(text);
+    return true;
+  } catch {
+    const ta = document.createElement('textarea');
+    ta.value = text;
+    document.body.appendChild(ta);
+    ta.select();
+    const ok = document.execCommand('copy');
+    ta.remove();
+    return ok;
+  }
+}
+
+/** Reads an image file and downsizes it to a JPEG data URL (keeps uploads small). */
+export function imageToDataUrl(file, maxDim = 1600) {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onerror = () => reject(new Error('파일을 읽지 못했어요.'));
+    reader.onload = () => {
+      const img = new Image();
+      img.onerror = () => reject(new Error('이미지 파일만 올릴 수 있어요.'));
+      img.onload = () => {
+        const scale = Math.min(1, maxDim / Math.max(img.width, img.height));
+        const canvas = document.createElement('canvas');
+        canvas.width = Math.round(img.width * scale);
+        canvas.height = Math.round(img.height * scale);
+        canvas.getContext('2d').drawImage(img, 0, 0, canvas.width, canvas.height);
+        resolve(canvas.toDataURL('image/jpeg', 0.85));
+      };
+      img.src = reader.result;
+    };
+    reader.readAsDataURL(file);
+  });
+}
+
+export function downloadCsv(filename, rows) {
+  const esc = (v) => {
+    const s = v == null ? '' : String(v);
+    return /[",\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
+  };
+  const csv = '﻿' + rows.map((r) => r.map(esc).join(',')).join('\r\n');
+  const url = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8' }));
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = filename;
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
+/** Minimal CSV parser (handles quotes, commas, CRLF). */
+export function parseCsv(text) {
+  const rows = [];
+  let row = [];
+  let cur = '';
+  let quoted = false;
+  text = text.replace(/^﻿/, '');
+  for (let i = 0; i < text.length; i++) {
+    const ch = text[i];
+    if (quoted) {
+      if (ch === '"' && text[i + 1] === '"') {
+        cur += '"';
+        i++;
+      } else if (ch === '"') quoted = false;
+      else cur += ch;
+    } else if (ch === '"') quoted = true;
+    else if (ch === ',' || ch === '\t') {
+      row.push(cur);
+      cur = '';
+    } else if (ch === '\n' || ch === '\r') {
+      if (ch === '\r' && text[i + 1] === '\n') i++;
+      row.push(cur);
+      rows.push(row);
+      row = [];
+      cur = '';
+    } else cur += ch;
+  }
+  if (cur || row.length) {
+    row.push(cur);
+    rows.push(row);
+  }
+  return rows.filter((r) => r.some((c) => c.trim()));
+}
+
+export const STATUS = {
+  present: { label: '출석', short: '출', color: 'var(--st-present)' },
+  late: { label: '지각', short: '지', color: 'var(--st-late)' },
+  online: { label: '온라인', short: '온', color: 'var(--st-online)' },
+  cell: { label: '셀 모임만', short: '셀', color: 'var(--st-cell)' },
+  absent: { label: '결석', short: '결', color: 'var(--st-absent)' },
+};
+/** Status label; 'cell' follows the community's small-group name (셀/반/목장...). */
+export const statusLabel = (st, cellLabel = '셀') => (st === 'cell' ? `${cellLabel} 모임만` : STATUS[st]?.label);
+export const STATUS_ORDER = ['present', 'late', 'online', 'cell', 'absent'];
+export const ATTENDED = new Set(['present', 'late', 'online']);

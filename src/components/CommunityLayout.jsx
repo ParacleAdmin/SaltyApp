@@ -1,0 +1,180 @@
+import { createContext, useContext, useEffect, useRef, useState } from 'react';
+import { Link, NavLink, Outlet, useNavigate, useParams } from 'react-router-dom';
+import {
+  BookOpen,
+  CalendarClock,
+  CalendarDays,
+  Check,
+  ChevronDown,
+  ClipboardCheck,
+  HandHeart,
+  House,
+  LayoutGrid,
+  Menu,
+  MessageCircle,
+  Newspaper,
+  Plus,
+  Settings,
+  UserRound,
+  Users,
+  Wallet,
+} from 'lucide-react';
+import { rememberCommunity, useAuth } from '../auth.jsx';
+import { useApi } from '../lib.js';
+import { ErrorBox, Loading, Logo } from './ui.jsx';
+
+const CommunityCtx = createContext(null);
+/** { community, me: {role, isAdmin, isLeader, member, cellId, leaderCellIds}, counts, base, cellLabel, reload } */
+export const useCommunity = () => useContext(CommunityCtx);
+
+export function navItems(ctx) {
+  const { base, me, cellLabel } = ctx;
+  const items = [
+    { to: base, label: '홈', icon: House, end: true, group: 'main' },
+    { to: `${base}/attendance`, label: '출석', icon: ClipboardCheck, group: 'main' },
+    { to: `${base}/qt`, label: '큐티', icon: BookOpen, group: 'main' },
+    { to: `${base}/board`, label: '나눔', icon: MessageCircle, group: 'main' },
+    { to: `${base}/prayers`, label: '기도제목', icon: HandHeart, group: 'main' },
+    { to: `${base}/calendar`, label: '일정', icon: CalendarDays, group: 'main' },
+    { to: `${base}/day`, label: '하루 일정', icon: CalendarClock, group: 'main' },
+    { to: `${base}/bulletins`, label: '주보', icon: Newspaper, group: 'main' },
+    { to: `${base}/members`, label: '명부', icon: Users, group: 'manage' },
+  ];
+  if (me.isAdmin) {
+    items.push(
+      { to: `${base}/cells`, label: `${cellLabel} 관리`, icon: LayoutGrid, group: 'manage' },
+      { to: `${base}/finance`, label: '재정', icon: Wallet, group: 'manage' },
+      { to: `${base}/settings`, label: '공동체 설정', icon: Settings, group: 'manage' },
+    );
+  }
+  return items;
+}
+
+function CommunitySwitcher({ community }) {
+  const { communities } = useAuth();
+  const [open, setOpen] = useState(false);
+  const ref = useRef(null);
+  useEffect(() => {
+    const close = (e) => ref.current && !ref.current.contains(e.target) && setOpen(false);
+    document.addEventListener('mousedown', close);
+    return () => document.removeEventListener('mousedown', close);
+  }, []);
+  return (
+    <div className="switcher" ref={ref}>
+      <button className="switcher-btn" onClick={() => setOpen((o) => !o)} aria-expanded={open}>
+        <span className="switcher-name">
+          <strong>{community.name}</strong>
+          {community.church_name && <small>{community.church_name}</small>}
+        </span>
+        <ChevronDown size={18} />
+      </button>
+      {open && (
+        <div className="switcher-menu">
+          {communities.map((c) => (
+            <Link key={c.id} to={`/c/${c.id}`} className="switcher-item" onClick={() => setOpen(false)}>
+              <span>
+                {c.name}
+                {c.church_name && <small> · {c.church_name}</small>}
+              </span>
+              {c.id === community.id && <Check size={16} />}
+            </Link>
+          ))}
+          <Link to="/start" className="switcher-item switcher-add" onClick={() => setOpen(false)}>
+            <Plus size={16} /> 공동체 만들기 · 참여하기
+          </Link>
+        </div>
+      )}
+    </div>
+  );
+}
+
+export default function CommunityLayout() {
+  const { cid } = useParams();
+  const { user } = useAuth();
+  const navigate = useNavigate();
+  const { data, error, loading, reload } = useApi(`/c/${cid}`);
+
+  useEffect(() => {
+    if (data) rememberCommunity(cid);
+  }, [data, cid]);
+  useEffect(() => {
+    if (error?.status === 403 || error?.status === 404) {
+      localStorage.removeItem('sb:lastCommunity');
+      navigate('/', { replace: true });
+    }
+  }, [error, navigate]);
+
+  if (error && !loading)
+    return (
+      <div className="page">
+        <ErrorBox error={error} onRetry={reload} />
+      </div>
+    );
+  // Wait for the community that matches the URL (also when switching communities).
+  if (!data || data.community.id !== Number(cid)) return <Loading />;
+
+  const base = `/c/${cid}`;
+  const ctx = { ...data, base, cellLabel: data.community.cell_label || '셀', reload };
+  const items = navItems(ctx);
+  const mobileTabs = [items[0], items[1], items[2], items[3]];
+
+  return (
+    <CommunityCtx.Provider value={ctx}>
+      <div className="shell">
+        <aside className="sidebar">
+          <div className="sidebar-top">
+            <Link to="/" className="sidebar-logo">
+              <Logo size={26} />
+            </Link>
+            <CommunitySwitcher community={data.community} />
+          </div>
+          <nav className="side-nav">
+            {items
+              .filter((i) => i.group === 'main')
+              .map((i) => (
+                <NavLink key={i.to} to={i.to} end={i.end} className="side-link">
+                  <i.icon size={19} /> {i.label}
+                </NavLink>
+              ))}
+            <div className="side-section">관리</div>
+            {items
+              .filter((i) => i.group === 'manage')
+              .map((i) => (
+                <NavLink key={i.to} to={i.to} className="side-link">
+                  <i.icon size={19} /> {i.label}
+                </NavLink>
+              ))}
+          </nav>
+          <Link to="/me" className="side-user">
+            <UserRound size={18} />
+            <span>
+              {user.name}
+              <small>{data.me.isAdmin ? '관리자' : data.me.isLeader ? `${ctx.cellLabel} 리더` : '구성원'}</small>
+            </span>
+          </Link>
+        </aside>
+
+        <header className="mobile-top">
+          <CommunitySwitcher community={data.community} />
+        </header>
+
+        <main className="main">
+          <Outlet />
+        </main>
+
+        <nav className="tabbar">
+          {mobileTabs.map((i) => (
+            <NavLink key={i.to} to={i.to} end={i.end} className="tab">
+              <i.icon size={22} />
+              <span>{i.label}</span>
+            </NavLink>
+          ))}
+          <NavLink to={`${base}/more`} className="tab">
+            <Menu size={22} />
+            <span>더보기</span>
+          </NavLink>
+        </nav>
+      </div>
+    </CommunityCtx.Provider>
+  );
+}
