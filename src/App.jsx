@@ -3,7 +3,7 @@ import { Logout, RequireAuth, homePath, useAuth } from './auth.jsx';
 import { Loading } from './components/ui.jsx';
 import CommunityLayout from './components/CommunityLayout.jsx';
 import Landing from './pages/Landing.jsx';
-import { EmailConfirm, ForgotPassword, Login, NaverCallback, ResetPassword, Signup } from './pages/Auth.jsx';
+import { EmailConfirm, ForgotPassword, Login, NaverCallback, PolicyPage, ResetPassword, Signup } from './pages/Auth.jsx';
 import Start from './pages/Start.jsx';
 import Join from './pages/Join.jsx';
 import Checkin from './pages/Checkin.jsx';
@@ -46,6 +46,8 @@ export default function App() {
       <Route path="/auth/confirm" element={<EmailConfirm />} />
       <Route path="/oauth/naver" element={<NaverCallback />} />
       <Route path="/logout" element={<Logout />} />
+      <Route path="/terms" element={<PolicyPage kind="terms" />} />
+      <Route path="/privacy" element={<PolicyPage kind="privacy" />} />
       <Route path="/join/:code" element={<Join />} />
       <Route path="/b/:slug" element={<PublicBulletin />} />
       <Route path="/start" element={<RequireAuth><Start /></RequireAuth>} />

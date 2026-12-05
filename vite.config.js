@@ -28,13 +28,24 @@ function demoBackend() {
   };
 }
 
-/** GitHub Pages serves 404.html for unknown paths; make it the app so deep links (/b/..., /join/...) work. */
+/**
+ * GitHub Pages serves 404.html for unknown paths; make it the app so deep links (/b/..., /join/...) work.
+ * Pages other sites link to (the policies on Google's consent screen) get a copy of their own, so they
+ * answer 200 rather than 404.
+ */
+const LINKED_PAGES = ['terms', 'privacy'];
 function spaFallback() {
   return {
     name: 'saltybank-404',
     closeBundle() {
       const dist = path.join(root, 'dist');
-      if (fs.existsSync(path.join(dist, 'index.html'))) fs.copyFileSync(path.join(dist, 'index.html'), path.join(dist, '404.html'));
+      const index = path.join(dist, 'index.html');
+      if (!fs.existsSync(index)) return;
+      fs.copyFileSync(index, path.join(dist, '404.html'));
+      for (const page of LINKED_PAGES) {
+        fs.mkdirSync(path.join(dist, page), { recursive: true });
+        fs.copyFileSync(index, path.join(dist, page, 'index.html'));
+      }
     },
   };
 }

@@ -1382,6 +1382,9 @@ a.list-item:hover {
   color: var(--text-3);
   font-size: 13px;
 }
+.landing-footer a {
+  color: inherit;
+}
 
 /* ---------- onboarding ---------- */
 .choice-grid {

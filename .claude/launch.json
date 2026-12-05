@@ -12,6 +12,12 @@
       "runtimeExecutable": "npm",
       "runtimeArgs": ["run", "preview:demo", "--", "--port", "4173", "--strictPort"],
       "port": 4173
+    },
+    {
+      "name": "saltyapp-pages-supabase",
+      "runtimeExecutable": "npx",
+      "runtimeArgs": ["vite", "preview", "--mode", "supabase", "--port", "4174", "--strictPort"],
+      "port": 4174
     }
   ]
 }

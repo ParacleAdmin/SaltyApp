@@ -126,7 +126,9 @@ export default function Landing() {
         </Link>
       </section>
 
-      <footer className="landing-footer">© {new Date().getFullYear()} {APP_NAME}</footer>
+      <footer className="landing-footer">
+        © {new Date().getFullYear()} {APP_NAME} · <Link to="/terms">이용약관</Link> · <Link to="/privacy">개인정보처리방침</Link>
+      </footer>
     </div>
   );
 }

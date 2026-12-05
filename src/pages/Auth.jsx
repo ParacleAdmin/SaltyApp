@@ -222,8 +222,37 @@ const TERMS = `1. 서비스는 교회 공동체의 명부, 출석, 주보, 큐�
 const PRIVACY = `수집 항목: 이름, 이메일, 비밀번호(암호화 저장), 휴대폰 번호(선택)
 간편 가입(카카오 · 네이버 · Google · Apple) 시: 해당 서비스가 제공하는 이름(별명), 이메일, 휴대폰 번호(제공에 동의한 경우)
 수집 목적: 회원 식별, 공동체 가입 및 명부 연결, 서비스 이용
+간편 가입으로 받은 정보도 위 목적으로만 쓰며, 다른 곳에 제공하거나 판매하지 않습니다.
 보관 기간: 회원 탈퇴 시까지 (관계 법령에 따라 보관이 필요한 경우 해당 기간)
 공동체 관리자는 구성원의 이름과 연락처를 공동체 운영 목적으로만 열람할 수 있습니다.`;
+
+const POLICIES = {
+  terms: { title: '이용약관', text: TERMS },
+  privacy: { title: '개인정보처리방침', text: PRIVACY },
+};
+
+/** /terms and /privacy: the policies as pages of their own, for links such as Google's consent screen. */
+export function PolicyPage({ kind }) {
+  const other = kind === 'terms' ? 'privacy' : 'terms';
+  return (
+    <div className="auth-wrap">
+      <div className="auth-card">
+        <Link to="/">
+          <Logo />
+        </Link>
+        <div className="auth-head">
+          <h1>{POLICIES[kind].title}</h1>
+        </div>
+        <p className="pre small" style={{ color: 'var(--text-2)' }}>
+          {POLICIES[kind].text}
+        </p>
+        <p className="auth-foot">
+          <Link to={`/${other}`}>{POLICIES[other].title}</Link> · <Link to="/">처음으로</Link>
+        </p>
+      </div>
+    </div>
+  );
+}
 
 export function Signup() {
   const { user, ready, setSession } = useAuth();
