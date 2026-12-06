@@ -32,3 +32,6 @@ export async function storeImage(ext, base64, mime) {
 export const isStoredImage = (url) => url.startsWith(publicPrefix());
 
 export const cookieSecure = true;
+
+/** Operator accounts' e-mails, comma-separated: the function secret OPERATOR_EMAILS (see server/operator.js). */
+export const operatorEmails = () => env('OPERATOR_EMAILS') || '';

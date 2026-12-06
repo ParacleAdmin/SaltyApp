@@ -115,6 +115,7 @@ npm start      # dist/ 를 서빙, 기본 포트 5173 (PORT 환경변수로 변�
 | 하루 일정 | 00:00~23:59 하루 시간표. 일정이 시간 막대로 표시되고 겹치는 일정은 나란히, 24시간 한눈에 보기 막대, 현재 시각 선, 빈 시간을 눌러 바로 추가, 새 창으로 열기 |
 | 모바일 주보 | 블록 편집(설교·본문·예배 순서·찬양 콘티·광고·글·이미지/악보), 실시간 미리보기, 지난 주보 복사, 발행 → 공개 링크·QR, 주보 아카이브 검색 |
 | 재정 | 월별 수입·지출, 분류, 영수증 사진, 예산 연결과 사용률, CSV 내보내기 (관리자 전용) |
+| 운영자 현황 | 서비스 운영자용: 모든 공동체의 이름·인원·관리자 연락처·마지막 활동(활동 중 / 뜸함 30일+ / 쉬는 중 90일+). 공동체 안의 내용은 보이지 않음. **내 정보 → 운영자 현황** |
 
 ## 구조
 
@@ -134,6 +135,7 @@ server/            Express API (Node 서버 · 브라우저 데모 · Supabase E
   attendance.js    예배 · 출석 · 통계 · 시트 · QR 체크인
   content.js       홈 · 큐티 · 나눔 · 기도제목 · 일정 · 주보
   finance.js       재정 · 예산
+  operator.js      운영자 현황 (OPERATOR_EMAILS 에 적힌 계정만)
   seedData.js      데모 데이터 (seed.js 와 브라우저 데모가 같이 씀)
 src/               React (Vite) 화면
   account.js       회원가입 · 로그인 · 비밀번호 (Supabase 버전은 Supabase Auth)
@@ -156,5 +158,6 @@ docs/login-setup.md  SMTP · 소셜 로그인 설정 방법
 ## 운영 시 참고
 
 - HTTPS로 배포하면 `COOKIE_SECURE=1` 을 설정하세요.
+- **운영자 지정**: 운영자 계정의 이메일을 `OPERATOR_EMAILS` 에 적습니다 (여러 개면 쉼표로). Node 서버는 환경변수, Supabase는 Edge Function 비밀 값입니다 (`npx supabase@3 secrets set OPERATOR_EMAILS=이메일`, 또는 대시보드 **Edge Functions → Secrets**). 앱 안에서는 누구도 스스로 운영자가 될 수 없습니다. 브라우저 데모에서는 데모 관리자가 운영자를 겸합니다.
 - 데이터 위치는 `DATA_DIR` 환경변수로 바꿀 수 있습니다. 지금 폴더는 OneDrive 동기화 대상이라, 실제 운영 DB는 동기화되지 않는 경로에 두는 것이 안전합니다.
 - 업로드 이미지(영수증·주보 이미지·나눔 사진)는 `data/uploads/` (Supabase는 Storage `uploads` 버킷)에 추측하기 어려운 파일명으로 저장되고 로그인 없이 URL로 열립니다.

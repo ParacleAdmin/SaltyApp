@@ -5,6 +5,7 @@ import { communityRouter, publicCommunityRouter } from './community.js';
 import { attendanceRouter, checkinRouter } from './attendance.js';
 import { contentRouter, publicBulletinRouter } from './content.js';
 import { financeRouter } from './finance.js';
+import { operatorRouter, withOperator } from './operator.js';
 import { HttpError } from './util.js';
 
 /**
@@ -18,7 +19,12 @@ export function createApi() {
     next();
   });
   api.use(loadUser);
+  api.use((req, _res, next) => {
+    req.user = withOperator(req.user);
+    next();
+  });
   api.use('/auth', authRouter);
+  api.use('/operator', operatorRouter);
   api.use('/checkin', checkinRouter);
   api.use('/public/bulletins', publicBulletinRouter);
   api.use(publicCommunityRouter);

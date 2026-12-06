@@ -10,6 +10,7 @@ import Checkin from './pages/Checkin.jsx';
 import PublicBulletin from './pages/PublicBulletin.jsx';
 import Me from './pages/Me.jsx';
 import NotFound from './pages/NotFound.jsx';
+import Operator from './pages/Operator.jsx';
 import Home from './pages/c/Home.jsx';
 import Attendance from './pages/c/Attendance.jsx';
 import ServiceCheck from './pages/c/ServiceCheck.jsx';
@@ -53,6 +54,7 @@ export default function App() {
       <Route path="/start" element={<RequireAuth><Start /></RequireAuth>} />
       <Route path="/checkin/:token" element={<RequireAuth><Checkin /></RequireAuth>} />
       <Route path="/me" element={<RequireAuth><Me /></RequireAuth>} />
+      <Route path="/operator" element={<RequireAuth><Operator /></RequireAuth>} />
       <Route path="/c/:cid" element={<RequireAuth><CommunityLayout /></RequireAuth>}>
         <Route index element={<Home />} />
         <Route path="attendance" element={<Attendance />} />

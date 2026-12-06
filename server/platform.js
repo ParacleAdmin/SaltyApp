@@ -36,3 +36,6 @@ export function storeImage(ext, base64) {
 export const isStoredImage = (url) => url.startsWith('/uploads/');
 
 export const cookieSecure = process.env.COOKIE_SECURE === '1';
+
+/** Operator accounts' e-mails, comma-separated (see server/operator.js). */
+export const operatorEmails = () => process.env.OPERATOR_EMAILS || '';

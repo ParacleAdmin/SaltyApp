@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { ChevronRight, KeyRound, LogOut, Plus } from 'lucide-react';
+import { ChevronRight, KeyRound, LogOut, Plus, ShieldCheck } from 'lucide-react';
 import { homePath, useAuth } from '../auth.jsx';
 import { api } from '../lib.js';
 import { changePassword, needsCurrentPassword } from '../account.js';
@@ -88,6 +88,24 @@ export default function Me() {
           ))}
           {!communities.length && <div className="list-item muted">아직 참여한 공동체가 없어요.</div>}
         </div>
+
+        {user.operator && (
+          <>
+            <div className="section-title">
+              <h2>운영</h2>
+            </div>
+            <div className="list">
+              <Link to="/operator" className="list-item">
+                <ShieldCheck size={20} color="var(--primary)" />
+                <div className="grow">
+                  <div className="list-title">운영자 현황</div>
+                  <div className="list-sub">모든 공동체의 규모와 활동 시기</div>
+                </div>
+                <ChevronRight size={18} color="var(--text-3)" />
+              </Link>
+            </div>
+          </>
+        )}
 
         <Button
           variant="ghost"

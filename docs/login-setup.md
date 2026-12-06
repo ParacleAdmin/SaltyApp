@@ -41,9 +41,13 @@ Supabase 기본 메일은 프로젝트 팀원에게만 보내지기 때문에, �
 3. **클라이언트 → 클라이언트 만들기** → 애플리케이션 유형 **웹 애플리케이션**
    - 승인된 JavaScript 원본: `https://paracleadmin.github.io`
    - 승인된 리디렉션 URI: `https://pcwygwkpjtjoxrkkkueo.supabase.co/auth/v1/callback`
-   - 만들면 나오는 **클라이언트 ID / 클라이언트 보안 비밀**을 복사
-4. **대상 → 앱 게시** (게시하지 않으면 테스트 사용자로 등록한 사람만 로그인할 수 있어요)
-5. Supabase → **Authentication → Sign In / Providers → Google** → Enable, Client ID와 Client Secret 붙여넣기 → Save
+   - 만들면 나오는 **클라이언트 ID / 클라이언트 보안 비밀**을 복사 (보안 비밀은 이 창에서만 보이니 창을 닫기 전에 4번을 하세요)
+4. Supabase → **Authentication → Sign In / Providers → Google** → Enable, Client ID와 Client Secret 붙여넣기 → Save
+5. **브랜딩** → 앱 도메인 (게시하려면 필요해요. 로고는 올리지 마세요: 올리면 Google 심사가 필요해요)
+   - 애플리케이션 홈페이지: `https://paracleadmin.github.io/SaltyApp/`
+   - 개인정보처리방침 링크: `https://paracleadmin.github.io/SaltyApp/privacy/`
+   - 서비스 약관 링크: `https://paracleadmin.github.io/SaltyApp/terms/`
+6. **대상 → 앱 게시** (게시하지 않으면 테스트 사용자로 등록한 사람만 로그인할 수 있어요. 기본 정보만 받기 때문에 심사 없이 바로 게시돼요)
 
 ---
 

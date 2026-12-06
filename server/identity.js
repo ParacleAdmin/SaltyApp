@@ -6,6 +6,7 @@
 import { Router } from 'express';
 import { q } from './db.js';
 import { myCommunities } from './access.js';
+import { withOperator } from './operator.js';
 import { cookieSecure, hashPassword, verifyPassword } from './platform.js';
 import { fail, randomToken, required, str } from './util.js';
 
@@ -74,7 +75,7 @@ identityRouter.post('/signup', async (req, res) => {
     phone,
   );
   await startSession(res, id);
-  res.status(201).json({ user: { id, email, name, phone }, communities: [] });
+  res.status(201).json({ user: withOperator({ id, email, name, phone }), communities: [] });
 });
 
 identityRouter.post('/login', async (req, res) => {
@@ -84,7 +85,7 @@ identityRouter.post('/login', async (req, res) => {
   if (!row || !(await verifyPassword(password, row.password_hash))) fail(401, '이메일 또는 비밀번호가 맞지 않아요.');
   await startSession(res, row.id);
   res.json({
-    user: { id: row.id, email: row.email, name: row.name, phone: row.phone },
+    user: withOperator({ id: row.id, email: row.email, name: row.name, phone: row.phone }),
     communities: await myCommunities(row.id),
   });
 });
