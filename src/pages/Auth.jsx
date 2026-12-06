@@ -1,38 +1,64 @@
 import { useEffect, useRef, useState } from 'react';
 import { Link, Navigate, useNavigate, useSearchParams } from 'react-router-dom';
 import { Check, MailCheck } from 'lucide-react';
-import { homePath, useAuth } from '../auth.jsx';
-import { IS_DEMO } from '../lib.js';
+import { completePath, homePath, useAuth } from '../auth.jsx';
+import { IS_DEMO, IS_SUPABASE } from '../lib.js';
 import {
   CAN_RESET_PASSWORD,
+  USERNAME_RULE,
   authErrorInUrl,
+  checkUsername,
+  completeSignup,
   confirmEmailLink,
   finishNaverLogin,
   login,
-  resendConfirmation,
   safeNext,
+  sendEmailCode,
   sendPasswordReset,
   setNewPassword,
   signup,
   socialLogin,
   socialProviders,
-  takeNext,
+  usernameLooksOk,
+  verifyEmailCode,
 } from '../account.js';
 import { DemoLogin } from '../demo/DemoUi.jsx';
 import { Button, ErrorBox, Field, Loading, Logo, Modal, toast } from '../components/ui.jsx';
+
+const withNext = (path, next) => (next ? `${path}?next=${encodeURIComponent(next)}` : path);
+/** Where a signed-in user goes from the login and sign-up pages. */
+const afterSignIn = (user, next) => (user.username ? next || '/' : completePath(next));
+
+/** The card every page here sits in. */
+function AuthCard({ title, sub, children }) {
+  return (
+    <div className="auth-wrap">
+      <div className="auth-card">
+        <Link to="/">
+          <Logo />
+        </Link>
+        <div className="auth-head">
+          <h1>{title}</h1>
+          {sub && <p>{sub}</p>}
+        </div>
+        {children}
+      </div>
+    </div>
+  );
+}
 
 export function Login() {
   const { user, ready, setSession, notice } = useAuth();
   const [params] = useSearchParams();
   const navigate = useNavigate();
   const next = safeNext(params.get('next'));
-  const [form, setForm] = useState({ email: '', password: '' });
+  const [form, setForm] = useState({ id: '', password: '' });
   // Coming back from a cancelled social login or an expired e-mail link.
   const [error, setError] = useState(() => authErrorInUrl());
   const [busy, setBusy] = useState(false);
 
   if (!ready) return <Loading />;
-  if (user) return <Navigate to={next || '/'} replace />;
+  if (user) return <Navigate to={afterSignIn(user, next)} replace />;
 
   const submit = async (e) => {
     e.preventDefault();
@@ -44,89 +70,53 @@ export function Login() {
       navigate(next || homePath(data.communities), { replace: true });
     } catch (err) {
       setError(err);
-    } finally {
       setBusy(false);
     }
   };
 
   return (
-    <div className="auth-wrap">
-      <div className="auth-card">
-        <Link to="/">
-          <Logo />
-        </Link>
-        <div className="auth-head">
-          <h1>다시 만나서 반가워요</h1>
-          <p>SaltyApp 계정으로 로그인해 주세요.</p>
-        </div>
-        <ErrorBox error={error || (notice && new Error(notice))} />
-        {error?.code === 'email_not_confirmed' && <ResendLink email={form.email} />}
-        <SocialLogin next={next} />
-        <form onSubmit={submit}>
-          <Field label="이메일">
-            <input
-              className="input"
-              type="email"
-              autoComplete="email"
-              value={form.email}
-              onChange={(e) => setForm({ ...form, email: e.target.value })}
-              placeholder="name@example.com"
-              required
-              autoFocus
-            />
-          </Field>
-          <Field label="비밀번호">
-            <input
-              className="input"
-              type="password"
-              autoComplete="current-password"
-              value={form.password}
-              onChange={(e) => setForm({ ...form, password: e.target.value })}
-              required
-            />
-          </Field>
-          <Button type="submit" block size="lg" loading={busy}>
-            로그인
-          </Button>
-          {CAN_RESET_PASSWORD && (
-            <p className="small mt-12" style={{ textAlign: 'center' }}>
-              <Link to="/forgot-password">비밀번호를 잊으셨나요?</Link>
-            </p>
-          )}
-        </form>
-        {IS_DEMO && <DemoLogin next={next} />}
-        <p className="auth-foot">
-          아직 계정이 없나요? <Link to={`/signup${next ? `?next=${encodeURIComponent(next)}` : ''}`}>회원가입</Link>
-        </p>
-      </div>
-    </div>
-  );
-}
-
-/** "인증 메일 다시 보내기" under the "confirm your e-mail first" login error. */
-function ResendLink({ email }) {
-  const [state, setState] = useState(null); // null | 'busy' | 'sent'
-  const resend = async () => {
-    setState('busy');
-    try {
-      await resendConfirmation(email);
-      setState('sent');
-      toast('인증 메일을 다시 보냈어요');
-    } catch (err) {
-      setState(null);
-      toast(err.message);
-    }
-  };
-  return (
-    <p className="small mb-16" style={{ textAlign: 'center' }}>
-      {state === 'sent' ? (
-        <span className="muted">{email}로 인증 메일을 다시 보냈어요.</span>
-      ) : (
-        <button type="button" className="btn btn-ghost btn-sm" onClick={resend} disabled={state === 'busy'}>
-          인증 메일 다시 보내기
-        </button>
-      )}
-    </p>
+    <AuthCard title="다시 만나서 반가워요" sub="아이디와 비밀번호로 로그인해 주세요.">
+      <ErrorBox error={error || (notice && new Error(notice))} />
+      <SocialLogin next={next} divider="또는 아이디로" />
+      <form onSubmit={submit}>
+        <Field label="아이디">
+          <input
+            className="input"
+            autoComplete="username"
+            autoCapitalize="none"
+            spellCheck={false}
+            value={form.id}
+            onChange={(e) => setForm({ ...form, id: e.target.value })}
+            required
+            autoFocus
+          />
+        </Field>
+        <Field label="비밀번호">
+          <input
+            className="input"
+            type="password"
+            autoComplete="current-password"
+            value={form.password}
+            onChange={(e) => setForm({ ...form, password: e.target.value })}
+            required
+          />
+        </Field>
+        <Button type="submit" block size="lg" loading={busy}>
+          로그인
+        </Button>
+        {CAN_RESET_PASSWORD && (
+          <p className="small mt-12 auth-links">
+            <Link to="/find-id">아이디 찾기</Link>
+            <span aria-hidden="true">·</span>
+            <Link to="/forgot-password">비밀번호 찾기</Link>
+          </p>
+        )}
+      </form>
+      {IS_DEMO && <DemoLogin next={next} />}
+      <p className="auth-foot">
+        아직 계정이 없나요? <Link to={withNext('/signup', next)}>회원가입</Link>
+      </p>
+    </AuthCard>
   );
 }
 
@@ -171,9 +161,9 @@ function SocialIcon({ provider }) {
 
 /**
  * Buttons for the social logins turned on in Supabase (nothing in the Node and demo builds),
- * with an "또는 이메일로" divider before the e-mail form.
+ * with a divider before the form that follows.
  */
-function SocialLogin({ next, signupNote }) {
+function SocialLogin({ next, divider }) {
   const [providers, setProviders] = useState([]);
   const [busy, setBusy] = useState(null);
   const [error, setError] = useState(null);
@@ -209,8 +199,7 @@ function SocialLogin({ next, signupNote }) {
           {busy === p ? '이동하는 중…' : `${SOCIAL_NAMES[p]}로 계속하기`}
         </button>
       ))}
-      {signupNote}
-      <div className="divider-or">또는 이메일로</div>
+      <div className="divider-or">{divider}</div>
     </div>
   );
 }
@@ -219,7 +208,7 @@ const TERMS = `1. 서비스는 교회 공동체의 명부, 출석, 주보, 큐�
 2. 이용자는 본인의 정보를 정확하게 입력해야 하며, 타인의 정보를 등록할 때에는 해당 공동체 운영 목적에 한해 사용해야 합니다.
 3. 공동체 관리자는 구성원의 개인정보를 공동체 운영 외의 목적으로 사용하거나 외부에 공개해서는 안 됩니다.
 4. 이용자는 언제든지 공동체에서 나가거나 계정 정보를 수정할 수 있습니다.`;
-const PRIVACY = `수집 항목: 이름, 이메일, 비밀번호(암호화 저장), 휴대폰 번호(선택)
+const PRIVACY = `수집 항목: 아이디, 이름, 이메일, 비밀번호(암호화 저장), 휴대폰 번호(선택)
 간편 가입(카카오 · 네이버 · Google · Apple) 시: 해당 서비스가 제공하는 이름(별명), 이메일, 휴대폰 번호(제공에 동의한 경우)
 수집 목적: 회원 식별, 공동체 가입 및 명부 연결, 서비스 이용
 간편 가입으로 받은 정보도 위 목적으로만 쓰며, 다른 곳에 제공하거나 판매하지 않습니다.
@@ -236,42 +225,244 @@ const POLICIES = {
 export function PolicyPage({ kind }) {
   const other = kind === 'terms' ? 'privacy' : 'terms';
   return (
-    <div className="auth-wrap">
-      <div className="auth-card">
-        <Link to="/">
-          <Logo />
-        </Link>
-        <div className="auth-head">
-          <h1>{POLICIES[kind].title}</h1>
-        </div>
-        <p className="pre small" style={{ color: 'var(--text-2)' }}>
-          {POLICIES[kind].text}
-        </p>
-        <p className="auth-foot">
-          <Link to={`/${other}`}>{POLICIES[other].title}</Link> · <Link to="/">처음으로</Link>
-        </p>
-      </div>
-    </div>
+    <AuthCard title={POLICIES[kind].title}>
+      <p className="pre small" style={{ color: 'var(--text-2)' }}>
+        {POLICIES[kind].text}
+      </p>
+      <p className="auth-foot">
+        <Link to={`/${other}`}>{POLICIES[other].title}</Link> · <Link to="/">처음으로</Link>
+      </p>
+    </AuthCard>
   );
 }
 
+/* ---------- sign-up ---------- */
+
+/**
+ * /signup. The Supabase build first proves who is signing up, with a social login or a code
+ * sent by e-mail, then asks for the rest on /signup/complete. The Node server and the demo
+ * can't send e-mail and take everything on one form.
+ */
 export function Signup() {
-  const { user, ready, setSession } = useAuth();
+  const { user, ready } = useAuth();
+  const [params] = useSearchParams();
+  const next = safeNext(params.get('next'));
+  if (!ready) return <Loading />;
+  if (user) return <Navigate to={afterSignIn(user, next)} replace />;
+  return IS_SUPABASE ? <SignupCheck next={next} /> : <SignupForm next={next} />;
+}
+
+/** Sign-up step 1 (Supabase build): 본인 확인. */
+function SignupCheck({ next }) {
+  const { setSession } = useAuth();
+  return (
+    <AuthCard title="회원가입" sub="먼저 본인 확인을 해 주세요. 확인한 이메일은 아이디나 비밀번호를 찾을 때 쓰여요.">
+      <p className="signup-steps">
+        <b>1. 본인 확인</b> <span aria-hidden="true">›</span> 2. 가입 정보 입력
+      </p>
+      <SocialLogin next={next} divider="또는 이메일로 확인" />
+      <EmailCodeForm
+        create
+        onVerified={(data) => {
+          if (data.user?.username) toast('이미 가입한 계정이라 로그인했어요');
+          setSession(data); // Signup above then moves on to /signup/complete (or home).
+        }}
+      />
+      <p className="auth-foot">
+        이미 계정이 있나요? <Link to={withNext('/login', next)}>로그인</Link>
+      </p>
+    </AuthCard>
+  );
+}
+
+/** Seconds left before another code may be sent (Supabase allows one a minute per address). */
+function useCooldown(seconds) {
+  const [left, setLeft] = useState(0);
+  useEffect(() => {
+    if (!left) return;
+    const t = setTimeout(() => setLeft(left - 1), 1000);
+    return () => clearTimeout(t);
+  }, [left]);
+  return [left, () => setLeft(seconds)];
+}
+
+/**
+ * E-mail → code → signed in. `create` makes the account when the address is new (sign-up);
+ * without it only existing accounts get a code (아이디 찾기).
+ */
+function EmailCodeForm({ create, onVerified }) {
+  const [email, setEmail] = useState('');
+  const [sentTo, setSentTo] = useState(null);
+  const [code, setCode] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState(null);
+  const [left, restart] = useCooldown(60);
+
+  const send = async (e) => {
+    e?.preventDefault();
+    setBusy(true);
+    setError(null);
+    try {
+      setSentTo(await sendEmailCode(email, { create }));
+      setCode('');
+      restart();
+      toast('인증번호를 보냈어요');
+    } catch (err) {
+      setError(err);
+    } finally {
+      setBusy(false);
+    }
+  };
+  const verify = async (e) => {
+    e.preventDefault();
+    setBusy(true);
+    setError(null);
+    try {
+      onVerified(await verifyEmailCode(sentTo, code));
+    } catch (err) {
+      setError(err);
+      setBusy(false);
+    }
+  };
+
+  if (!sentTo) {
+    return (
+      <form onSubmit={send}>
+        <ErrorBox error={error} />
+        <Field label="이메일">
+          <input
+            className="input"
+            type="email"
+            autoComplete="email"
+            value={email}
+            onChange={(e) => setEmail(e.target.value)}
+            placeholder="name@example.com"
+            required
+          />
+        </Field>
+        <Button type="submit" block size="lg" loading={busy} icon={MailCheck}>
+          인증번호 받기
+        </Button>
+      </form>
+    );
+  }
+  return (
+    <form onSubmit={verify}>
+      <ErrorBox error={error} />
+      <p className="muted small mb-12">
+        <b>{sentTo}</b>로 인증번호를 보냈어요. 메일이 안 보이면 스팸함도 확인해 주세요.
+      </p>
+      <Field label="인증번호">
+        <input
+          className="input code-input"
+          inputMode="numeric"
+          autoComplete="one-time-code"
+          maxLength={8}
+          value={code}
+          onChange={(e) => setCode(e.target.value.replace(/\D/g, ''))}
+          placeholder="메일로 받은 숫자"
+          required
+          autoFocus
+        />
+      </Field>
+      <Button type="submit" block size="lg" loading={busy}>
+        확인
+      </Button>
+      <p className="row between small mt-12">
+        <button
+          type="button"
+          className="link-btn"
+          onClick={() => {
+            setSentTo(null);
+            setError(null);
+          }}
+        >
+          이메일 바꾸기
+        </button>
+        <button type="button" className="link-btn" onClick={send} disabled={left > 0 || busy}>
+          {left > 0 ? `인증번호 다시 받기 (${left}초)` : '인증번호 다시 받기'}
+        </button>
+      </p>
+    </form>
+  );
+}
+
+/** Sign-up step 2 (/signup/complete): 아이디, 비밀번호, 이름, 휴대폰 and the terms, once the e-mail is proven. */
+export function CompleteSignup() {
+  const { user, setSession } = useAuth();
   const [params] = useSearchParams();
   const navigate = useNavigate();
   const next = safeNext(params.get('next'));
-  const [form, setForm] = useState({ name: '', email: '', password: '', password2: '', phone: '' });
+  if (user.username) return <Navigate to={next || '/'} replace />;
+  // E-mail sign-ups get the address's first part as a stand-in name: don't offer that.
+  const name = user.name === user.email.split('@')[0] ? '' : user.name;
+  return (
+    <AuthCard title="가입 정보 입력" sub="아이디와 비밀번호를 정하면 가입이 끝나요. 다음부터는 아이디로도, 방금 확인한 방법으로도 로그인할 수 있어요.">
+      <p className="signup-steps">
+        1. 본인 확인 <span aria-hidden="true">›</span> <b>2. 가입 정보 입력</b>
+      </p>
+      <p className="verified-email">
+        <MailCheck size={16} /> <span className="grow">{user.email}</span> <span className="ok">확인됨</span>
+      </p>
+      <AccountForm
+        initial={{ name, phone: user.phone || '' }}
+        submitLabel="가입 완료"
+        onSubmit={async (f) => {
+          setSession(await completeSignup(f));
+          toast('가입을 마쳤어요');
+        }}
+      />
+      <p className="auth-foot">
+        <button type="button" className="link-btn" onClick={() => navigate('/logout')}>
+          다른 계정으로 가입하기
+        </button>
+      </p>
+    </AuthCard>
+  );
+}
+
+/** Node server and demo: the whole sign-up on one form. */
+function SignupForm({ next }) {
+  const { setSession } = useAuth();
+  const navigate = useNavigate();
+  return (
+    <AuthCard title="회원가입" sub="가입 후 공동체를 만들거나 초대 코드로 참여할 수 있어요.">
+      <AccountForm
+        withEmail
+        submitLabel="가입하기"
+        onSubmit={async (f) => {
+          setSession(await signup(f));
+          navigate(next || '/start', { replace: true });
+        }}
+      />
+      <p className="auth-foot">
+        이미 계정이 있나요? <Link to={withNext('/login', next)}>로그인</Link>
+      </p>
+    </AuthCard>
+  );
+}
+
+/** The account fields of either sign-up form; `onSubmit(fields)` throws to show an error. */
+function AccountForm({ initial, withEmail, submitLabel, onSubmit }) {
+  const [form, setForm] = useState({ email: '', username: '', password: '', password2: '', name: initial?.name || '', phone: initial?.phone || '' });
   const [agree, setAgree] = useState({ terms: false, privacy: false });
+  const [idCheck, setIdCheck] = useState(null); // { for, ok, message }
   const [doc, setDoc] = useState(null);
   const [error, setError] = useState(null);
   const [busy, setBusy] = useState(false);
-  const [sentTo, setSentTo] = useState(null);
-
-  if (!ready) return <Loading />;
-  if (user) return <Navigate to={next || '/'} replace />;
-  if (sentTo) return <ConfirmEmailSent email={sentTo} />;
 
   const set = (k) => (e) => setForm({ ...form, [k]: e.target.value });
+  const username = form.username.trim().toLowerCase();
+  const idState = idCheck?.for === username ? idCheck : null;
+  const checkId = async () => {
+    if (!username) return;
+    if (!usernameLooksOk(username)) return setIdCheck({ for: username, ok: false, message: `아이디는 ${USERNAME_RULE}로 정해 주세요.` });
+    try {
+      setIdCheck({ for: username, ...(await checkUsername(username)) });
+    } catch (err) {
+      setIdCheck({ for: username, ok: false, message: err.message });
+    }
+  };
   const rules = [
     { ok: form.password.length >= 8, label: '8자 이상' },
     { ok: /[A-Za-z]/.test(form.password), label: '영문' },
@@ -282,144 +473,102 @@ export function Signup() {
 
   const submit = async (e) => {
     e.preventDefault();
+    if (idState && !idState.ok) return setError(new Error(idState.message));
     if (form.password !== form.password2) return setError(new Error('비밀번호가 서로 달라요.'));
     if (!allAgree) return setError(new Error('필수 약관에 동의해 주세요.'));
     setBusy(true);
     setError(null);
     try {
-      const data = await signup({ name: form.name, email: form.email, password: form.password, phone: form.phone, agree: allAgree, next });
-      if (data.confirm) return setSentTo(data.confirm);
-      setSession(data);
-      navigate(next || '/start', { replace: true });
+      const { email, password, name, phone } = form;
+      await onSubmit({ ...(withEmail ? { email } : {}), username, password, name, phone, agree: true });
     } catch (err) {
       setError(err);
-    } finally {
       setBusy(false);
     }
   };
 
-  const socialNote = (
-    <p className="small muted social-note">
-      간편 가입하면{' '}
-      <button type="button" className="link-btn" onClick={() => setDoc('terms')}>
-        이용약관
-      </button>
-      과{' '}
-      <button type="button" className="link-btn" onClick={() => setDoc('privacy')}>
-        개인정보 수집 · 이용
-      </button>
-      에 동의하는 것으로 봐요.
-    </p>
-  );
-
   return (
-    <div className="auth-wrap">
-      <div className="auth-card">
-        <Link to="/">
-          <Logo />
-        </Link>
-        <div className="auth-head">
-          <h1>회원가입</h1>
-          <p>가입 후 공동체를 만들거나 초대 코드로 참여할 수 있어요.</p>
-        </div>
-        <SocialLogin next={next} signupNote={socialNote} />
-        <form onSubmit={submit}>
-          <ErrorBox error={error} />
-          <Field label="이름" required hint="공동체 명부에 표시되는 이름이에요.">
-            <input className="input" value={form.name} onChange={set('name')} autoComplete="name" required maxLength={40} autoFocus />
-          </Field>
-          <Field label="이메일" required>
-            <input
-              className="input"
-              type="email"
-              value={form.email}
-              onChange={set('email')}
-              autoComplete="email"
-              placeholder="name@example.com"
-              required
-            />
-          </Field>
-          <Field label="비밀번호" required>
-            <input
-              className="input"
-              type="password"
-              value={form.password}
-              onChange={set('password')}
-              autoComplete="new-password"
-              required
-            />
-          </Field>
-          <div className="pw-rules">
-            {rules.map((r) => (
-              <span key={r.label} className={r.ok ? 'ok' : ''}>
-                {r.ok ? '✓' : '·'} {r.label}
-              </span>
-            ))}
-          </div>
-          <Field label="비밀번호 확인" required error={mismatch ? '비밀번호가 서로 달라요.' : null}>
-            <input
-              className="input"
-              type="password"
-              value={form.password2}
-              onChange={set('password2')}
-              autoComplete="new-password"
-              required
-            />
-          </Field>
-          <Field label="휴대폰 번호" hint="선택 · 명부에 이미 등록된 경우 자동으로 연결하는 데 쓰여요.">
-            <input
-              className="input"
-              type="tel"
-              value={form.phone}
-              onChange={set('phone')}
-              autoComplete="tel"
-              placeholder="010-0000-0000"
-            />
-          </Field>
-
-          <div className="agree-box">
-            <label className="check strong" style={{ color: 'var(--text)' }}>
-              <input
-                type="checkbox"
-                checked={allAgree}
-                onChange={(e) => setAgree({ terms: e.target.checked, privacy: e.target.checked })}
-              />
-              전체 동의
-            </label>
-            <div className="col gap-6 mt-8">
-              <div className="row between">
-                <label className="check">
-                  <input type="checkbox" checked={agree.terms} onChange={(e) => setAgree({ ...agree, terms: e.target.checked })} />
-                  (필수) 이용약관 동의
-                </label>
-                <button type="button" className="btn btn-ghost btn-sm" onClick={() => setDoc('terms')}>
-                  보기
-                </button>
-              </div>
-              <div className="row between">
-                <label className="check">
-                  <input
-                    type="checkbox"
-                    checked={agree.privacy}
-                    onChange={(e) => setAgree({ ...agree, privacy: e.target.checked })}
-                  />
-                  (필수) 개인정보 수집 · 이용 동의
-                </label>
-                <button type="button" className="btn btn-ghost btn-sm" onClick={() => setDoc('privacy')}>
-                  보기
-                </button>
-              </div>
-            </div>
-          </div>
-
-          <Button type="submit" block size="lg" loading={busy} icon={Check}>
-            가입하기
+    <form onSubmit={submit}>
+      <ErrorBox error={error} />
+      <Field
+        label="아이디"
+        required
+        error={idState && !idState.ok ? idState.message : null}
+        hint={idState?.ok ? <span className="field-ok">✓ {idState.message}</span> : USERNAME_RULE}
+      >
+        <div className="row gap-8">
+          <input
+            className="input grow"
+            value={form.username}
+            onChange={set('username')}
+            onBlur={checkId}
+            autoComplete="username"
+            autoCapitalize="none"
+            spellCheck={false}
+            maxLength={20}
+            required
+            autoFocus
+          />
+          <Button type="button" variant="secondary" onClick={checkId}>
+            중복 확인
           </Button>
-        </form>
-        <p className="auth-foot">
-          이미 계정이 있나요? <Link to={`/login${next ? `?next=${encodeURIComponent(next)}` : ''}`}>로그인</Link>
-        </p>
+        </div>
+      </Field>
+      <Field label="비밀번호" required>
+        <input className="input" type="password" value={form.password} onChange={set('password')} autoComplete="new-password" required />
+      </Field>
+      <div className="pw-rules">
+        {rules.map((r) => (
+          <span key={r.label} className={r.ok ? 'ok' : ''}>
+            {r.ok ? '✓' : '·'} {r.label}
+          </span>
+        ))}
       </div>
+      <Field label="비밀번호 확인" required error={mismatch ? '비밀번호가 서로 달라요.' : null}>
+        <input className="input" type="password" value={form.password2} onChange={set('password2')} autoComplete="new-password" required />
+      </Field>
+      <Field label="이름" required hint="공동체 명부에 표시되는 이름이에요.">
+        <input className="input" value={form.name} onChange={set('name')} autoComplete="name" required maxLength={40} />
+      </Field>
+      {withEmail && (
+        <Field label="이메일" required>
+          <input className="input" type="email" value={form.email} onChange={set('email')} autoComplete="email" placeholder="name@example.com" required />
+        </Field>
+      )}
+      <Field label="휴대폰 번호" hint="선택 · 명부에 이미 등록된 경우 자동으로 연결하는 데 쓰여요.">
+        <input className="input" type="tel" value={form.phone} onChange={set('phone')} autoComplete="tel" placeholder="010-0000-0000" />
+      </Field>
+
+      <div className="agree-box">
+        <label className="check strong" style={{ color: 'var(--text)' }}>
+          <input type="checkbox" checked={allAgree} onChange={(e) => setAgree({ terms: e.target.checked, privacy: e.target.checked })} />
+          전체 동의
+        </label>
+        <div className="col gap-6 mt-8">
+          <div className="row between">
+            <label className="check">
+              <input type="checkbox" checked={agree.terms} onChange={(e) => setAgree({ ...agree, terms: e.target.checked })} />
+              (필수) 이용약관 동의
+            </label>
+            <button type="button" className="btn btn-ghost btn-sm" onClick={() => setDoc('terms')}>
+              보기
+            </button>
+          </div>
+          <div className="row between">
+            <label className="check">
+              <input type="checkbox" checked={agree.privacy} onChange={(e) => setAgree({ ...agree, privacy: e.target.checked })} />
+              (필수) 개인정보 수집 · 이용 동의
+            </label>
+            <button type="button" className="btn btn-ghost btn-sm" onClick={() => setDoc('privacy')}>
+              보기
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <Button type="submit" block size="lg" loading={busy} icon={Check}>
+        {submitLabel}
+      </Button>
       {doc && (
         <Modal title={doc === 'terms' ? '이용약관' : '개인정보 수집 · 이용'} onClose={() => setDoc(null)}>
           <p className="pre small" style={{ color: 'var(--text-2)' }}>
@@ -427,184 +576,48 @@ export function Signup() {
           </p>
         </Modal>
       )}
-    </div>
-  );
-}
-
-/** Seconds left before another e-mail may be sent (Supabase allows one a minute per address). */
-function useCooldown(seconds) {
-  const [left, setLeft] = useState(seconds);
-  useEffect(() => {
-    if (!left) return;
-    const t = setTimeout(() => setLeft(left - 1), 1000);
-    return () => clearTimeout(t);
-  }, [left]);
-  return [left, () => setLeft(seconds)];
-}
-
-/** After sign-up when Supabase asks the user to confirm their e-mail first. */
-function ConfirmEmailSent({ email }) {
-  const [left, restart] = useCooldown(60);
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState(null);
-  const resend = async () => {
-    setBusy(true);
-    setError(null);
-    try {
-      await resendConfirmation(email);
-      toast('인증 메일을 다시 보냈어요');
-      restart();
-    } catch (err) {
-      setError(err);
-    } finally {
-      setBusy(false);
-    }
-  };
-  return (
-    <div className="auth-wrap">
-      <div className="auth-card">
-        <Link to="/">
-          <Logo />
-        </Link>
-        <div className="auth-head">
-          <MailCheck size={40} color="var(--primary)" />
-          <h1>메일함을 확인해 주세요</h1>
-          <p>
-            <b>{email}</b>로 인증 메일을 보냈어요. 메일의 링크를 누르면 가입이 끝나고 바로 로그인돼요.
-          </p>
-        </div>
-        <p className="muted small mb-16">메일이 안 보이면 스팸함도 확인해 주세요. 몇 분 걸릴 수 있어요.</p>
-        <ErrorBox error={error} />
-        <div className="col gap-8">
-          <Button variant="secondary" block loading={busy} disabled={left > 0} onClick={resend}>
-            {left > 0 ? `메일 다시 보내기 (${left}초 후)` : '메일 다시 보내기'}
-          </Button>
-          <Link to="/login" className="btn btn-ghost btn-block">
-            로그인 화면으로
-          </Link>
-        </div>
-      </div>
-    </div>
-  );
-}
-
-/** A small auth card for the in-between pages (link opened, coming back from Naver). */
-function AuthMessage({ title, children }) {
-  return (
-    <div className="auth-wrap">
-      <div className="auth-card">
-        <Link to="/">
-          <Logo />
-        </Link>
-        <div className="auth-head">
-          <h1>{title}</h1>
-        </div>
-        {children}
-      </div>
-    </div>
-  );
-}
-
-/** /auth/confirm: the link in the sign-up confirmation and password reset e-mails. */
-export function EmailConfirm() {
-  const [params] = useSearchParams();
-  const navigate = useNavigate();
-  const { refresh } = useAuth();
-  const [error, setError] = useState(null);
-  const started = useRef(false);
-  const recovery = params.get('type') === 'recovery';
-
-  useEffect(() => {
-    if (started.current) return;
-    started.current = true;
-    confirmEmailLink(params)
-      .then(async (type) => {
-        const data = await refresh();
-        if (type === 'recovery') return navigate('/reset-password', { replace: true });
-        toast('이메일 인증이 끝났어요');
-        navigate(takeNext() || homePath(data?.communities || []), { replace: true });
-      })
-      .catch(setError);
-  }, [params, refresh, navigate]);
-
-  if (!error) return <Loading />;
-  return (
-    <AuthMessage title="링크를 열지 못했어요">
-      <ErrorBox error={error} />
-      {recovery ? (
-        <Link to="/forgot-password" className="btn btn-primary btn-block">
-          비밀번호 찾기 메일 다시 받기
-        </Link>
-      ) : (
-        <ResendForm />
-      )}
-      <p className="auth-foot">
-        <Link to="/login">로그인 화면으로</Link>
-      </p>
-    </AuthMessage>
-  );
-}
-
-/** Asks for the address and sends the confirmation e-mail again (the old link expired). */
-function ResendForm() {
-  const [email, setEmail] = useState('');
-  const [busy, setBusy] = useState(false);
-  const [sent, setSent] = useState(false);
-  const [error, setError] = useState(null);
-  const submit = async (e) => {
-    e.preventDefault();
-    setBusy(true);
-    setError(null);
-    try {
-      await resendConfirmation(email);
-      setSent(true);
-    } catch (err) {
-      setError(err);
-    } finally {
-      setBusy(false);
-    }
-  };
-  if (sent) return <p className="muted small">{email}로 인증 메일을 다시 보냈어요. 새 메일의 링크를 눌러 주세요.</p>;
-  return (
-    <form onSubmit={submit}>
-      <ErrorBox error={error} />
-      <Field label="가입한 이메일" hint="인증 메일을 다시 보내 드려요. 이미 인증했다면 바로 로그인하면 돼요.">
-        <input className="input" type="email" autoComplete="email" value={email} onChange={(e) => setEmail(e.target.value)} required />
-      </Field>
-      <Button type="submit" block loading={busy}>
-        인증 메일 다시 받기
-      </Button>
     </form>
   );
 }
 
-/** /oauth/naver: Naver sends the browser back here after its login page. */
-export function NaverCallback() {
-  const [params] = useSearchParams();
-  const navigate = useNavigate();
-  const { setSession } = useAuth();
-  const [error, setError] = useState(null);
-  const started = useRef(false);
+/* ---------- finding the account ---------- */
 
-  useEffect(() => {
-    if (started.current) return;
-    started.current = true;
-    finishNaverLogin(params)
-      .then((data) => {
-        setSession(data);
-        navigate(data.next || homePath(data.communities), { replace: true });
-      })
-      .catch(setError);
-  }, [params, setSession, navigate]);
-
-  if (!error) return <Loading />;
+/** /find-id (Supabase build): a code sent to the sign-up e-mail signs in and shows the 아이디. */
+export function FindId() {
+  const { user, ready, setSession } = useAuth();
+  if (!ready) return <Loading />;
+  if (user) {
+    return (
+      <AuthCard title={user.username ? '아이디를 찾았어요' : '가입을 마치지 않은 계정이에요'}>
+        {user.username ? (
+          <>
+            <p className="found-id">
+              아이디 <b>{user.username}</b>
+            </p>
+            <p className="muted small mb-16">이메일 확인으로 로그인했어요. 비밀번호가 기억나지 않으면 내 정보에서 바꿀 수 있어요.</p>
+            <Link to="/" className="btn btn-primary btn-lg btn-block">
+              시작하기
+            </Link>
+          </>
+        ) : (
+          <>
+            <p className="muted small mb-16">아이디와 비밀번호를 정하면 가입이 끝나요.</p>
+            <Link to={completePath()} className="btn btn-primary btn-lg btn-block">
+              가입 정보 입력하기
+            </Link>
+          </>
+        )}
+      </AuthCard>
+    );
+  }
   return (
-    <AuthMessage title="네이버로 로그인하지 못했어요">
-      <ErrorBox error={error} />
-      <Link to="/login" className="btn btn-primary btn-block">
-        로그인 화면으로
-      </Link>
-    </AuthMessage>
+    <AuthCard title="아이디 찾기" sub="가입할 때 확인한 이메일로 인증번호를 보내 드려요. 확인하면 아이디를 알려 드리고 바로 로그인돼요.">
+      <EmailCodeForm create={false} onVerified={setSession} />
+      <p className="muted small mt-16">Google이나 카카오로 가입했다면 로그인 화면에서 그 버튼으로 바로 로그인할 수 있어요.</p>
+      <p className="auth-foot">
+        <Link to="/login">로그인 화면으로</Link>
+      </p>
+    </AuthCard>
   );
 }
 
@@ -629,45 +642,38 @@ export function ForgotPassword() {
   };
 
   return (
-    <div className="auth-wrap">
-      <div className="auth-card">
-        <Link to="/">
-          <Logo />
-        </Link>
-        <div className="auth-head">
-          <h1>비밀번호 찾기</h1>
-          <p>{sent ? '메일의 링크를 눌러 새 비밀번호를 정해 주세요.' : '가입한 이메일로 비밀번호를 다시 정하는 링크를 보내 드려요.'}</p>
-        </div>
-        {sent ? (
-          <p className="muted small mb-16">
-            <b>{email}</b>로 보냈어요. 메일이 안 보이면 스팸함도 확인해 주세요. 카카오 · 네이버 · Google · Apple로만 가입했다면 이
-            링크로 이메일 로그인용 비밀번호를 만들 수 있어요.
-          </p>
-        ) : (
-          <form onSubmit={submit}>
-            <ErrorBox error={error} />
-            <Field label="이메일">
-              <input
-                className="input"
-                type="email"
-                autoComplete="email"
-                value={email}
-                onChange={(e) => setEmail(e.target.value)}
-                placeholder="name@example.com"
-                required
-                autoFocus
-              />
-            </Field>
-            <Button type="submit" block size="lg" loading={busy}>
-              링크 보내기
-            </Button>
-          </form>
-        )}
-        <p className="auth-foot">
-          <Link to="/login">로그인 화면으로</Link>
+    <AuthCard
+      title="비밀번호 찾기"
+      sub={sent ? '메일의 링크를 눌러 새 비밀번호를 정해 주세요.' : '가입할 때 확인한 이메일로 비밀번호를 다시 정하는 링크를 보내 드려요.'}
+    >
+      {sent ? (
+        <p className="muted small mb-16">
+          <b>{email}</b>로 보냈어요. 메일이 안 보이면 스팸함도 확인해 주세요.
         </p>
-      </div>
-    </div>
+      ) : (
+        <form onSubmit={submit}>
+          <ErrorBox error={error} />
+          <Field label="이메일">
+            <input
+              className="input"
+              type="email"
+              autoComplete="email"
+              value={email}
+              onChange={(e) => setEmail(e.target.value)}
+              placeholder="name@example.com"
+              required
+              autoFocus
+            />
+          </Field>
+          <Button type="submit" block size="lg" loading={busy}>
+            링크 보내기
+          </Button>
+        </form>
+      )}
+      <p className="auth-foot">
+        <Link to="/find-id">아이디 찾기</Link> · <Link to="/login">로그인 화면으로</Link>
+      </p>
+    </AuthCard>
   );
 }
 
@@ -703,34 +709,93 @@ export function ResetPassword() {
   };
 
   return (
-    <div className="auth-wrap">
-      <div className="auth-card">
-        <Link to="/">
-          <Logo />
+    <AuthCard title="새 비밀번호" sub={user ? `${user.username || user.email} 계정의 새 비밀번호를 정해 주세요.` : '링크가 만료되었거나 이미 사용되었어요.'}>
+      {user ? (
+        <form onSubmit={submit}>
+          <ErrorBox error={error} />
+          <Field label="새 비밀번호" hint="영문과 숫자를 포함해 8자 이상">
+            <input className="input" type="password" autoComplete="new-password" value={form.next} onChange={(e) => setForm({ ...form, next: e.target.value })} required autoFocus />
+          </Field>
+          <Field label="새 비밀번호 확인">
+            <input className="input" type="password" autoComplete="new-password" value={form.next2} onChange={(e) => setForm({ ...form, next2: e.target.value })} required />
+          </Field>
+          <Button type="submit" block size="lg" loading={busy}>
+            바꾸기
+          </Button>
+        </form>
+      ) : (
+        <Link to="/forgot-password" className="btn btn-secondary btn-block">
+          링크 다시 받기
         </Link>
-        <div className="auth-head">
-          <h1>새 비밀번호</h1>
-          <p>{user ? `${user.email} 계정의 새 비밀번호를 정해 주세요.` : '링크가 만료되었거나 이미 사용되었어요.'}</p>
-        </div>
-        {user ? (
-          <form onSubmit={submit}>
-            <ErrorBox error={error} />
-            <Field label="새 비밀번호" hint="영문과 숫자를 포함해 8자 이상">
-              <input className="input" type="password" autoComplete="new-password" value={form.next} onChange={(e) => setForm({ ...form, next: e.target.value })} required autoFocus />
-            </Field>
-            <Field label="새 비밀번호 확인">
-              <input className="input" type="password" autoComplete="new-password" value={form.next2} onChange={(e) => setForm({ ...form, next2: e.target.value })} required />
-            </Field>
-            <Button type="submit" block size="lg" loading={busy}>
-              바꾸기
-            </Button>
-          </form>
-        ) : (
-          <Link to="/forgot-password" className="btn btn-secondary btn-block">
-            링크 다시 받기
-          </Link>
-        )}
-      </div>
-    </div>
+      )}
+    </AuthCard>
+  );
+}
+
+/* ---------- pages opened from outside (e-mail links, Naver) ---------- */
+
+/** /auth/confirm: the link in the password reset e-mail (and in older sign-up e-mails). */
+export function EmailConfirm() {
+  const [params] = useSearchParams();
+  const navigate = useNavigate();
+  const { refresh } = useAuth();
+  const [error, setError] = useState(null);
+  const started = useRef(false);
+  const recovery = params.get('type') === 'recovery';
+
+  useEffect(() => {
+    if (started.current) return;
+    started.current = true;
+    confirmEmailLink(params)
+      .then(async (type) => {
+        const data = await refresh();
+        if (type === 'recovery') return navigate('/reset-password', { replace: true });
+        toast('이메일 확인이 끝났어요');
+        navigate(homePath(data?.communities || []), { replace: true });
+      })
+      .catch(setError);
+  }, [params, refresh, navigate]);
+
+  if (!error) return <Loading />;
+  return (
+    <AuthCard title="링크를 열지 못했어요">
+      <ErrorBox error={error} />
+      <Link to={recovery ? '/forgot-password' : '/signup'} className="btn btn-primary btn-block">
+        {recovery ? '비밀번호 찾기 메일 다시 받기' : '회원가입 다시 하기'}
+      </Link>
+      <p className="auth-foot">
+        <Link to="/login">로그인 화면으로</Link>
+      </p>
+    </AuthCard>
+  );
+}
+
+/** /oauth/naver: Naver sends the browser back here after its login page. */
+export function NaverCallback() {
+  const [params] = useSearchParams();
+  const navigate = useNavigate();
+  const { setSession } = useAuth();
+  const [error, setError] = useState(null);
+  const started = useRef(false);
+
+  useEffect(() => {
+    if (started.current) return;
+    started.current = true;
+    finishNaverLogin(params)
+      .then((data) => {
+        setSession(data);
+        navigate(data.user?.username ? data.next || homePath(data.communities) : completePath(data.next), { replace: true });
+      })
+      .catch(setError);
+  }, [params, setSession, navigate]);
+
+  if (!error) return <Loading />;
+  return (
+    <AuthCard title="네이버로 로그인하지 못했어요">
+      <ErrorBox error={error} />
+      <Link to="/login" className="btn btn-primary btn-block">
+        로그인 화면으로
+      </Link>
+    </AuthCard>
   );
 }

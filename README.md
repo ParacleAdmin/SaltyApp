@@ -16,7 +16,9 @@
 
 - 화면은 GitHub Pages에 올리고, 서버는 **Supabase Edge Function `api` 하나**입니다. `server/` 의 API 코드를 그대로 묶어서(`npm run build:api`) 올립니다.
   - DB: Supabase Postgres (`supabase/migrations/`). 테이블은 RLS를 켜고 정책을 두지 않아서, 공개 키(anon)로는 직접 못 읽고 Edge Function을 거쳐야만 읽고 씁니다. 권한 검사는 Node 서버와 같은 코드(`server/access.js` 등)가 합니다.
-  - 회원가입 · 로그인 · 비밀번호 변경/찾기: Supabase Auth (브라우저에서 `@supabase/supabase-js`). 로그인한 사람의 첫 요청 때 앱 계정(`users`)이 자동으로 만들어집니다.
+  - 회원가입은 두 단계입니다. ① 본인 확인: 소셜 로그인, 또는 이메일로 받은 인증번호 (Supabase Auth, 브라우저에서 `@supabase/supabase-js`). 이때 앱 계정(`users`)이 아이디 없이 만들어집니다. ② 가입 정보 입력: 아이디 · 비밀번호 · 이름 · 휴대폰 · 약관 동의 (`/auth/complete`). 아이디가 없는 계정은 앱을 쓰기 전에 ②로 보내집니다.
+  - 아이디 로그인: Supabase Auth 는 아이디를 모르기 때문에 Edge Function 이 아이디로 이메일을 찾아 대신 로그인하고 세션을 돌려줍니다 (`/auth/login`, 브라우저는 다른 사람의 이메일을 알 수 없음). 비밀번호를 10번 틀리면 그 계정은 10분 동안 비밀번호 로그인이 막힙니다.
+  - 아이디 찾기는 가입한 이메일로 받은 인증번호, 비밀번호 찾기는 이메일 링크입니다.
   - 소셜 로그인: 카카오 · Google · Apple 은 Supabase Auth, 네이버는 Supabase에 없어서 Edge Function 이 처리합니다 (`/auth/naver` 가 네이버 프로필로 Supabase 사용자를 만들고 일회용 로그인 토큰을 돌려줌). 대시보드에서 켠 것만 버튼으로 보입니다 (`/auth/providers`).
   - 인증 · 비밀번호 찾기 메일의 링크는 앱의 `/auth/confirm` 을 엽니다 (메일 검사기가 링크를 미리 열어도 소모되지 않도록). 한국어 템플릿: `supabase/templates/`.
   - 사진: Supabase Storage 공개 버킷 `uploads`.
@@ -86,11 +88,11 @@ npm start      # dist/ 를 서빙, 기본 포트 5173 (PORT 환경변수로 변�
 
 ### 데모 계정 (`npm run seed` 로 생성, 로컬 테스트 전용)
 
-| 역할 | 이메일 | 비밀번호 |
+| 역할 | 아이디 | 비밀번호 |
 | --- | --- | --- |
-| 관리자 (사역자) | demo@saltybank.test | demo1234 |
-| 셀 리더 (사랑셀) | leader@saltybank.test | demo1234 |
-| 구성원 (사랑셀) | member@saltybank.test | demo1234 |
+| 관리자 (사역자) | demo | demo1234 |
+| 셀 리더 (사랑셀) | leader | demo1234 |
+| 구성원 (사랑셀) | member | demo1234 |
 
 데이터를 처음 상태로 되돌리려면 서버를 끄고 `data/` 폴더를 지운 뒤 `npm run seed` 를 다시 실행하세요.
 
@@ -98,7 +100,7 @@ npm start      # dist/ 를 서빙, 기본 포트 5173 (PORT 환경변수로 변�
 
 | 영역 | 내용 |
 | --- | --- |
-| 회원가입 · 로그인 | 이메일/비밀번호(영문+숫자 8자 이상), 약관 동의, 내 정보·비밀번호 변경. Supabase 버전은 이메일 인증·인증 메일 재발송·비밀번호 찾기, 카카오 · 네이버 · Google · Apple 로그인 |
+| 회원가입 · 로그인 | 아이디/비밀번호(영문+숫자 8자 이상), 아이디 중복 확인, 약관 동의, 내 정보·비밀번호 변경. Supabase 버전은 본인 확인(이메일 인증번호 또는 카카오 · 네이버 · Google · Apple) 후 가입 정보 입력, 아이디 찾기 · 비밀번호 찾기, 소셜 로그인 |
 | 시작하기 | 공동체 만들기(유형 선택 → 교회/공동체 이름, 소그룹 명칭 셀/반/목장…) 또는 초대 코드로 참여 |
 | 초대 | 6자리 초대 코드 · 링크 · QR, 코드 재발급. 가입자는 명부의 같은 이름(+연락처)과 자동 연결 |
 | 권한 | 관리자 / 셀 리더(셀의 리더로 지정되면 자동) / 구성원. 리더는 담당 셀만 출석 체크 |
@@ -127,8 +129,9 @@ server/            Express API (Node 서버 · 브라우저 데모 · Supabase E
   db.js            DB 헬퍼 (node:sqlite, data/app.db). q.get/all/run · tx 는 모두 async
   pg.js            같은 SQL을 Postgres에서 돌리는 변환 (? → $1, RETURNING id)
   platform.js      Node 전용 부분 (비밀번호 해시 · 업로드 파일 저장)
-  identity.js      이메일 회원가입 · 로그인 · 세션 쿠키 (Node · 데모)
-  auth.js          /auth/me, 로그인 확인
+  identity.js      회원가입 · 아이디 로그인 · 세션 쿠키 (Node · 데모)
+  accounts.js      아이디 · 비밀번호 규칙, 가입 정보 항목, 로그인 실패 잠금 (모든 버전 공통)
+  auth.js          /auth/me, 아이디 중복 확인, 가입 정보 입력, 로그인 확인
   edge/            Supabase용 교체 파일 (db · platform · identity) 과 Edge Function 진입점
   access.js        공동체 권한 (관리자 / 리더 / 구성원)
   community.js     공동체 · 초대 · 사용자 권한 · 명부 · 셀
@@ -138,7 +141,7 @@ server/            Express API (Node 서버 · 브라우저 데모 · Supabase E
   operator.js      운영자 현황 (OPERATOR_EMAILS 에 적힌 계정만)
   seedData.js      데모 데이터 (seed.js 와 브라우저 데모가 같이 씀)
 src/               React (Vite) 화면
-  account.js       회원가입 · 로그인 · 비밀번호 (Supabase 버전은 Supabase Auth)
+  account.js       회원가입 · 로그인 · 비밀번호 (Supabase 버전은 Supabase Auth 로 본인 확인)
   supabase.js      Supabase 클라이언트 (Supabase 빌드에만 포함)
   demo/            GitHub Pages 데모용 브라우저 백엔드 (sql.js · IndexedDB · Express 호환 라우터)
 supabase/          Supabase CLI 설정(config.jsonc) · DB 마이그레이션 · 메일 템플릿 · Edge Function "api" (app.js 는 build:api 가 생성)

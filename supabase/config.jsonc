@@ -2,7 +2,7 @@
   "$schema": "https://supabase.com/schemas/config/v1.json",
   // Settings this app keeps in code for the hosted project (Salty_APP). `npx supabase@3 config push`
   // changes only the properties declared here; see the changes first with `npx supabase@3 config diff`.
-  // Everything else stays in the dashboard: SMTP, Confirm email, social login keys, rate limits.
+  // Everything else stays in the dashboard: SMTP, Confirm email, social login keys.
   "project_id": "SaltyApp",
 
   "auth": {
@@ -11,17 +11,32 @@
     "site_url": "https://paracleadmin.github.io/SaltyApp/",
     "additional_redirect_urls": ["https://paracleadmin.github.io/SaltyApp/**", "http://localhost:5173/SaltyApp/**"],
     "email": {
-      // Korean e-mails whose links open /auth/confirm in the app (see src/account.js confirmEmailLink).
+      // Sign-up and 아이디 찾기 send a code to type in (src/account.js sendEmailCode): the
+      // confirmation e-mail goes to a new address, the magic link one to a known address.
+      // The password reset e-mail has a link that opens /auth/confirm in the app.
+      "otp_length": 6,
+      "otp_expiry": 600,
       "template": {
         "confirmation": {
-          "subject": "[SaltyApp] 이메일 인증을 완료해 주세요",
+          "subject": "[SaltyApp] 회원가입 인증번호",
           "content_path": "./supabase/templates/confirmation.html"
+        },
+        "magic_link": {
+          "subject": "[SaltyApp] 인증번호",
+          "content_path": "./supabase/templates/magic_link.html"
         },
         "recovery": {
           "subject": "[SaltyApp] 비밀번호 재설정 안내",
           "content_path": "./supabase/templates/recovery.html"
         }
       }
+    },
+    // A church often signs up together on one Wi-Fi (one address), and the default 30 per
+    // 5 minutes per address would stop it partway. The e-mails-per-hour limit (with custom
+    // SMTP) is set in the dashboard: Authentication > Rate Limits.
+    "rate_limit": {
+      "sign_in_sign_ups": 100,
+      "token_verifications": 100
     }
   },
 

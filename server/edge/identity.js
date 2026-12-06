@@ -7,6 +7,7 @@ import { Router } from 'express';
 import { createRemoteJWKSet, decodeProtectedHeader, jwtVerify } from 'npm:jose@6.2.19';
 import { q } from './db.js';
 import { env, serviceHeaders, supabaseKey } from './env.js';
+import { WRONG_LOGIN, assertNotLocked, findLoginUser, loginFailed, loginSucceeded, publicUser } from '../accounts.js';
 import { fail, str } from '../util.js';
 
 const SUPABASE_URL = env('SUPABASE_URL');
@@ -51,7 +52,7 @@ const metaName = (meta) => str(meta.name || meta.full_name || meta.nickname || m
 /** The app account of an Auth user, created on first use from the name given at sign-up. */
 async function appUser(au) {
   const email = au.email.toLowerCase();
-  const row = await q.get('SELECT id, email, name, phone FROM users WHERE auth_id = ?', au.id);
+  const row = await q.get('SELECT id, auth_id, email, username, name, phone FROM users WHERE auth_id = ?', au.id);
   if (row) {
     if (row.email !== email) {
       await q.run('UPDATE users SET email = ? WHERE id = ?', email, row.id);
@@ -62,7 +63,7 @@ async function appUser(au) {
   return await q.get(
     `INSERT INTO users (auth_id, email, name, phone) VALUES (?, ?, ?, ?)
      ON CONFLICT (email) DO UPDATE SET auth_id = excluded.auth_id
-     RETURNING id, email, name, phone`,
+     RETURNING id, auth_id, email, username, name, phone`,
     au.id,
     email,
     metaName(au.meta) || email.split('@')[0].slice(0, 40),
@@ -74,13 +75,17 @@ async function appUser(au) {
 export async function loadUser(req, _res, next) {
   const m = /^Bearer (.+)$/.exec(req.headers.authorization || '');
   const au = m ? await authUser(m[1]) : null;
-  if (au) req.user = await appUser(au);
+  if (au) {
+    const row = await appUser(au);
+    req.user = { ...publicUser(row), authId: row.auth_id };
+  }
   next();
 }
 
 /**
- * Sign-up and login happen in the browser with Supabase Auth. The API only lists the social
- * logins that are turned on, and signs in with Naver, which Supabase Auth has no provider for.
+ * Sign-up happens in the browser with Supabase Auth (an e-mail code or a social login). The API
+ * lists the social logins that are turned on, signs in with Naver, which Supabase Auth has no
+ * provider for, and with a 아이디, which Supabase Auth doesn't know either.
  */
 export const identityRouter = Router();
 
@@ -165,3 +170,55 @@ identityRouter.post('/naver', async (req, res) => {
   if (!tokenHash) throw new Error(`auth admin generate_link ${link.status}: ${JSON.stringify(link.data)}`);
   res.json({ token_hash: tokenHash });
 });
+
+/** The caller's address as Supabase's gateway saw it, for Auth's per-address rate limits. */
+const clientIp = (req) => String(req.headers['x-forwarded-for'] || '').split(',')[0].trim();
+
+/**
+ * 아이디 login: finds the account's e-mail here, so the browser never learns whose it is, and
+ * asks Supabase Auth to sign in with it. → { session: { access_token, refresh_token } }, which
+ * the browser hands to its Supabase client (auth.setSession).
+ */
+identityRouter.post('/login', async (req, res) => {
+  const id = String(req.body.id ?? '').trim().toLowerCase();
+  const password = String(req.body.password ?? '');
+  if (!id || !password) fail(400, '아이디와 비밀번호를 입력해 주세요.');
+  const row = await findLoginUser(id);
+  if (!row?.auth_id) fail(401, WRONG_LOGIN);
+  assertNotLocked(row);
+  const ip = clientIp(req);
+  const r = await fetch(`${SUPABASE_URL}/auth/v1/token?grant_type=password`, {
+    method: 'POST',
+    // With a secret key Auth counts its limits per end-user address (Sb-Forwarded-For), once
+    // "IP address forwarding" is on in its rate limit settings; otherwise per this function.
+    headers: { apikey: supabaseKey('secret'), 'Content-Type': 'application/json', ...(ip ? { 'Sb-Forwarded-For': ip } : {}) },
+    body: JSON.stringify({ email: row.email, password }),
+  });
+  const data = await r.json().catch(() => ({}));
+  if (r.ok && data.access_token) {
+    await loginSucceeded(row);
+    return res.json({ session: { access_token: data.access_token, refresh_token: data.refresh_token } });
+  }
+  const code = data.error_code || data.code;
+  if (code === 'invalid_credentials') {
+    await loginFailed(row);
+    fail(401, WRONG_LOGIN);
+  }
+  if (r.status === 429) fail(429, '로그인 요청이 너무 많아요. 잠시 후 다시 시도해 주세요.');
+  if (code === 'user_banned') fail(403, '사용이 중지된 계정이에요. 관리자에게 문의해 주세요.');
+  if (code === 'email_not_confirmed') fail(403, '이메일 확인이 끝나지 않은 계정이에요. 회원가입을 다시 해 주세요.');
+  throw new Error(`auth token ${r.status}: ${JSON.stringify(data)}`);
+});
+
+/** Used by "가입 정보 입력" (server/auth.js): the 아이디 login's password. */
+export async function setPassword(user, password) {
+  const res = await fetch(`${SUPABASE_URL}/auth/v1/admin/users/${user.authId}`, {
+    method: 'PUT',
+    headers: { ...serviceHeaders(), 'Content-Type': 'application/json' },
+    body: JSON.stringify({ password }),
+  });
+  if (res.ok) return;
+  const data = await res.json().catch(() => ({}));
+  if ((data.error_code || data.code) === 'weak_password') fail(400, '비밀번호가 너무 쉬워요. 다른 비밀번호를 정해 주세요.');
+  throw new Error(`auth admin users ${res.status}: ${JSON.stringify(data)}`);
+}

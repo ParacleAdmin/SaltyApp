@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { Users } from 'lucide-react';
-import { useAuth } from '../auth.jsx';
+import { completePath, useAuth } from '../auth.jsx';
 import { api, useApi } from '../lib.js';
 import { Button, ErrorBox, Loading, Logo } from '../components/ui.jsx';
 
@@ -61,6 +61,10 @@ export default function Join() {
                     로그인하고 참여하기
                   </Link>
                 </div>
+              ) : !user.username ? (
+                <Link to={completePath(`/join/${code}`)} className="btn btn-primary btn-lg btn-block">
+                  가입 마무리하고 참여하기
+                </Link>
               ) : data.joined ? (
                 <Link to={`/c/${data.community.id}`} className="btn btn-primary btn-lg btn-block">
                   이미 참여 중이에요 · 이동하기

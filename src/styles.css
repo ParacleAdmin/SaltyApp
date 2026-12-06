@@ -1135,6 +1135,57 @@ a.list-item:hover {
   text-align: center;
   margin-top: 2px;
 }
+/* Sign-up: 1. 본인 확인 › 2. 가입 정보 입력 */
+.signup-steps {
+  font-size: 13px;
+  color: var(--text-3);
+  margin: -12px 0 18px;
+}
+.signup-steps b {
+  color: var(--primary);
+}
+.verified-email {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 12px 14px;
+  margin-bottom: 18px;
+  border-radius: 12px;
+  background: var(--bg);
+  font-weight: 600;
+  word-break: break-all;
+}
+.verified-email .ok,
+.field-ok {
+  color: var(--success);
+  font-weight: 700;
+}
+.verified-email .ok {
+  font-size: 13px;
+  white-space: nowrap;
+}
+.code-input {
+  font-size: 20px;
+  letter-spacing: 0.3em;
+  text-align: center;
+}
+.auth-links {
+  display: flex;
+  justify-content: center;
+  gap: 8px;
+  color: var(--text-3);
+}
+.auth-links a {
+  color: var(--text-2);
+}
+.found-id {
+  font-size: 18px;
+  padding: 16px;
+  margin-bottom: 12px;
+  border-radius: 12px;
+  background: var(--bg);
+  text-align: center;
+}
 .divider-or {
   display: flex;
   align-items: center;
@@ -1158,6 +1209,11 @@ a.list-item:hover {
   font: inherit;
   text-decoration: underline;
   cursor: pointer;
+}
+.link-btn:disabled {
+  color: var(--text-3);
+  text-decoration: none;
+  cursor: default;
 }
 
 .landing {

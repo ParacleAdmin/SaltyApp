@@ -59,11 +59,11 @@ export function DemoLogin({ next }) {
   const [busy, setBusy] = useState(null);
   const [error, setError] = useState(null);
 
-  const login = async (email) => {
-    setBusy(email);
+  const login = async (id) => {
+    setBusy(id);
     setError(null);
     try {
-      const data = await api('/auth/login', { method: 'POST', body: { email, password: DEMO_PASSWORD } });
+      const data = await api('/auth/login', { method: 'POST', body: { id, password: DEMO_PASSWORD } });
       setSession(data);
       navigate(next || homePath(data.communities), { replace: true });
     } catch (err) {
@@ -79,8 +79,8 @@ export function DemoLogin({ next }) {
       <ErrorBox error={error} />
       <div className="demo-login-grid">
         {DEMO_ACCOUNTS.map((a) => (
-          <button key={a.email} type="button" className="demo-login-btn" disabled={!!busy} onClick={() => login(a.email)}>
-            <strong>{busy === a.email ? '들어가는 중…' : a.role}</strong>
+          <button key={a.username} type="button" className="demo-login-btn" disabled={!!busy} onClick={() => login(a.username)}>
+            <strong>{busy === a.username ? '들어가는 중…' : a.role}</strong>
             <small>{a.desc}</small>
           </button>
         ))}

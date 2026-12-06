@@ -45,7 +45,8 @@ export default function Me() {
               <p className="strong" style={{ fontSize: 18 }}>
                 {user.name}
               </p>
-              <p className="muted">{user.email}</p>
+              <p className="muted">아이디 {user.username}</p>
+              <p className="muted small">{user.email}</p>
             </div>
           </div>
           <form onSubmit={save}>

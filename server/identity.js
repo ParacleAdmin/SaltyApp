@@ -1,5 +1,5 @@
 /**
- * Who is calling: e-mail + password accounts with a session cookie.
+ * Who is calling: 아이디 + password accounts with a session cookie.
  * Used by the Node server and the browser demo. The Supabase build swaps this file for
  * server/edge/identity.js, where Supabase Auth handles sign-up and login.
  */
@@ -8,7 +8,8 @@ import { q } from './db.js';
 import { myCommunities } from './access.js';
 import { withOperator } from './operator.js';
 import { cookieSecure, hashPassword, verifyPassword } from './platform.js';
-import { fail, randomToken, required, str } from './util.js';
+import { WRONG_LOGIN, accountFields, assertNotLocked, findLoginUser, loginFailed, loginSucceeded, publicUser } from './accounts.js';
+import { fail, randomToken, required } from './util.js';
 
 const SESSION_DAYS = 30;
 const COOKIE = 'sid';
@@ -40,12 +41,12 @@ export async function loadUser(req, _res, next) {
   const token = parseCookies(req.headers.cookie)[COOKIE];
   if (token) {
     const row = await q.get(
-      `SELECT u.id, u.email, u.name, u.phone, s.expires_at FROM sessions s
+      `SELECT u.id, u.email, u.username, u.name, u.phone, s.expires_at FROM sessions s
        JOIN users u ON u.id = s.user_id WHERE s.token = ?`,
       token,
     );
     if (row && new Date(row.expires_at) > new Date()) {
-      req.user = { id: row.id, email: row.email, name: row.name, phone: row.phone };
+      req.user = publicUser(row);
       req.sessionToken = token;
     }
   }
@@ -57,38 +58,45 @@ const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 /** Sign-up, login, logout and password change, mounted under /api/auth. */
 export const identityRouter = Router();
 
+/** No e-mail can be sent here, so sign-up takes the address as given, together with the 아이디. */
 identityRouter.post('/signup', async (req, res) => {
-  const name = required(req.body.name, '이름', 40);
   const email = required(req.body.email, '이메일', 120).toLowerCase();
-  const password = String(req.body.password || '');
-  const phone = str(req.body.phone, 30);
   if (!EMAIL_RE.test(email)) fail(400, '이메일 형식을 확인해 주세요.');
-  if (password.length < 8) fail(400, '비밀번호는 8자 이상이어야 해요.');
-  if (!/[A-Za-z]/.test(password) || !/\d/.test(password)) fail(400, '비밀번호에 영문과 숫자를 함께 넣어 주세요.');
-  if (!req.body.agree) fail(400, '이용약관과 개인정보 처리방침에 동의해 주세요.');
+  const f = await accountFields(req.body);
   if (await q.get('SELECT id FROM users WHERE email = ?', email)) fail(409, '이미 가입된 이메일이에요. 로그인해 주세요.');
   const { id } = await q.run(
-    'INSERT INTO users (email, password_hash, name, phone) VALUES (?, ?, ?, ?)',
+    'INSERT INTO users (email, username, password_hash, name, phone, agreed_at) VALUES (?, ?, ?, ?, ?, ?)',
     email,
-    await hashPassword(password),
-    name,
-    phone,
+    f.username,
+    await hashPassword(f.password),
+    f.name,
+    f.phone,
+    f.agreedAt,
   );
   await startSession(res, id);
-  res.status(201).json({ user: withOperator({ id, email, name, phone }), communities: [] });
+  res.status(201).json({ user: withOperator({ id, email, username: f.username, name: f.name, phone: f.phone }), communities: [] });
 });
 
+/** `id` is the 아이디, or the e-mail address. */
 identityRouter.post('/login', async (req, res) => {
-  const email = String(req.body.email || '').trim().toLowerCase();
+  const id = String(req.body.id ?? req.body.email ?? '').trim().toLowerCase();
   const password = String(req.body.password || '');
-  const row = await q.get('SELECT * FROM users WHERE email = ?', email);
-  if (!row || !(await verifyPassword(password, row.password_hash))) fail(401, '이메일 또는 비밀번호가 맞지 않아요.');
+  const row = await findLoginUser(id);
+  if (!row) fail(401, WRONG_LOGIN);
+  assertNotLocked(row);
+  if (!(await verifyPassword(password, row.password_hash))) {
+    await loginFailed(row);
+    fail(401, WRONG_LOGIN);
+  }
+  await loginSucceeded(row);
   await startSession(res, row.id);
-  res.json({
-    user: withOperator({ id: row.id, email: row.email, name: row.name, phone: row.phone }),
-    communities: await myCommunities(row.id),
-  });
+  res.json({ user: withOperator(publicUser(row)), communities: await myCommunities(row.id) });
 });
+
+/** Used by "가입 정보 입력" (server/auth.js) for accounts made before the 아이디 existed. */
+export async function setPassword(user, password) {
+  await q.run('UPDATE users SET password_hash = ? WHERE id = ?', await hashPassword(password), user.id);
+}
 
 identityRouter.post('/logout', async (req, res) => {
   if (req.sessionToken) await q.run('DELETE FROM sessions WHERE token = ?', req.sessionToken);

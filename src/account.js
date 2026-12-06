@@ -1,65 +1,70 @@
 /**
  * Sign-up, login, logout and passwords. The Node server and the browser demo handle these
- * under /api/auth; the Supabase build uses Supabase Auth in the browser and then asks the
- * API for the app account (/auth/me), which the server creates on first use.
+ * under /api/auth. The Supabase build proves the e-mail with Supabase Auth in the browser (a
+ * code sent by e-mail, or a social login) and then finishes sign-up with the API, which keeps
+ * the 아이디 and signs in with it (/auth/complete, /auth/login).
  */
 import { ApiError, api, appUrl, IS_SUPABASE } from './lib.js';
 
 // Only the Supabase build bundles the Supabase client.
 const sb = () => (import.meta.env.MODE === 'supabase' ? import('./supabase.js') : Promise.reject(new Error('Supabase build only')));
 
-const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-const strongEnough = (pw) => pw.length >= 8 && /[A-Za-z]/.test(pw) && /\d/.test(pw);
+const EMAIL_RE = /^[^s@]+@[^s@]+.[^s@]+$/;
+const strongEnough = (pw) => pw.length >= 8 && /[A-Za-z]/.test(pw) && /d/.test(pw);
 /** Only in-app paths, never another site. */
 export const safeNext = (next) => (next && next.startsWith('/') && !next.startsWith('//') ? next : null);
 
-/** → { user, communities } */
-export async function login({ email, password }) {
-  if (!IS_SUPABASE) return api('/auth/login', { method: 'POST', body: { email, password } });
+/** Same rule as server/accounts.js, for instant feedback. */
+export const USERNAME_RULE = '영문 소문자로 시작하는 4~20자 (영문 소문자, 숫자, _)';
+export const usernameLooksOk = (u) => /^[a-z][a-z0-9_]{3,19}$/.test(u);
+
+/** `id` is the 아이디 (an e-mail address works too). → { user, communities } */
+export async function login({ id, password }) {
+  id = id.trim().toLowerCase();
+  if (!IS_SUPABASE) return api('/auth/login', { method: 'POST', body: { id, password } });
+  const { session } = await api('/auth/login', { method: 'POST', body: { id, password } });
   const { supabase, authError } = await sb();
-  const { error } = await supabase.auth.signInWithPassword({ email: email.trim().toLowerCase(), password });
+  const { error } = await supabase.auth.setSession(session);
   if (error) throw authError(error);
   return api('/auth/me');
+}
+
+/** 아이디 중복 확인 → { ok, message } */
+export const checkUsername = (username) => api(`/auth/username?u=${encodeURIComponent(username.trim().toLowerCase())}`);
+
+/** Node server and demo: one form, the e-mail taken as typed. → { user, communities } */
+export function signup({ email, username, password, name, phone, agree }) {
+  return api('/auth/signup', { method: 'POST', body: { email, username, password, name, phone, agree } });
 }
 
 /**
- * → { user, communities } when signed in right away, or { confirm: email } when Supabase
- * first sends a confirmation e-mail (the "Confirm email" setting). `next` is where the
- * e-mail's link leads after confirming, in this browser.
+ * Supabase build, sign-up step 1 (and 아이디 찾기): e-mails a one-time code. `create` makes the
+ * Auth user when the address is new; without it an unknown address is an error.
  */
-export async function signup({ name, email, password, phone, agree, next }) {
-  if (!IS_SUPABASE) return api('/auth/signup', { method: 'POST', body: { name, email, password, phone, agree } });
-  name = name.trim();
+export async function sendEmailCode(email, { create }) {
   email = email.trim().toLowerCase();
-  if (!name) throw new ApiError(400, '이름을(를) 입력해 주세요.');
   if (!EMAIL_RE.test(email)) throw new ApiError(400, '이메일 형식을 확인해 주세요.');
-  if (!strongEnough(password)) throw new ApiError(400, '비밀번호는 영문과 숫자를 포함해 8자 이상이어야 해요.');
-  if (!agree) throw new ApiError(400, '이용약관과 개인정보 처리방침에 동의해 주세요.');
   const { supabase, authError } = await sb();
-  const { data, error } = await supabase.auth.signUp({
-    email,
-    password,
-    options: { data: { name: name.slice(0, 40), phone: phone?.trim() || null }, emailRedirectTo: appUrl('/login') },
-  });
+  const { error } = await supabase.auth.signInWithOtp({ email, options: { shouldCreateUser: create } });
+  if (error?.code === 'otp_disabled' && !create) throw new ApiError(404, '이 이메일로 가입한 계정을 찾지 못했어요.');
   if (error) throw authError(error);
-  // With e-mail confirmation on, Supabase answers an existing address with a user that has no identities.
-  if (data.user && !data.user.identities?.length) throw new ApiError(409, '이미 가입된 이메일이에요. 로그인해 주세요.');
-  if (!data.session) {
-    rememberNext(next);
-    return { confirm: email };
-  }
+  return email;
+}
+
+/** Signs in with the e-mailed code. → { user, communities } (user.username null until sign-up is finished) */
+export async function verifyEmailCode(email, code) {
+  const token = code.replace(/D/g, '');
+  if (token.length < 6) throw new ApiError(400, '메일로 받은 인증번호를 입력해 주세요.');
+  const { supabase, authError } = await sb();
+  const { error } = await supabase.auth.verifyOtp({ email, token, type: 'email' });
+  if (error?.code === 'otp_expired') throw new ApiError(400, '인증번호가 맞지 않거나 시간이 지났어요. 다시 확인해 주세요.');
+  if (error) throw authError(error);
   return api('/auth/me');
 }
 
-/** Sends the sign-up confirmation e-mail again. */
-export async function resendConfirmation(email) {
-  const { supabase, authError } = await sb();
-  const { error } = await supabase.auth.resend({
-    type: 'signup',
-    email: email.trim().toLowerCase(),
-    options: { emailRedirectTo: appUrl('/login') },
-  });
-  if (error) throw authError(error);
+/** Sign-up step 2, "가입 정보 입력", for an account whose e-mail is proven. → { user, communities } */
+export function completeSignup({ username, password, name, phone, agree }) {
+  return api('/auth/complete', { method: 'POST', body: { username, password, name, phone, agree } });
 }
 
 export async function logout() {
@@ -123,21 +128,9 @@ export async function setNewPassword(next) {
 
 /* ---------- e-mail links ---------- */
 
-const AFTER_CONFIRM = 'sb:afterConfirm';
-function rememberNext(next) {
-  if (safeNext(next)) localStorage.setItem(AFTER_CONFIRM, next);
-  else localStorage.removeItem(AFTER_CONFIRM);
-}
-/** Where sign-up wanted to go once the e-mail is confirmed (an invite, say), once. */
-export function takeNext() {
-  const next = localStorage.getItem(AFTER_CONFIRM);
-  localStorage.removeItem(AFTER_CONFIRM);
-  return safeNext(next);
-}
-
 /**
- * /auth/confirm?token_hash=…&type=email|recovery, the link in the sign-up and password reset
- * e-mails: signs in with it → 'email' | 'recovery'. The page does this, not a plain redirect
+ * /auth/confirm?token_hash=…&type=email|recovery, the link in the password reset e-mail (and in
+ * sign-up e-mails sent before sign-up used codes): signs in with it → 'email' | 'recovery'. The page does this, not a plain redirect
  * link, so mail scanners that open links ahead of the user don't use the link up.
  */
 export async function confirmEmailLink(params) {

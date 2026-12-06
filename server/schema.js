@@ -1,4 +1,6 @@
 /** Database schema, shared by the Node server (node:sqlite) and the browser demo (sql.js). */
+import { DEMO_ACCOUNTS } from './demoAccounts.js';
+
 export const SCHEMA = `
 CREATE TABLE IF NOT EXISTS users (
   id INTEGER PRIMARY KEY,
@@ -6,6 +8,10 @@ CREATE TABLE IF NOT EXISTS users (
   password_hash TEXT NOT NULL,
   name TEXT NOT NULL,
   phone TEXT,
+  username TEXT,
+  agreed_at TEXT,
+  login_fails INTEGER NOT NULL DEFAULT 0,
+  login_locked_until TEXT,
   created_at TEXT NOT NULL DEFAULT (datetime('now','localtime'))
 );
 
@@ -220,6 +226,11 @@ const ADDED_COLUMNS = [
   ['events', 'start_time', 'TEXT'],
   ['events', 'end_time', 'TEXT'],
   ['events', 'private', 'INTEGER NOT NULL DEFAULT 0'],
+  // 아이디: accounts made before it was asked for have none until they finish sign-up.
+  ['users', 'username', 'TEXT'],
+  ['users', 'agreed_at', 'TEXT'],
+  ['users', 'login_fails', 'INTEGER NOT NULL DEFAULT 0'],
+  ['users', 'login_locked_until', 'TEXT'],
 ];
 
 /** Brings an existing database up to date. `q` is the db.js helper (Node or browser). */
@@ -228,5 +239,11 @@ export async function migrate(q) {
     if (!(await q.all(`PRAGMA table_info(${table})`)).some((c) => c.name === column)) {
       await q.run(`ALTER TABLE ${table} ADD COLUMN ${column} ${def}`);
     }
+  }
+  await q.run('CREATE UNIQUE INDEX IF NOT EXISTS idx_users_username ON users(username)');
+  // Demo data seeded before usernames existed.
+  for (const a of DEMO_ACCOUNTS) {
+    if (await q.get('SELECT 1 AS x FROM users WHERE username = ?', a.username)) continue;
+    await q.run('UPDATE users SET username = ? WHERE email = ? AND username IS NULL', a.username, a.email);
   }
 }

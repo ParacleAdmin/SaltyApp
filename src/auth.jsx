@@ -75,11 +75,16 @@ export function homePath(communities) {
   return c ? `/c/${c.id}` : '/start';
 }
 
-export function RequireAuth({ children }) {
+/** "가입 정보 입력", for a signed-in account that has no 아이디 yet; then on to `next`. */
+export const completePath = (next) => (next ? `/signup/complete?next=${encodeURIComponent(next)}` : '/signup/complete');
+
+/** Signed in with sign-up finished; `allowIncomplete` lets accounts without a 아이디 in too. */
+export function RequireAuth({ children, allowIncomplete }) {
   const { user, ready } = useAuth();
   const loc = useLocation();
   if (!ready) return <Loading />;
   if (!user) return <Navigate to={`/login?next=${encodeURIComponent(loc.pathname + loc.search)}`} replace />;
+  if (!user.username && !allowIncomplete) return <Navigate to={completePath(loc.pathname + loc.search)} replace />;
   return children;
 }
 

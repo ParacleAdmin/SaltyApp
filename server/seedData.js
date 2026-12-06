@@ -29,8 +29,18 @@ export async function seedDemo() {
   const since = addDays(today, -150) + ' 09:00:00';
 
   await tx(async () => {
-    const user = async (email, name, phone) =>
-      (await q.run('INSERT INTO users (email, password_hash, name, phone) VALUES (?, ?, ?, ?)', email, passwordHash, name, phone)).id;
+    const user = async (email, name, phone) => {
+      const username = DEMO_ACCOUNTS.find((a) => a.email === email).username;
+      return (await q.run(
+        'INSERT INTO users (email, username, password_hash, name, phone, agreed_at) VALUES (?, ?, ?, ?, ?, ?)',
+        email,
+        username,
+        passwordHash,
+        name,
+        phone,
+        since,
+      )).id;
+    };
     const adminId = await user('demo@saltybank.test', '김사랑', '010-1000-0001');
     const leaderId = await user('leader@saltybank.test', '이믿음', '010-1000-0002');
     const memberId = await user('member@saltybank.test', '박소망', '010-1000-0003');
