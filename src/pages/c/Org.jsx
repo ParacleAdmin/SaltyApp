@@ -181,6 +181,13 @@ export default function Org() {
   const linked = new Set(units.map((u) => u.group_id).filter(Boolean));
   const cellItem = (c) => ({ key: `c${c.id}`, box: <CellBox cell={c} members={members || []} />, children: [] });
   const cellsOf = (gid) => (cells || []).filter((c) => (gid === null ? !c.group_id : c.group_id === gid));
+  // Under a 교구, after its 셀: those in the 교구 but in no 셀 of it.
+  const inCell = new Set((cells || []).map((c) => c.id));
+  const looseOf = (gid) => {
+    const list = (members || []).filter((m) => m.group_id === gid && !inCell.has(m.cell_id));
+    return list.length ? [{ key: `go${gid}`, box: <LooseBox title={`${cellLabel} 미배정`} people={list} />, children: [] }] : [];
+  };
+  const groupKids = (gid) => [...cellsOf(gid).map(cellItem), ...looseOf(gid)];
   // 교구·셀 not held by a 칸, under one box where the admin put them.
   const restTitle = `${groupLabel ? `${groupLabel}·` : ''}${cellLabel}`;
   const restItems = () => {
@@ -198,7 +205,7 @@ export default function Org() {
                   className={dragCls(`g${g.id}`)}
                 />
               ),
-              children: cellsOf(g.id).map(cellItem),
+              children: groupKids(g.id),
             })),
           ...cellsOf(null).map(cellItem),
         ]
@@ -282,7 +289,7 @@ export default function Org() {
       ),
       children: [
         ...(kids.get(u.id) || []).map(unitItem),
-        ...(group ? cellsOf(group.id).map(cellItem) : []),
+        ...(group ? groupKids(group.id) : []),
         ...(layout.cells === u.id ? restItems() : []),
         ...(layout.teams === u.id ? [teamsItem()] : []),
       ],
@@ -416,7 +423,11 @@ function AutoBox({ title, sub, grip, className = '' }) {
 function Unplaced({ members, cells, teams, groups }) {
   const inCell = new Set(cells.map((c) => c.id));
   const leads = new Set([...cells, ...teams].map((x) => x.leader_member_id).filter(Boolean));
-  const left = members.filter((m) => !(m.org || []).length && !inCell.has(m.cell_id) && !(m.team_ids || []).length && !leads.has(m.id));
+  // Those in a 교구 show under it (셀 미배정), so only those in none of these places are left.
+  const inGroup = new Set(groups.map((g) => g.id));
+  const left = members.filter(
+    (m) => !(m.org || []).length && !inCell.has(m.cell_id) && !inGroup.has(m.group_id) && !(m.team_ids || []).length && !leads.has(m.id),
+  );
   if (!left.length) return null;
   const parts = [];
   for (const g of groups) {
@@ -440,6 +451,20 @@ function Unplaced({ members, cells, teams, groups }) {
             )}
             <div className="org-people">{p.list.map((m) => m.name).join(', ')}</div>
           </div>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+function LooseBox({ title, people }) {
+  return (
+    <div className="org-card org-auto org-leaf org-loose">
+      <p className="org-card-title">{title}</p>
+      <p className="muted small">{people.length}명</p>
+      <div className="org-people">
+        {people.map((m) => (
+          <span key={m.id}>{m.name}</span>
         ))}
       </div>
     </div>

@@ -3394,3 +3394,6 @@ body.org-dragging {
   padding-left: 3px;
   padding-right: 3px;
 }
+.org-card.org-loose {
+  background: var(--surface-2);
+}
