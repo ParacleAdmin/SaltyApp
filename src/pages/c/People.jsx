@@ -49,26 +49,28 @@ export default function People() {
   }, [members, cellById, teamById, q, group, team]);
 
   return (
-    <div className="page page-wide">
+    <div className="page">
       <PageHeader title="소속" sub={`공동체 사람들을 ${groupLabel ? `${groupLabel}·` : ''}${cellLabel}별로 한눈에 봐요.`} />
-      <div className="row between wrap gap-8 mb-12">
-        <div className="search" style={{ flex: '1 1 220px', maxWidth: 320 }}>
-          <Search size={16} />
-          <input className="input input-sm" style={{ paddingLeft: 34 }} value={q} onChange={(e) => setQ(e.target.value)} placeholder="이름 검색" />
+      <div className="toolbar">
+        <div className="search">
+          <Search size={17} />
+          <input className="input" value={q} onChange={(e) => setQ(e.target.value)} placeholder={`이름, ${cellLabel}, 사역팀으로 찾기`} />
         </div>
-        <div className="row gap-8 wrap">
-          {groupLabel && groups.length > 0 && (
-            <select className="select input-sm" style={{ width: 'auto' }} value={group} onChange={(e) => setGroup(e.target.value)}>
-              <option value="">{groupLabel} 전체</option>
-              {groups.map((g) => (
-                <option key={g} value={g}>
-                  {g}
-                </option>
-              ))}
-            </select>
-          )}
+      </div>
+      {groupLabel && groups.length > 0 && (
+        <div className="chips mb-12">
+          {['', ...groups].map((g) => (
+            <button key={g || 'all'} className={`chip ${group === g ? 'active' : ''}`} onClick={() => setGroup(g)}>
+              {g || '전체'}
+            </button>
+          ))}
+        </div>
+      )}
+      {members && (
+        <div className="row between mb-12">
+          <span className="muted small">{rows.length}명</span>
           {teams?.length > 0 && (
-            <select className="select input-sm" style={{ width: 'auto' }} value={team} onChange={(e) => setTeam(e.target.value)}>
+            <select className="select input-sm" style={{ width: 'auto' }} value={team} onChange={(e) => setTeam(e.target.value)} aria-label="사역팀으로 보기">
               <option value="">사역팀 전체</option>
               {teams.map((t) => (
                 <option key={t.id} value={t.id}>
@@ -77,9 +79,8 @@ export default function People() {
               ))}
             </select>
           )}
-          {members && <span className="muted small">{rows.length}명</span>}
         </div>
-      </div>
+      )}
       <ErrorBox error={error} onRetry={reload} />
       {!members ? (
         loading && <Loading />

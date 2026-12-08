@@ -44,7 +44,7 @@ export default function Cells() {
           </div>
           <div className="row gap-8 wrap mt-12">
             {(groups || []).map((g) => (
-              <button key={g.id} type="button" className="badge" style={{ cursor: 'pointer', padding: '6px 12px', border: 'none' }} onClick={() => setEditingGroup(g)}>
+              <button key={g.id} type="button" className="tag-btn" onClick={() => setEditingGroup(g)}>
                 <MapPin size={12} /> {g.name} · {cellLabel} {g.cell_count}개
               </button>
             ))}

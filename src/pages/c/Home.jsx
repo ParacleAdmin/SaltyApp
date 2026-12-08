@@ -44,7 +44,7 @@ export default function Home() {
       {data && (
         <>
           {me.isAdmin && counts.members <= 1 && (
-            <Link to={`${base}/members`} className="card card-link mb-12" style={{ borderColor: '#c4d7fb', display: 'block' }}>
+            <Link to={`${base}/members`} className="card card-link card-notice mb-12" style={{ display: 'block' }}>
               <div className="row gap-12">
                 <div className="choice-icon">
                   <UserPlus size={20} />

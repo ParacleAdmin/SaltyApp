@@ -28,7 +28,7 @@ export default function Settings() {
 
   return (
     <div className="page">
-      <PageHeader title="공동체 설정" />
+      <PageHeader title="공동체 설정" sub={me.isAdmin ? '공동체 정보, 참여 방식, 사역팀·역할, 권한을 관리해요.' : '이 공동체에서 나갈 수 있어요.'} />
       {me.isAdmin && (
         <>
           <InfoForm community={community} onSaved={() => (reload(), refresh())} />
@@ -200,7 +200,7 @@ function TeamsCard() {
       <ErrorBox error={error} onRetry={reload} />
       <div className="row gap-8 wrap mt-12">
         {(data || []).map((t) => (
-          <button key={t.id} type="button" className="badge" style={{ cursor: 'pointer', padding: '6px 12px', border: 'none' }} onClick={() => setEditing(t)}>
+          <button key={t.id} type="button" className="tag-btn" onClick={() => setEditing(t)}>
             <Users size={12} /> {t.name} · {t.leader_name ? `팀장 ${t.leader_name} · ` : ''}{t.member_count}명
           </button>
         ))}
@@ -232,7 +232,7 @@ function PositionsCard({ onChanged }) {
       <ErrorBox error={error} onRetry={reload} />
       <div className="row gap-8 wrap mt-12">
         {(data || []).map((p) => (
-          <button key={p.name} type="button" className="badge" style={{ cursor: 'pointer', padding: '6px 12px', border: 'none' }} onClick={() => setEditing(p)}>
+          <button key={p.name} type="button" className="tag-btn" onClick={() => setEditing(p)}>
             <Tag size={12} /> {p.name} · {p.count}명
           </button>
         ))}

@@ -22,7 +22,7 @@ export default function JoinRequests({ onChanged }) {
     onChanged?.();
   };
   return (
-    <div className="card mb-12" style={{ borderColor: '#c4d7fb' }}>
+    <div className="card card-notice mb-12">
       <p className="card-title row gap-8">
         <UserCheck size={18} color="var(--primary)" /> 참여 승인 대기 · {data.length}명
       </p>

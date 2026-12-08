@@ -13,7 +13,7 @@ export default function TeamRequests() {
   const { data, reload } = useApi(`${base}/team-requests`);
   if (!data?.length) return null;
   return (
-    <div className="card mb-12" style={{ borderColor: '#c4d7fb' }}>
+    <div className="card card-notice mb-12">
       <p className="card-title row gap-8">
         <UsersRound size={18} color="var(--primary)" /> 사역팀 가입 신청 · {data.length}명
       </p>
