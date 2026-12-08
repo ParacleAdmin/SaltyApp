@@ -3419,6 +3419,28 @@ body.org-dragging {
   color: var(--primary);
   font-weight: 600;
 }
+/* 사역팀: 팀장 is one person, picked by pressing the pill beside them */
+.role-pick {
+  height: 30px;
+  padding: 0 12px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: var(--surface);
+  color: var(--text-3);
+  font-size: 13px;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.role-pick:hover {
+  border-color: var(--primary);
+  color: var(--primary);
+}
+.role-pick.on {
+  border-color: #e3ecff;
+  background: #e3ecff;
+  color: var(--primary);
+  font-weight: 600;
+}
 /* 셀장·부셀장: each on a pastel band across the box (blue for 셀장, mint for 부셀장) */
 .org-role {
   margin: 3px -4px 0;

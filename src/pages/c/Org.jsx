@@ -605,7 +605,10 @@ function TeamModal({ team, members, onClose, onSaved }) {
     <Modal title={`${team.name} 편집`} onClose={onClose}>
       <form onSubmit={submit}>
         <ErrorBox error={error} />
-        <Field label={`팀원 선택 · ${picked.size}명`} hint="고른 팀원 옆에서 팀장을 정해요. 팀장이 가입 신청을 승인하고, 비워 두면 관리자가 승인해요.">
+        <Field
+          label={`팀원 선택 · ${picked.size}명`}
+          hint="팀장은 한 명이에요. 고른 팀원 옆의 팀장을 누르면 정해지고, 다른 사람을 누르면 바뀌어요. 팀장이 가입 신청을 승인하고, 비워 두면 관리자가 승인해요."
+        >
           <div className="search mb-12">
             <Search size={16} />
             <input className="input input-sm" style={{ paddingLeft: 34 }} value={q} onChange={(e) => setQ(e.target.value)} placeholder="이름 검색" />
@@ -620,15 +623,15 @@ function TeamModal({ team, members, onClose, onSaved }) {
                   {!picked.has(m.id) && placeOf(m) && <span className="muted small">{placeOf(m)}</span>}
                 </label>
                 {picked.has(m.id) && (
-                  <select
-                    className={`select role-select ${String(leader) === String(m.id) ? 'on' : ''}`}
-                    value={String(leader) === String(m.id) ? 'leader' : ''}
-                    onChange={(e) => setLeader(e.target.value === 'leader' ? m.id : String(leader) === String(m.id) ? '' : leader)}
-                    aria-label={`${m.name} 직책`}
+                  <button
+                    type="button"
+                    className={`role-pick ${String(leader) === String(m.id) ? 'on' : ''}`}
+                    aria-pressed={String(leader) === String(m.id)}
+                    onClick={() => setLeader(String(leader) === String(m.id) ? '' : m.id)}
+                    title={String(leader) === String(m.id) ? '다시 누르면 팀장에서 빠져요' : '눌러서 팀장으로 정하기'}
                   >
-                    <option value="">팀원</option>
-                    <option value="leader">팀장</option>
-                  </select>
+                    {String(leader) === String(m.id) ? '✓ 팀장' : '팀장'}
+                  </button>
                 )}
               </div>
             ))}
