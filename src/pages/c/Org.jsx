@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { ArrowDown, ArrowLeft, ArrowRight, ArrowUp, GripVertical, Network, Pencil, Plus, Search, X } from 'lucide-react';
 import { useCommunity } from '../../components/CommunityLayout.jsx';
-import { CellModal } from './Cells.jsx';
+import { CellModal, SelectAll, matches } from './Cells.jsx';
 import { api, josa, useApi } from '../../lib.js';
 import { Button, Empty, ErrorBox, Field, Loading, Modal, PageHeader, confirmDialog, toast } from '../../components/ui.jsx';
 
@@ -19,9 +19,10 @@ export default function Org() {
   const { data: members, reload: reloadMembers } = useApi(canSee ? `${base}/members` : null);
   const { data: cells, reload: reloadCells } = useApi(canSee ? `${base}/cells` : null);
   const { data: groups } = useApi(canSee && groupLabel ? `${base}/groups` : null);
-  const { data: teams } = useApi(canSee ? `${base}/teams` : null);
+  const { data: teams, reload: reloadTeams } = useApi(canSee ? `${base}/teams` : null);
   const [editing, setEditing] = useState(null);
-  const [editingCell, setEditingCell] = useState(null); // 셀 opened from the chart (셀장·부셀장, 구성원 …)
+  const [editingCell, setEditingCell] = useState(null);
+  const [editingTeam, setEditingTeam] = useState(null); // 사역팀 opened from the chart (팀장, 팀원) // 셀 opened from the chart (셀장·부셀장, 구성원 …)
   // A chart wider than the screen opens at its middle, where the top 칸 is.
   const chartRef = useRef(null);
   const ready = !!(data && cells && members && teams && (groups || !groupLabel));
@@ -235,7 +236,11 @@ export default function Org() {
   const teamsItem = () => ({
     key: 'teams',
     box: <AutoBox title="사역팀" sub={`${(teams || []).length}개 팀`} grip={grip({ kind: 'teams', key: 'teams' }, '사역팀')} className={dragCls('teams')} />,
-    children: (teams || []).map((t) => ({ key: `t${t.id}`, box: <TeamBox team={t} members={members || []} />, children: [] })),
+    children: (teams || []).map((t) => ({
+      key: `t${t.id}`,
+      box: <TeamBox team={t} members={members || []} onOpen={me.isAdmin ? () => setEditingTeam(t) : null} />,
+      children: [],
+    })),
   });
   const unitItem = (u) => {
     const sib = kids.get(u.parent_id) || [];
@@ -352,7 +357,9 @@ export default function Org() {
           )}
           {(cells || []).length > 0 && (
             <p className="org-legend muted small">
-              <span className="org-role org-role-leader">{cellLabel}장</span>
+              <span className="org-role org-role-leader">
+                {cellLabel}장{(teams || []).length ? '·팀장' : ''}
+              </span>
               <span className="org-role org-role-deputy">부{cellLabel}장</span>
             </p>
           )}
@@ -373,6 +380,17 @@ export default function Org() {
         </>
       )}
       {me.isAdmin && <AccessCard key={JSON.stringify(community.access?.menus)} units={units} />}
+      {editingTeam && (
+        <TeamModal
+          team={editingTeam}
+          members={members || []}
+          onClose={() => setEditingTeam(null)}
+          onSaved={() => {
+            reloadTeams();
+            reloadMembers();
+          }}
+        />
+      )}
       {editingCell && (
         <CellModal
           cell={editingCell}
@@ -532,14 +550,110 @@ function CellBox({ cell, members, onOpen }) {
   );
 }
 
-function TeamBox({ team, members }) {
+function TeamBox({ team, members, onOpen }) {
   const people = members.filter((m) => (m.team_ids || []).includes(team.id) && m.id !== team.leader_member_id);
   return (
-    <div className="org-card org-auto org-leaf">
+    <div
+      className={`org-card org-auto org-leaf ${onOpen ? 'org-clickable' : ''}`}
+      role={onOpen ? 'button' : undefined}
+      tabIndex={onOpen ? 0 : undefined}
+      title={onOpen ? '눌러서 팀장·팀원 정하기' : undefined}
+      onClick={onOpen || undefined}
+      onKeyDown={(e) => onOpen && e.key === 'Enter' && onOpen()}
+    >
       <p className="org-card-title">{team.name}</p>
-      <p className="muted small">팀장 {team.leader_name || '미지정'}</p>
+      {team.leader_name ? (
+        <p className="org-role org-role-leader" title="팀장">
+          {team.leader_name}
+        </p>
+      ) : (
+        <p className="muted small">팀장 미지정</p>
+      )}
       <div className="org-people">{people.length ? people.map((m) => <span key={m.id}>{m.name}</span>) : <span className="muted">팀원 없음</span>}</div>
     </div>
+  );
+}
+
+/** 사역팀 from the chart: its people (팀원 first), and which of them is the 팀장. */
+function TeamModal({ team, members, onClose, onSaved }) {
+  const { base } = useCommunity();
+  const [leader, setLeader] = useState(team.leader_member_id || '');
+  const [picked, setPicked] = useState(
+    () => new Set(members.filter((m) => (m.team_ids || []).includes(team.id) || m.id === team.leader_member_id).map((m) => m.id)),
+  );
+  // Those in the team as the window opened stay on top (팀장 first), so rows do not jump while picking.
+  const [rank] = useState(() => new Map([...picked].map((id) => [id, id === team.leader_member_id ? 0 : 1])));
+  const [q, setQ] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState(null);
+  const placeOf = (m) => ((m.team_ids || []).filter((id) => id !== team.id).length ? '다른 팀에도 있음' : '');
+  const list = members.filter((m) => matches(m, q, () => '')).sort((a, b) => (rank.get(a.id) ?? 2) - (rank.get(b.id) ?? 2));
+  const toggle = (id) => {
+    if (picked.has(id) && String(leader) === String(id)) setLeader('');
+    setPicked((s) => {
+      const n = new Set(s);
+      n.has(id) ? n.delete(id) : n.add(id);
+      return n;
+    });
+  };
+  const submit = async (e) => {
+    e.preventDefault();
+    setBusy(true);
+    setError(null);
+    try {
+      await api(`${base}/teams/${team.id}`, { method: 'PATCH', body: { leader_member_id: leader ? Number(leader) : null } });
+      await api(`${base}/teams/${team.id}/members`, { method: 'PUT', body: { member_ids: [...picked] } });
+      toast('저장했어요');
+      onSaved();
+      onClose();
+    } catch (err) {
+      setError(err);
+      setBusy(false);
+    }
+  };
+  return (
+    <Modal title={`${team.name} 편집`} onClose={onClose}>
+      <form onSubmit={submit}>
+        <ErrorBox error={error} />
+        <Field label={`팀원 선택 · ${picked.size}명`} hint="고른 팀원 옆에서 팀장을 정해요. 팀장이 가입 신청을 승인하고, 비워 두면 관리자가 승인해요.">
+          <div className="search mb-12">
+            <Search size={16} />
+            <input className="input input-sm" style={{ paddingLeft: 34 }} value={q} onChange={(e) => setQ(e.target.value)} placeholder="이름 검색" />
+          </div>
+          <SelectAll list={list} picked={picked} setPicked={setPicked} lockedOut={() => false} />
+          <div className="pick-list">
+            {list.map((m) => (
+              <div key={m.id} className="pick-item">
+                <label className="row gap-8 grow" style={{ alignItems: 'center', cursor: 'pointer' }}>
+                  <input type="checkbox" checked={picked.has(m.id)} onChange={() => toggle(m.id)} />
+                  <span className="grow">{m.name}</span>
+                  {!picked.has(m.id) && placeOf(m) && <span className="muted small">{placeOf(m)}</span>}
+                </label>
+                {picked.has(m.id) && (
+                  <select
+                    className={`select role-select ${String(leader) === String(m.id) ? 'on' : ''}`}
+                    value={String(leader) === String(m.id) ? 'leader' : ''}
+                    onChange={(e) => setLeader(e.target.value === 'leader' ? m.id : String(leader) === String(m.id) ? '' : leader)}
+                    aria-label={`${m.name} 직책`}
+                  >
+                    <option value="">팀원</option>
+                    <option value="leader">팀장</option>
+                  </select>
+                )}
+              </div>
+            ))}
+            {!list.length && (
+              <p className="muted small" style={{ padding: 12 }}>
+                찾는 사람이 없어요.
+              </p>
+            )}
+          </div>
+        </Field>
+        <Button type="submit" block loading={busy}>
+          저장
+        </Button>
+      </form>
+    </Modal>
   );
 }
 

@@ -365,13 +365,13 @@ export function CellModal({ cell, members, groups, cells, onClose, onSaved }) {
 }
 
 /** Whether a member fits the search: by name, or by where they are (교구, 셀). */
-function matches(m, q, placeOf) {
+export function matches(m, q, placeOf) {
   const t = q.trim();
   return !t || m.name.includes(t) || placeOf(m).includes(t);
 }
 
 /** 전체 선택 for the people shown (those that can be picked). */
-function SelectAll({ list, picked, setPicked, lockedOut }) {
+export function SelectAll({ list, picked, setPicked, lockedOut }) {
   const open = list.filter((m) => !lockedOut(m));
   if (!open.length) return null;
   const all = open.every((m) => picked.has(m.id));

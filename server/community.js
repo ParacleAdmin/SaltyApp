@@ -1188,6 +1188,20 @@ communityRouter.patch('/teams/:id', requireAdmin, async (req, res) => {
   res.json(await q.get('SELECT * FROM teams WHERE id = ?', t.id));
 });
 
+/** The people in a 사역팀: { member_ids } (the 팀장 always stays in; asks to join from others are left as they are). */
+communityRouter.put('/teams/:id/members', requireAdmin, async (req, res) => {
+  const t = await own(req, 'teams', req.params.id);
+  if (!Array.isArray(req.body.member_ids)) fail(400, '사람을 다시 골라 주세요.');
+  const valid = new Set((await q.all('SELECT id FROM members WHERE community_id = ? AND archived = 0', req.c.id)).map((m) => m.id));
+  const keep = [...new Set(req.body.member_ids.map(Number))].filter((id) => valid.has(id));
+  await tx(async () => {
+    await q.run('DELETE FROM member_teams WHERE team_id = ? AND pending = 0', t.id);
+    for (const id of keep) await setLeaderInTeam(id, t.id);
+    if (t.leader_member_id) await setLeaderInTeam(t.leader_member_id, t.id);
+  });
+  res.json({ ok: true });
+});
+
 /** A 팀장 is always in their own team. */
 async function setLeaderInTeam(memberId, teamId) {
   await q.run(
