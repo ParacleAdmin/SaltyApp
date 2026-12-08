@@ -36,7 +36,7 @@ export function navItems(ctx) {
     // 구성원: for admins and 셀 리더 only (a leader always has a 셀).
     me.can.people.view && { to: `${base}/people`, label: '구성원', icon: Contact, group: 'main', noTab: true },
     { to: `${base}/attendance`, label: '출석', icon: ClipboardCheck, group: 'main' },
-    { to: `${base}/qt`, label: '큐티', icon: BookOpen, group: 'main' },
+    { to: `${base}/qt`, label: '묵상', icon: BookOpen, group: 'main' },
     { to: `${base}/board`, label: '나눔', icon: MessageCircle, group: 'main' },
     { to: `${base}/prayers`, label: '기도제목', icon: HandHeart, group: 'main' },
     { to: `${base}/calendar`, label: '일정', icon: CalendarDays, group: 'main' },

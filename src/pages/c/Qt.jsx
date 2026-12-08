@@ -27,6 +27,8 @@ export default function Qt() {
   const { data: list2, reload: reloadList2 } = useApi(m2 !== m1 ? `${base}/qts?month=${m2}` : null);
   const { data, error, loading, reload } = useApi(`${base}/qts/date/${date}`);
   const [editing, setEditing] = useState(false);
+  // Only admins look ahead: everyone else sees 묵상 up to today.
+  const shut = (d) => !me.isAdmin && d > today();
 
   const byDate = new Map([...(list1 || []), ...(m2 !== m1 ? list2 || [] : [])].map((q) => [q.date, q]));
   const refreshAll = () => {
@@ -38,7 +40,7 @@ export default function Qt() {
   return (
     <div className="page">
       <PageHeader
-        title="큐티"
+        title="묵상"
         sub="말씀을 묵상하고 서로의 은혜를 나눠요."
         actions={
           me.isAdmin && (
@@ -55,13 +57,13 @@ export default function Qt() {
           <button className="btn btn-ghost btn-sm" onClick={() => setDate(today())}>
             {parseDate(date).getFullYear()}년 {parseDate(date).getMonth() + 1}월 · 오늘
           </button>
-          <IconButton icon={ChevronRight} label="다음 주" onClick={() => setDate(addDays(date, 7))} />
+          <IconButton icon={ChevronRight} label="다음 주" disabled={shut(addDays(week[0], 7))} onClick={() => setDate(addDays(date, 7))} />
         </div>
         <div className="week-strip">
           {week.map((d, i) => {
             const q = byDate.get(d);
             return (
-              <button key={d} className={`day-btn ${d === date ? 'active' : ''}`} onClick={() => setDate(d)}>
+              <button key={d} className={`day-btn ${d === date ? 'active' : ''}`} disabled={shut(d)} onClick={() => setDate(d)}>
                 <span>{WD[i]}</span>
                 <b>{parseDate(d).getDate()}</b>
                 <span className={`dot ${q ? (q.done ? 'done' : 'has') : ''}`} />
@@ -78,7 +80,7 @@ export default function Qt() {
         <div className="card mt-12">
           <Empty
             icon={BookOpen}
-            title={`${fmtDate(date)} 큐티가 없어요`}
+            title={`${fmtDate(date)} 묵상이 없어요`}
             action={
               me.isAdmin && (
                 <Button icon={Plus} onClick={() => setEditing(true)}>
@@ -266,7 +268,7 @@ function QtEditor({ date, qt, onClose, onSaved }) {
     setError(null);
     try {
       await api(`${base}/qts/date/${date}`, { method: 'PUT', body: { ...form, images } });
-      toast('큐티를 올렸어요');
+      toast('묵상을 올렸어요');
       onSaved();
       onClose();
     } catch (err) {
@@ -275,13 +277,13 @@ function QtEditor({ date, qt, onClose, onSaved }) {
     }
   };
   const remove = async () => {
-    if (!(await confirmDialog('이 날의 큐티를 삭제할까요?', { danger: true, okText: '삭제', detail: '구성원들의 묵상 기록도 함께 삭제돼요.' }))) return;
+    if (!(await confirmDialog('이 날의 묵상을 삭제할까요?', { danger: true, okText: '삭제', detail: '구성원들이 적은 묵상·기도도 함께 삭제돼요.' }))) return;
     await api(`${base}/qts/${qt.id}`, { method: 'DELETE' });
     onSaved();
     onClose();
   };
   return (
-    <Modal title={`${fmtDate(date)} 큐티`} onClose={onClose}>
+    <Modal title={`${fmtDate(date)} 묵상`} onClose={onClose}>
       <form onSubmit={submit}>
         <ErrorBox error={error} />
         <Field
@@ -340,7 +342,7 @@ function NoteText({ note }) {
   );
 }
 
-/** A 큐티's pictures, one at a time: swipe or use the arrows; a tap shows them on the whole screen. */
+/** A 묵상's pictures, one at a time: swipe or use the arrows; a tap shows them on the whole screen. */
 function Slides({ images, start = 0, full = false, onOpen }) {
   const ref = useRef(null);
   const [at, setAt] = useState(start);
@@ -411,7 +413,7 @@ function Viewer({ images, start, onClose }) {
 }
 
 /**
- * Picking a 큐티's pictures, chosen or dropped from the computer: each goes up as soon as it comes,
+ * Picking a 묵상's pictures, chosen or dropped from the computer: each goes up as soon as it comes,
  * in file name order (1.png, 2.png …). Arrows or dragging a picture onto another set the order.
  */
 function ImagePicker({ images, onChange, busy, setBusy }) {

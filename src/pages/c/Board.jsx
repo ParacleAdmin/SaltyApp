@@ -17,7 +17,7 @@ export function ShareTabs() {
         기도제목
       </NavLink>
       <NavLink to={`${base}/qt`} className={({ isActive }) => `chip ${isActive ? 'active' : ''}`}>
-        큐티
+        묵상
       </NavLink>
     </div>
   );

@@ -68,7 +68,7 @@ export default function Home() {
             <Link to={`${base}/qt`} className={`card card-link qt-hero ${data.qt?.image ? 'has-img' : ''}`}>
               {data.qt?.image && <img className="qt-hero-img" src={data.qt.image} alt="" />}
               <span className="label-sm">
-                <BookOpen size={15} /> 오늘의 큐티
+                <BookOpen size={15} /> 오늘의 묵상
               </span>
               {data.qt ? (
                 <>
@@ -84,7 +84,7 @@ export default function Home() {
                 </>
               ) : (
                 <p className="mt-8" style={{ fontSize: 17, fontWeight: 700 }}>
-                  {me.isAdmin ? '오늘의 큐티 본문을 올려 주세요 →' : '아직 오늘의 큐티가 올라오지 않았어요'}
+                  {me.isAdmin ? '오늘의 묵상 본문을 올려 주세요 →' : '아직 오늘의 묵상이 올라오지 않았어요'}
                 </p>
               )}
             </Link>

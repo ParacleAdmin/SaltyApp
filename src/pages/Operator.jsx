@@ -111,7 +111,7 @@ export default function Operator() {
             </div>
             {!shown.length && <Empty title={data.communities.length ? '해당하는 공동체가 없어요' : '아직 만들어진 공동체가 없어요'} />}
             <p className="small muted mt-16">
-              활동은 구성원 가입, 출석, 주보, 큐티, 나눔, 기도제목, 일정, 재정 기록 중 가장 최근 것이에요. 30일 넘게 없으면 뜸함, 90일 넘게 없으면
+              활동은 구성원 가입, 출석, 주보, 묵상, 나눔, 기도제목, 일정, 재정 기록 중 가장 최근 것이에요. 30일 넘게 없으면 뜸함, 90일 넘게 없으면
               쉬는 중으로 보여요.
             </p>
           </>

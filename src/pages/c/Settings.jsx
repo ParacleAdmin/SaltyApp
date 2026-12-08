@@ -43,7 +43,7 @@ export default function Settings() {
         <h2>공동체 나가기</h2>
       </div>
       <div className="card row between gap-12">
-        <p className="muted grow">나가면 이 공동체의 큐티·나눔·출석 화면을 볼 수 없어요.</p>
+        <p className="muted grow">나가면 이 공동체의 묵상·나눔·출석 화면을 볼 수 없어요.</p>
         <Button variant="danger-ghost" icon={LogOut} onClick={leave}>
           나가기
         </Button>

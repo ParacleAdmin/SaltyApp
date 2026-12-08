@@ -97,6 +97,9 @@ contentRouter.post('/qts/images', requireAdmin, async (req, res) => {
   res.json({ url: await saveImage(req.body.image) });
 });
 
+/** Whether the caller may see this day's 묵상: admins see every day, everyone else up to today. */
+const qtOpen = (req, date) => req.isAdmin || date <= localDate();
+
 contentRouter.get('/qts', async (req, res) => {
   const month = /^\d{4}-\d{2}$/.test(req.query.month) ? req.query.month : localDate().slice(0, 7);
   res.json(
@@ -104,17 +107,18 @@ contentRouter.get('/qts', async (req, res) => {
       `SELECT t.id, t.date, t.title, t.passage,
          (SELECT COUNT(*) FROM qt_notes n WHERE n.qt_id = t.id) AS note_count,
          CASE WHEN EXISTS (SELECT 1 FROM qt_notes n WHERE n.qt_id = t.id AND n.user_id = ?) THEN 1 ELSE 0 END AS done
-       FROM qts t WHERE t.community_id = ? AND substr(t.date, 1, 7) = ? ORDER BY t.date`,
+       FROM qts t WHERE t.community_id = ? AND substr(t.date, 1, 7) = ? ${req.isAdmin ? '' : 'AND t.date <= ?'} ORDER BY t.date`,
       req.user.id,
       req.c.id,
       month,
+      ...(req.isAdmin ? [] : [localDate()]),
     ),
   );
 });
 
 contentRouter.get('/qts/date/:date', async (req, res) => {
   if (!isDate(req.params.date)) fail(400, '날짜 형식이 올바르지 않아요.');
-  const qt = await q.get('SELECT * FROM qts WHERE community_id = ? AND date = ?', req.c.id, req.params.date);
+  const qt = qtOpen(req, req.params.date) ? await q.get('SELECT * FROM qts WHERE community_id = ? AND date = ?', req.c.id, req.params.date) : null;
   if (!qt) return res.json({ qt: null, notes: [], mine: null });
   qt.images = imagesOf(qt);
   const notes = await q.all(
@@ -162,6 +166,7 @@ contentRouter.delete('/qts/:id', requireAdmin, async (req, res) => {
 
 contentRouter.put('/qts/:id/note', async (req, res) => {
   const qt = await own(req, 'qts', req.params.id);
+  if (!qtOpen(req, qt.date)) fail(404, '항목을 찾을 수 없어요.');
   await q.run(
     `INSERT INTO qt_notes (qt_id, user_id, body, prayer, shared, updated_at) VALUES (?, ?, ?, ?, ?, ?)
      ON CONFLICT (qt_id, user_id) DO UPDATE SET body = excluded.body, prayer = excluded.prayer, shared = excluded.shared,

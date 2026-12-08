@@ -19,7 +19,7 @@ const FEATURES = [
   { icon: QrCode, title: 'QR 셀프 체크인', body: '예배당 입구에 QR을 띄워 두면 구성원이 직접 찍고 출석이 기록돼요. 시작 10분 뒤부터는 지각으로 남아요.' },
   { icon: ChartColumn, title: '출석 통계', body: '기간별 평균 출석률, 예배별 추이, 연속 결석자와 성실 출석자를 자동으로 보여줘요.' },
   { icon: Newspaper, title: '모바일 주보', body: '말씀·예배 순서·찬양 콘티·광고 블록을 조립해 발행하고, 링크와 QR로 바로 나눠요. 지난주 주보 복사도 한 번에.' },
-  { icon: BookOpen, title: '큐티 나눔', body: '리더가 오늘의 본문을 올리면 구성원이 묵상을 적고 서로의 나눔을 읽어요.' },
+  { icon: BookOpen, title: '묵상 나눔', body: '리더가 오늘의 본문을 올리면 구성원이 묵상을 적고 서로의 나눔을 읽어요.' },
   { icon: HandHeart, title: '기도제목', body: '공동체 전체, 우리 셀, 셀 리더만, 사역자만 — 공개 범위를 고르고 익명으로도 나눌 수 있어요.' },
   { icon: CalendarDays, title: '연간 일정', body: '수련회·행사 일정과 구성원 생일을 한 달력에서. 리더만 보는 일정도 따로 둘 수 있어요.' },
   { icon: Wallet, title: '재정 · 예산', body: '수입과 지출을 영수증 사진과 함께 기록하고, 예산별 사용률을 한눈에 확인해요.' },
@@ -49,7 +49,7 @@ export default function Landing() {
             <em>공동체 운영을 한 곳에서</em>
           </h1>
           <p className="lead">
-            매주 엑셀 출석부를 복사하고, 단톡방에 주보 사진을 올리던 일을 줄여 보세요. 명부·출석·주보·큐티·기도제목·일정·재정을 {APP_NAME} 하나로 관리할 수 있어요.
+            매주 엑셀 출석부를 복사하고, 단톡방에 주보 사진을 올리던 일을 줄여 보세요. 명부·출석·주보·묵상·기도제목·일정·재정을 {APP_NAME} 하나로 관리할 수 있어요.
           </p>
           <div className="hero-cta">
             <Link to="/signup" className="btn btn-primary btn-lg">

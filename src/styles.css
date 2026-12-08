@@ -1620,7 +1620,7 @@ a.list-item:hover {
   color: #fff;
   border: none;
 }
-/* 오늘의 큐티 on the home screen: the first picture of the day at the right */
+/* 오늘의 묵상 on the home screen: the first picture of the day at the right */
 .qt-hero {
   position: relative;
 }
@@ -2043,6 +2043,12 @@ a.list-item:hover {
 }
 .day-btn .dot.done {
   background: var(--primary);
+}
+/* Days to come, for those who see 묵상 only up to today */
+.day-btn:disabled,
+.icon-btn:disabled {
+  opacity: 0.3;
+  cursor: default;
 }
 .scripture {
   font-family: 'Noto Serif KR', 'Nanum Myeongjo', serif;
@@ -3507,7 +3513,7 @@ body.org-dragging {
   background: #dff5e8;
 }
 
-/* 큐티 pictures (카드뉴스): one at a time, swiped or stepped with the arrows */
+/* 묵상 pictures (카드뉴스): one at a time, swiped or stepped with the arrows */
 .slides {
   position: relative;
   margin-bottom: 14px;
@@ -3607,7 +3613,7 @@ button.slide {
   background: rgba(255, 255, 255, 0.14);
   border-radius: 50%;
 }
-/* Picking them in the 큐티 editor */
+/* Picking them in the 묵상 editor */
 .img-picks {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(92px, 1fr));
