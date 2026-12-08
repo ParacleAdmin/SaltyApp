@@ -493,7 +493,7 @@ function LooseBox({ title, people }) {
 
 function CellBox({ cell, members, onOpen }) {
   const { cellLabel } = useCommunity();
-  // The 셀장 and 부셀장 on their own lines (marked as with a highlighter); the rest of the 셀원 below.
+  // The 셀장 and 부셀장 on their own coloured lines; the rest of the 셀원 below.
   const mine = members.filter((m) => m.cell_id === cell.id && m.id !== cell.leader_member_id);
   const deputies = mine.filter((m) => m.deputy);
   const people = mine.filter((m) => !m.deputy);
@@ -507,12 +507,16 @@ function CellBox({ cell, members, onOpen }) {
       onKeyDown={(e) => onOpen && e.key === 'Enter' && onOpen()}
     >
       <p className="org-card-title">{cell.name}</p>
-      <p className="muted small">
-        {cellLabel}장 {cell.leader_name ? <span className="org-mark">{cell.leader_name}</span> : '미지정'}
-      </p>
+      {cell.leader_name ? (
+        <p className="org-role org-role-leader">
+          {cellLabel}장 <b>{cell.leader_name}</b>
+        </p>
+      ) : (
+        <p className="muted small">{cellLabel}장 미지정</p>
+      )}
       {deputies.length > 0 && (
-        <p className="muted small">
-          부{cellLabel}장 <span className="org-mark">{deputies.map((m) => m.name).join(', ')}</span>
+        <p className="org-role org-role-deputy">
+          부{cellLabel}장 <b>{deputies.map((m) => m.name).join(', ')}</b>
         </p>
       )}
       <div className="org-people">
