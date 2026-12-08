@@ -84,15 +84,12 @@ export default function Cells() {
           {data.map((c) => (
             <button key={c.id} className="card card-link" style={{ textAlign: 'left', border: '1px solid var(--line-2)' }} onClick={() => setEditing(c)}>
               <div className="row between">
-                <p className="card-title">{c.name}</p>
+                <p className="card-title">{groupLabel && c.group_name ? `${c.group_name} · ${c.name}` : c.name}</p>
                 <Badge>
                   <Users size={12} /> {c.member_count}명
                 </Badge>
               </div>
-              <p className="muted mt-4">
-                리더 · {c.leader_name || '미지정'}
-                {groupLabel && c.group_name ? ` · ${c.group_name}` : ''}
-              </p>
+              <p className="muted mt-4">리더 · {c.leader_name || '미지정'}</p>
               {community.join_pick === 'cell' && !c.join_open && <p className="muted small mt-4">참여할 때 고를 수 없음</p>}
               <p className="small mt-8" style={{ color: 'var(--text-2)' }}>
                 {(members || [])
