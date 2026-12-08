@@ -388,28 +388,42 @@ communityRouter.post('/members/import', requireAdmin, async (req, res) => {
   const rows = Array.isArray(req.body.rows) ? req.body.rows : [];
   if (!rows.length) fail(400, '가져올 명단이 없어요.');
   if (rows.length > 1000) fail(400, '한 번에 1,000명까지 가져올 수 있어요.');
-  // 역할 and 셀 are set in the app afterwards, not taken from the file.
+  // Only 이름, 연락처, 생일 and 성별: 역할 and 셀 are set in the app afterwards.
+  // Someone already in the roster is not added again: same name and phone, or, for a row
+  // without a phone, the same name. (Two rows of one file with the same name and no phone
+  // can be two people, so they are both kept.)
   const result = await tx(async () => {
+    const key = (name, phone) => (digits(phone) ? `${name}|${digits(phone)}` : null);
+    const roster = await q.all('SELECT name, phone FROM members WHERE community_id = ?', req.c.id);
+    const known = new Set(roster.map((m) => key(m.name, m.phone)).filter(Boolean));
+    const knownNames = new Set(roster.map((m) => m.name));
     let created = 0;
     let skipped = 0;
+    let existing = 0;
     for (const r of rows) {
       const name = str(r.name, 40);
       if (!name) {
         skipped++;
         continue;
       }
+      const phone = str(r.phone, 30);
+      const k = key(name, phone);
+      if (k ? known.has(k) : knownNames.has(name)) {
+        existing++;
+        continue;
+      }
+      if (k) known.add(k);
       await q.run(
-        'INSERT INTO members (community_id, name, phone, birthday, gender, memo) VALUES (?, ?, ?, ?, ?, ?)',
+        'INSERT INTO members (community_id, name, phone, birthday, gender) VALUES (?, ?, ?, ?, ?)',
         req.c.id,
         name,
-        str(r.phone, 30),
+        phone,
         normBirthday(r.birthday),
         normGender(r.gender),
-        str(r.memo, 1000),
       );
       created++;
     }
-    return { created, skipped };
+    return { created, skipped, existing };
   });
   res.status(201).json(result);
 });

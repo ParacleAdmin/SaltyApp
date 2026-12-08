@@ -1,7 +1,8 @@
 import { useMemo, useRef, useState } from 'react';
 import { Archive, ArchiveRestore, Download, Phone, Search, Smartphone, Upload, UserPlus, Users } from 'lucide-react';
 import { useCommunity } from '../../components/CommunityLayout.jsx';
-import { api, downloadCsv, formatPhone, josa, parseCsv, useApi } from '../../lib.js';
+import { api, downloadCsv, formatPhone, josa, useApi } from '../../lib.js';
+import { sheetsOfExcel, sheetsOfText, withoutDuplicates } from '../../rosterImport.js';
 import { Avatar, Badge, Button, Empty, ErrorBox, Field, Loading, Modal, PageHeader, Segmented, confirmDialog, toast } from '../../components/ui.jsx';
 
 const POSITIONS = ['사역자', '교사', '임원', '리더', '청년', '학생', '어린이', '새가족'];
@@ -279,57 +280,70 @@ function MemberModal({ member, cells, onClose, onSaved }) {
   );
 }
 
-const HEADER_MAP = {
-  name: ['이름', '성명', 'name'],
-  phone: ['연락처', '전화', '전화번호', '휴대폰', '핸드폰', 'phone'],
-  birthday: ['생일', '생년월일', 'birthday'],
-  gender: ['성별', 'gender'],
-  memo: ['메모', '비고', 'memo'],
-};
-
 function ImportModal({ onClose, onDone }) {
   const { base, cellLabel } = useCommunity();
-  const [rows, setRows] = useState(null);
+  const [sheets, setSheets] = useState(null); // [{ name, rows }]
+  const [off, setOff] = useState(() => new Set()); // sheet names left out
   const [text, setText] = useState('');
+  const [fileName, setFileName] = useState('');
+  const [reading, setReading] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState(null);
   const fileRef = useRef(null);
 
-  const parse = (raw) => {
+  const picked = useMemo(
+    () => withoutDuplicates((sheets || []).filter((s) => !off.has(s.name)).flatMap((s) => s.rows)),
+    [sheets, off],
+  );
+  const rows = picked.rows;
+
+  const show = (next) => {
     setError(null);
-    const table = parseCsv(raw);
-    if (!table.length) return setRows(null);
-    const header = table[0].map((h) => h.trim().toLowerCase());
-    const idx = {};
-    for (const [key, names] of Object.entries(HEADER_MAP)) idx[key] = header.findIndex((h) => names.includes(h));
-    const hasHeader = idx.name >= 0;
-    if (!hasHeader) idx.name = 0;
-    const body = hasHeader ? table.slice(1) : table;
-    setRows(
-      body
-        .map((r) => Object.fromEntries(Object.entries(idx).map(([k, i]) => [k, i >= 0 ? (r[i] || '').trim() : ''])))
-        .filter((r) => r.name),
-    );
+    setOff(new Set());
+    setSheets(next.some((s) => s.rows.length) ? next : null);
   };
 
   const onFile = async (e) => {
     const f = e.target.files?.[0];
     e.target.value = '';
     if (!f) return;
-    if (/\.xlsx?$/i.test(f.name)) return setError(new Error('엑셀에서 "다른 이름으로 저장 → CSV UTF-8"로 저장한 파일을 올려 주세요.'));
+    setError(null);
+    if (/\.xls$/i.test(f.name)) return setError(new Error('예전 엑셀 파일(.xls)은 읽을 수 없어요. 엑셀에서 "다른 이름으로 저장 → Excel 통합 문서(.xlsx)"로 저장해 올려 주세요.'));
+    setFileName(f.name);
+    setText('');
+    if (/\.xlsx$/i.test(f.name)) {
+      setReading(true);
+      try {
+        const next = await sheetsOfExcel(f);
+        if (!next.length) throw new Error('파일에서 이름(성명) 칸을 찾지 못했어요.');
+        show(next);
+      } catch (err) {
+        setSheets(null);
+        setError(err.message?.includes('이름') ? err : new Error('엑셀 파일을 읽지 못했어요. 파일을 확인해 주세요.'));
+      } finally {
+        setReading(false);
+      }
+      return;
+    }
     const buf = await f.arrayBuffer();
     let raw = new TextDecoder('utf-8').decode(buf);
     if (raw.includes('�')) raw = new TextDecoder('euc-kr').decode(buf);
-    setText(raw);
-    parse(raw);
+    show(sheetsOfText(raw));
   };
+
+  const toggleSheet = (name) =>
+    setOff((s) => {
+      const n = new Set(s);
+      n.has(name) ? n.delete(name) : n.add(name);
+      return n;
+    });
 
   const submit = async () => {
     setBusy(true);
     setError(null);
     try {
       const r = await api(`${base}/members/import`, { method: 'POST', body: { rows } });
-      toast(`${r.created}명을 가져왔어요`);
+      toast(`${r.created}명을 가져왔어요${r.existing ? ` · 이미 명부에 있는 ${r.existing}명은 건너뛰었어요` : ''}`);
       onDone();
       onClose();
     } catch (err) {
@@ -338,17 +352,18 @@ function ImportModal({ onClose, onDone }) {
     }
   };
 
+  const named = sheets?.some((s) => s.name);
   return (
     <Modal title="명부 가져오기" onClose={onClose} wide>
       <ErrorBox error={error} />
       <p className="muted mb-12">
-        첫 줄에 <b>이름, 연락처, 생일, 성별</b> 제목이 있는 CSV 파일을 올리거나, 엑셀에서 표를 복사해 붙여 넣으세요. 한 번에 1,000명까지 가능해요.
-        {josa(cellLabel, '과/와')} 역할은 가져온 뒤 앱에서 정해 주세요.
+        엑셀 파일(.xlsx)이나 CSV 파일을 올리거나, 엑셀에서 표를 복사해 붙여 넣으세요. <b>이름(성명), 연락처, 생년월일, 성별</b> 칸만 가져와요. 위쪽에 제목이나
+        날짜 줄이 있어도 괜찮고, 시트가 여러 개면 모두 읽어요. 한 번에 1,000명까지 가능해요. {josa(cellLabel, '과/와')} 역할은 가져온 뒤 앱에서 정해 주세요.
       </p>
-      <input ref={fileRef} type="file" accept=".csv,.txt,.tsv,.xlsx,.xls" hidden onChange={onFile} />
-      <div className="row gap-8 mb-12">
-        <Button variant="secondary" icon={Upload} onClick={() => fileRef.current.click()}>
-          CSV 파일 선택
+      <input ref={fileRef} type="file" accept=".xlsx,.xls,.csv,.txt,.tsv" hidden onChange={onFile} />
+      <div className="row gap-8 mb-12 wrap">
+        <Button variant="secondary" icon={Upload} loading={reading} onClick={() => fileRef.current.click()}>
+          파일 선택 (엑셀·CSV)
         </Button>
         <Button
           variant="ghost"
@@ -358,17 +373,34 @@ function ImportModal({ onClose, onDone }) {
           양식 받기
         </Button>
       </div>
-      <textarea
-        className="textarea"
-        rows={5}
-        value={text}
-        onChange={(e) => {
-          setText(e.target.value);
-          parse(e.target.value);
-        }}
-        placeholder={'이름,연락처,생일,성별\n홍길동,010-1234-5678,2010-03-15,남'}
-      />
-      {rows && (
+      {fileName && named ? (
+        <p className="small mb-12">
+          <b>{fileName}</b>
+        </p>
+      ) : (
+        <textarea
+          className="textarea"
+          rows={5}
+          value={text}
+          onChange={(e) => {
+            setText(e.target.value);
+            setFileName('');
+            show(sheetsOfText(e.target.value));
+          }}
+          placeholder={'이름,연락처,생일,성별\n홍길동,010-1234-5678,2010-03-15,남'}
+        />
+      )}
+      {named && sheets.length > 1 && (
+        <div className="row gap-8 wrap mb-12">
+          {sheets.map((s) => (
+            <label key={s.name} className="check" style={{ border: '1px solid var(--line)', borderRadius: 10, padding: '6px 10px' }}>
+              <input type="checkbox" checked={!off.has(s.name)} onChange={() => toggleSheet(s.name)} />
+              {s.name} · {s.rows.length}명
+            </label>
+          ))}
+        </div>
+      )}
+      {sheets && (
         <>
           <div className="import-table">
             <table className="table">
@@ -393,6 +425,7 @@ function ImportModal({ onClose, onDone }) {
             </table>
           </div>
           {rows.length > 100 && <p className="muted small mt-4">외 {rows.length - 100}명</p>}
+          {picked.duplicates > 0 && <p className="muted small mt-4">같은 이름·연락처로 두 번 나온 {picked.duplicates}명은 한 번만 넣어요.</p>}
           <Button block size="lg" className="mt-16" loading={busy} disabled={!rows.length} onClick={submit}>
             {rows.length}명 가져오기
           </Button>
