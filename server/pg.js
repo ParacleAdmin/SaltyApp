@@ -4,7 +4,7 @@
  */
 
 /** Tables whose primary key is not an `id` column. */
-const NO_ID = new Set(['memberships', 'attendance', 'reactions', 'prayer_marks', 'sessions']);
+const NO_ID = new Set(['memberships', 'attendance', 'reactions', 'prayer_marks', 'sessions', 'member_teams']);
 
 /** `?` → `$1, $2, …`, leaving question marks inside '…' strings alone. */
 export function toPg(sql) {
