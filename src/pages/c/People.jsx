@@ -7,7 +7,7 @@ import { Badge, Empty, ErrorBox, Loading, PageHeader } from '../../components/ui
 /** '1999-03-12' → '1999.03.12', '03-12' → '03.12'. */
 const birthdayText = (b) => (b ? b.replaceAll('-', '.') : '');
 
-/** 소속: everyone of the community in one table (이름 · 생년월일 · 교구 · 소속 · 사역팀 · 태그). */
+/** 구성원: everyone of the community in one table (이름 · 생년월일 · 교구 · 소속 · 사역팀 · 태그). */
 export default function People() {
   const { base, cellLabel, community } = useCommunity();
   const groupLabel = community.group_label;
@@ -50,7 +50,7 @@ export default function People() {
 
   return (
     <div className="page">
-      <PageHeader title="소속" sub={`공동체 사람들을 ${groupLabel ? `${groupLabel}·` : ''}${cellLabel}별로 한눈에 봐요.`} />
+      <PageHeader title="구성원" sub={`공동체 사람들을 ${groupLabel ? `${groupLabel}·` : ''}${cellLabel}별로 한눈에 봐요.`} />
       <div className="toolbar">
         <div className="search">
           <Search size={17} />

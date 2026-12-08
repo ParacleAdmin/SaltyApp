@@ -32,7 +32,7 @@ export function navItems(ctx) {
   const { base, me, cellLabel } = ctx;
   const items = [
     { to: base, label: '홈', icon: House, end: true, group: 'main' },
-    { to: `${base}/people`, label: '소속', icon: Contact, group: 'main', noTab: true },
+    { to: `${base}/people`, label: '구성원', icon: Contact, group: 'main', noTab: true },
     { to: `${base}/attendance`, label: '출석', icon: ClipboardCheck, group: 'main' },
     { to: `${base}/qt`, label: '큐티', icon: BookOpen, group: 'main' },
     { to: `${base}/board`, label: '나눔', icon: MessageCircle, group: 'main' },
