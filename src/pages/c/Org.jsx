@@ -340,6 +340,7 @@ export default function Org() {
             </div>
           </div>
           {!units.length && canEdit && <p className="muted small mt-8">칸 만들기로 회장단, 총무단 같은 칸을 만들어 보세요.</p>}
+          {members && cells && teams && <Unplaced members={members} cells={cells} teams={teams} groups={groupLabel ? groups || [] : []} />}
         </>
       )}
       {me.isAdmin && <AccessCard key={JSON.stringify(community.access?.menus)} units={units} />}
@@ -397,6 +398,43 @@ function AutoBox({ title, sub, grip, className = '' }) {
       {grip}
       <p className="org-card-title">{title}</p>
       {sub && <p className="muted small">{sub}</p>}
+    </div>
+  );
+}
+
+/**
+ * Everyone the chart does not show (in no 칸, no 셀 and no 사역팀), at the bottom: by 교구 when they
+ * have one (a 교구 with no 셀 yet, say), the rest together.
+ */
+function Unplaced({ members, cells, teams, groups }) {
+  const inCell = new Set(cells.map((c) => c.id));
+  const leads = new Set([...cells, ...teams].map((x) => x.leader_member_id).filter(Boolean));
+  const left = members.filter((m) => !(m.org || []).length && !inCell.has(m.cell_id) && !(m.team_ids || []).length && !leads.has(m.id));
+  if (!left.length) return null;
+  const parts = [];
+  for (const g of groups) {
+    const list = left.filter((m) => m.group_id === g.id);
+    if (list.length) parts.push({ key: `g${g.id}`, title: g.name, list });
+  }
+  const known = new Set(groups.map((g) => g.id));
+  const rest = left.filter((m) => !known.has(m.group_id));
+  if (rest.length) parts.push({ key: 'rest', title: parts.length ? '소속 없음' : null, list: rest });
+  return (
+    <div className="card mt-16">
+      <p className="card-title">조직도에 없는 사람 · {left.length}명</p>
+      <p className="muted small mt-4">어느 칸에도, 셀이나 사역팀에도 들어 있지 않은 사람이에요.</p>
+      <div className="org-unplaced">
+        {parts.map((p) => (
+          <div key={p.key} className="org-card org-auto org-unplaced-box">
+            {p.title && (
+              <p className="org-card-title">
+                {p.title} <span className="muted small">{p.list.length}명</span>
+              </p>
+            )}
+            <div className="org-people">{p.list.map((m) => m.name).join(', ')}</div>
+          </div>
+        ))}
+      </div>
     </div>
   );
 }

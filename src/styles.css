@@ -3346,3 +3346,18 @@ body.org-dragging {
 .orgchart ul.org-leaves .org-card.org-leaf {
   height: 100%;
 }
+/* 조직도에 없는 사람 */
+.org-unplaced {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 12px;
+}
+.org-card.org-unplaced-box {
+  max-width: none;
+  flex: 1 1 220px;
+  text-align: left;
+}
+.org-unplaced-box .org-people {
+  display: block;
+}
