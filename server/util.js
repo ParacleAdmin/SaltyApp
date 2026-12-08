@@ -87,3 +87,13 @@ export async function saveImage(dataUrl) {
   if ((m[2].length * 3) / 4 > 6 * 1024 * 1024) fail(400, '이미지는 6MB 이하만 올릴 수 있어요.');
   return await storeImage(MIME_EXT[m[1]], m[2], m[1]);
 }
+
+/** A word with the Korean particle that fits it, as josa() in src/lib.js: josa('교구', '을/를') → '교구를'. */
+export function josa(word, pair) {
+  const [withFinal, withoutFinal] = pair.split('/');
+  const code = String(word).charCodeAt(String(word).length - 1) - 0xac00;
+  if (code < 0 || code > 11171) return `${word}${withFinal}`;
+  const final = code % 28;
+  const takesFinal = pair === '으로/로' ? final !== 0 && final !== 8 : final !== 0;
+  return `${word}${takesFinal ? withFinal : withoutFinal}`;
+}

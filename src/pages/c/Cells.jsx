@@ -1,20 +1,25 @@
 import { useState } from 'react';
-import { Archive, ArchiveRestore, LayoutGrid, Plus, Search, Users } from 'lucide-react';
+import { Archive, ArchiveRestore, LayoutGrid, MapPin, Plus, Search, Users } from 'lucide-react';
 import { useCommunity } from '../../components/CommunityLayout.jsx';
-import { api, useApi } from '../../lib.js';
+import JoinRequests from '../../components/JoinRequests.jsx';
+import { api, josa, useApi } from '../../lib.js';
 import { Badge, Button, Empty, ErrorBox, Field, Loading, Modal, PageHeader, Segmented, confirmDialog, toast } from '../../components/ui.jsx';
 
 export default function Cells() {
-  const { base, cellLabel, reload: reloadCommunity } = useCommunity();
+  const { base, cellLabel, community, reload: reloadCommunity } = useCommunity();
+  const groupLabel = community.group_label;
   const [archived, setArchived] = useState(false);
   const { data, error, loading, reload } = useApi(`${base}/cells${archived ? '?archived=1' : ''}`);
   const { data: members, reload: reloadMembers } = useApi(`${base}/members`);
+  const { data: groups, reload: reloadGroups } = useApi(groupLabel ? `${base}/groups` : null);
   const [editing, setEditing] = useState(null);
+  const [editingGroup, setEditingGroup] = useState(null);
 
   const refresh = () => {
     reload();
     reloadMembers();
     reloadCommunity();
+    if (groupLabel) reloadGroups();
   };
 
   return (
@@ -28,6 +33,25 @@ export default function Cells() {
           </Button>
         }
       />
+      <JoinRequests onChanged={refresh} />
+      {groupLabel && !archived && (
+        <div className="card mb-12">
+          <div className="row between">
+            <p className="card-title">{groupLabel}</p>
+            <Button size="sm" variant="secondary" icon={Plus} onClick={() => setEditingGroup({})}>
+              {groupLabel} 만들기
+            </Button>
+          </div>
+          <div className="row gap-8 wrap mt-12">
+            {(groups || []).map((g) => (
+              <button key={g.id} type="button" className="badge" style={{ cursor: 'pointer', padding: '6px 12px', border: 'none' }} onClick={() => setEditingGroup(g)}>
+                <MapPin size={12} /> {g.name} · {cellLabel} {g.cell_count}개
+              </button>
+            ))}
+            {groups && !groups.length && <p className="muted small">아직 {josa(groupLabel, '이/가')} 없어요. 만든 뒤 {cellLabel} 편집에서 {josa(groupLabel, '을/를')} 정해 주세요.</p>}
+          </div>
+        </div>
+      )}
       <div className="mb-12">
         <Segmented
           value={archived}
@@ -65,7 +89,11 @@ export default function Cells() {
                   <Users size={12} /> {c.member_count}명
                 </Badge>
               </div>
-              <p className="muted mt-4">리더 · {c.leader_name || '미지정'}</p>
+              <p className="muted mt-4">
+                리더 · {c.leader_name || '미지정'}
+                {groupLabel && c.group_name ? ` · ${c.group_name}` : ''}
+              </p>
+              {community.join_pick === 'cell' && !c.join_open && <p className="muted small mt-4">참여할 때 고를 수 없음</p>}
               <p className="small mt-8" style={{ color: 'var(--text-2)' }}>
                 {(members || [])
                   .filter((m) => m.cell_id === c.id)
@@ -76,15 +104,18 @@ export default function Cells() {
           ))}
         </div>
       )}
-      {editing && <CellModal cell={editing} members={members || []} onClose={() => setEditing(null)} onSaved={refresh} />}
+      {editing && <CellModal cell={editing} members={members || []} groups={groups || []} onClose={() => setEditing(null)} onSaved={refresh} />}
+      {editingGroup && <GroupModal group={editingGroup} onClose={() => setEditingGroup(null)} onSaved={refresh} />}
     </div>
   );
 }
 
-function CellModal({ cell, members, onClose, onSaved }) {
-  const { base, cellLabel } = useCommunity();
+function CellModal({ cell, members, groups, onClose, onSaved }) {
+  const { base, cellLabel, community } = useCommunity();
   const [name, setName] = useState(cell.name || '');
   const [leader, setLeader] = useState(cell.leader_member_id || '');
+  const [groupId, setGroupId] = useState(cell.group_id || '');
+  const [joinOpen, setJoinOpen] = useState(cell.join_open !== 0);
   const [picked, setPicked] = useState(() => new Set(members.filter((m) => cell.id && m.cell_id === cell.id).map((m) => m.id)));
   const [q, setQ] = useState('');
   const [busy, setBusy] = useState(false);
@@ -103,8 +134,10 @@ function CellModal({ cell, members, onClose, onSaved }) {
     setError(null);
     try {
       let id = cell.id;
-      if (id) await api(`${base}/cells/${id}`, { method: 'PATCH', body: { name, leader_member_id: leader || null } });
-      else id = (await api(`${base}/cells`, { method: 'POST', body: { name, leader_member_id: leader || null } })).id;
+      const body = { name, leader_member_id: leader || null, join_open: joinOpen };
+      if (community.group_label) body.group_id = groupId || null;
+      if (id) await api(`${base}/cells/${id}`, { method: 'PATCH', body });
+      else id = (await api(`${base}/cells`, { method: 'POST', body })).id;
       await api(`${base}/cells/${id}/members`, { method: 'PUT', body: { member_ids: [...picked] } });
       toast('저장했어요');
       onSaved();
@@ -149,6 +182,25 @@ function CellModal({ cell, members, onClose, onSaved }) {
             </select>
           </Field>
         </div>
+        {community.group_label && (
+          <Field label={community.group_label}>
+            <select className="select" value={groupId} onChange={(e) => setGroupId(e.target.value)}>
+              <option value="">없음</option>
+              {groups.map((g) => (
+                <option key={g.id} value={g.id}>
+                  {g.name}
+                </option>
+              ))}
+            </select>
+          </Field>
+        )}
+        <label className="pick-item mb-16" style={{ border: '1px solid var(--line)', borderRadius: 12 }}>
+          <input type="checkbox" checked={joinOpen} onChange={(e) => setJoinOpen(e.target.checked)} />
+          <span className="grow">
+            참여할 때 고를 수 있게
+            <span className="muted small"> · 초대 코드로 들어오는 사람에게 리더 이름으로 보여요</span>
+          </span>
+        </label>
         <Field label={`구성원 선택 · ${picked.size}명`} hint={`다른 ${cellLabel}에 있던 구성원을 고르면 이 ${cellLabel}으로 옮겨져요.`}>
           <div className="search mb-12">
             <Search size={16} />
@@ -177,6 +229,53 @@ function CellModal({ cell, members, onClose, onSaved }) {
               삭제
             </Button>
           </div>
+        )}
+      </form>
+    </Modal>
+  );
+}
+
+function GroupModal({ group, onClose, onSaved }) {
+  const { base, cellLabel, community } = useCommunity();
+  const label = community.group_label;
+  const [name, setName] = useState(group.name || '');
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState(null);
+  const submit = async (e) => {
+    e.preventDefault();
+    setBusy(true);
+    setError(null);
+    try {
+      if (group.id) await api(`${base}/groups/${group.id}`, { method: 'PATCH', body: { name } });
+      else await api(`${base}/groups`, { method: 'POST', body: { name } });
+      toast('저장했어요');
+      onSaved();
+      onClose();
+    } catch (err) {
+      setError(err);
+      setBusy(false);
+    }
+  };
+  const remove = async () => {
+    if (!(await confirmDialog(`'${group.name}'${josa(group.name, '을/를').slice(group.name.length)} 삭제할까요?`, { danger: true, okText: '삭제', detail: `안에 있던 ${josa(cellLabel, '은/는')} ${label} 없음이 돼요.` }))) return;
+    await api(`${base}/groups/${group.id}`, { method: 'DELETE' });
+    onSaved();
+    onClose();
+  };
+  return (
+    <Modal title={group.id ? `${label} 편집` : `${label} 만들기`} onClose={onClose} small>
+      <form onSubmit={submit}>
+        <ErrorBox error={error} />
+        <Field label="이름" required>
+          <input className="input" value={name} onChange={(e) => setName(e.target.value)} required maxLength={30} placeholder={`예) 1${label}`} autoFocus />
+        </Field>
+        <Button type="submit" block loading={busy}>
+          저장
+        </Button>
+        {group.id && (
+          <Button type="button" variant="danger-ghost" block className="mt-12" onClick={remove}>
+            삭제
+          </Button>
         )}
       </form>
     </Modal>

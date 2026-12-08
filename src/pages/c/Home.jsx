@@ -7,12 +7,14 @@ import {
   ClipboardCheck,
   HandHeart,
   MessageCircle,
+  Hourglass,
   Newspaper,
   UserPlus,
   Users,
 } from 'lucide-react';
 import { useAuth } from '../../auth.jsx';
 import { useCommunity } from '../../components/CommunityLayout.jsx';
+import JoinRequests from '../../components/JoinRequests.jsx';
 import { appUrl, eventWhen, fmtDate, parseDate, timeAgo, useApi, weekday } from '../../lib.js';
 import { Badge, ErrorBox, Loading } from '../../components/ui.jsx';
 
@@ -25,7 +27,7 @@ function greeting() {
 
 export default function Home() {
   const { user } = useAuth();
-  const { base, me, counts, community } = useCommunity();
+  const { base, me, counts, community, cellLabel } = useCommunity();
   const { data, error, loading, reload } = useApi(`${base}/home`);
 
   if (loading && !data) return <Loading />;
@@ -55,6 +57,23 @@ export default function Home() {
             </Link>
           )}
 
+          <JoinRequests />
+          {me.request && (
+            <div className="card mb-12 row gap-12">
+              <div className="choice-icon">
+                <Hourglass size={20} />
+              </div>
+              <div className="grow">
+                <p className="strong">
+                  {me.request.cell_name
+                    ? `${me.request.leader_name ? `${me.request.leader_name} ${cellLabel}장 · ` : ''}${me.request.cell_name}`
+                    : me.request.group_name}{' '}
+                  참여 승인을 기다리고 있어요
+                </p>
+                <p className="muted">리더가 승인하면 {cellLabel} 글과 기도제목을 함께 볼 수 있어요.</p>
+              </div>
+            </div>
+          )}
           <div className="home-grid">
             <Link to={`${base}/qt`} className="card card-link qt-hero">
               <span className="label-sm">

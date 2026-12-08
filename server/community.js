@@ -1,8 +1,8 @@
 import { Router } from 'express';
 import { q, tx } from './db.js';
 import { requireAuth } from './auth.js';
-import { own, requireAdmin } from "./access.js";
-import { fail, int, randomCode, required, str } from './util.js';
+import { own, requireAdmin, requireStaff } from './access.js';
+import { fail, int, josa, localStamp, randomCode, required, str } from './util.js';
 
 const KINDS = ['교육부', '중고등부', '청년부', '장년부', '찬양팀', '기타'];
 
@@ -11,6 +11,55 @@ async function uniqueInviteCode() {
     const code = randomCode(6);
     if (!await q.get('SELECT 1 FROM communities WHERE invite_code = ?', code)) return code;
   }
+}
+
+const JOIN_PICKS = ['none', 'group', 'cell'];
+
+/**
+ * What a joiner picks for this community: { pick: 'none' | 'group' | 'cell', groupLabel,
+ * cellLabel, groups: [{ id, name }], cells: [{ id, name, leader_name, group_id }] }. Only the
+ * 교구 and 셀 the admin opened are listed; with nothing to pick, pick is 'none'.
+ */
+async function joinOptions(c) {
+  const groupLabel = c.group_label || null;
+  let pick = JOIN_PICKS.includes(c.join_pick) ? c.join_pick : 'none';
+  if (pick === 'group' && !groupLabel) pick = 'none';
+  const out = { pick, groupLabel, cellLabel: c.cell_label || '셀', groups: [], cells: [] };
+  if (pick === 'none') return out;
+  const groups = groupLabel
+    ? await q.all('SELECT id, name FROM cell_groups WHERE community_id = ? AND archived = 0 ORDER BY sort, id', c.id)
+    : [];
+  if (pick === 'group') {
+    out.groups = groups;
+  } else {
+    const cells = await q.all(
+      `SELECT c.id, c.name, c.group_id, l.name AS leader_name
+       FROM cells c LEFT JOIN members l ON l.id = c.leader_member_id
+       WHERE c.community_id = ? AND c.archived = 0 AND c.join_open = 1 ORDER BY c.sort, c.id`,
+      c.id,
+    );
+    const known = new Set(groups.map((g) => g.id));
+    out.cells = cells.map((x) => ({ ...x, group_id: groupLabel && known.has(x.group_id) ? x.group_id : null }));
+    out.groups = groups.filter((g) => out.cells.some((x) => x.group_id === g.id));
+  }
+  if (!out.groups.length && !out.cells.length) out.pick = 'none';
+  return out;
+}
+
+/** The 교구/셀 a joiner chose, checked against joinOptions → { groupId, cellId } (nulls when none). */
+function joinChoice(opts, body) {
+  const cellId = body.cell_id ? Number(body.cell_id) : null;
+  const groupId = body.group_id ? Number(body.group_id) : null;
+  if (opts.pick === 'cell' && cellId) {
+    const cell = opts.cells.find((x) => x.id === cellId);
+    if (!cell) fail(400, `고른 ${opts.cellLabel}에는 지금 참여할 수 없어요. 다시 골라 주세요.`);
+    return { groupId: cell.group_id, cellId };
+  }
+  if (opts.pick !== 'none' && groupId) {
+    if (!opts.groups.some((g) => g.id === groupId)) fail(400, `고른 ${josa(opts.groupLabel, '을/를')} 찾을 수 없어요. 다시 골라 주세요.`);
+    return { groupId, cellId: null };
+  }
+  return { groupId: null, cellId: null };
 }
 
 const digits = (s) => String(s || '').replace(/\D/g, '');
@@ -72,16 +121,16 @@ publicCommunityRouter.post('/communities', requireAuth, async (req, res) => {
 });
 
 publicCommunityRouter.get('/invite/:code', async (req, res) => {
-  const c = await q.get(
-    'SELECT id, name, church_name, kind FROM communities WHERE invite_code = ?',
-    String(req.params.code).toUpperCase(),
-  );
-  if (!c) fail(404, '초대 코드를 찾을 수 없어요. 코드를 다시 확인해 주세요.');
+  const row = await q.get('SELECT * FROM communities WHERE invite_code = ?', String(req.params.code).toUpperCase());
+  if (!row) fail(404, '초대 코드를 찾을 수 없어요. 코드를 다시 확인해 주세요.');
+  const c = { id: row.id, name: row.name, church_name: row.church_name, kind: row.kind };
   const memberCount = (await q.get('SELECT COUNT(*) n FROM memberships WHERE community_id = ?', c.id)).n;
   const joined = req.user
     ? !!await q.get('SELECT 1 FROM memberships WHERE community_id = ? AND user_id = ?', c.id, req.user.id)
     : false;
-  res.json({ community: c, memberCount, joined });
+  // The 교구/셀 list (with leaders' names) only for signed-in people about to join.
+  const join = req.user && !joined ? await joinOptions(row) : null;
+  res.json({ community: c, memberCount, joined, join });
 });
 
 publicCommunityRouter.post('/invite/:code/join', requireAuth, async (req, res) => {
@@ -89,6 +138,8 @@ publicCommunityRouter.post('/invite/:code/join', requireAuth, async (req, res) =
   if (!c) fail(404, '초대 코드를 찾을 수 없어요.');
   if (await q.get('SELECT 1 FROM memberships WHERE community_id = ? AND user_id = ?', c.id, req.user.id))
     return res.json({ community: c, already: true });
+  const choice = joinChoice(await joinOptions(c), req.body || {});
+  let pending = false;
   await tx(async () => {
     // Link to an existing roster entry when it is clearly the same person.
     const candidates = await q.all(
@@ -126,8 +177,19 @@ publicCommunityRouter.post('/invite/:code/join', requireAuth, async (req, res) =
       req.user.id,
       memberId,
     );
+    // The chosen 셀 waits for a leader or admin; a roster entry that already has a 셀 keeps it.
+    if ((choice.groupId || choice.cellId) && !member?.cell_id) {
+      await q.run(
+        'UPDATE members SET req_group_id = ?, req_cell_id = ?, requested_at = ? WHERE id = ?',
+        choice.groupId,
+        choice.cellId,
+        localStamp(),
+        memberId,
+      );
+      pending = true;
+    }
   });
-  res.status(201).json({ community: c, already: false });
+  res.status(201).json({ community: c, already: false, pending });
 });
 
 /* ---------- community scoped ---------- */
@@ -147,6 +209,18 @@ communityRouter.get('/', async (req, res) => {
   );
   const c = { ...req.c };
   if (!req.isAdmin) delete c.invite_code;
+  // The 교구/셀 I asked for when joining, until a leader or admin approves it.
+  const m = req.myMember;
+  const request =
+    m && (m.req_group_id || m.req_cell_id)
+      ? await q.get(
+          `SELECT g.name AS group_name, c.name AS cell_name, l.name AS leader_name
+           FROM members m LEFT JOIN cell_groups g ON g.id = m.req_group_id
+           LEFT JOIN cells c ON c.id = m.req_cell_id LEFT JOIN members l ON l.id = c.leader_member_id
+           WHERE m.id = ?`,
+          m.id,
+        )
+      : null;
   res.json({
     community: c,
     me: {
@@ -156,6 +230,7 @@ communityRouter.get('/', async (req, res) => {
       member: req.myMember,
       cellId: req.myCellId,
       leaderCellIds: req.leaderCellIds,
+      request,
     },
     counts,
   });
@@ -164,12 +239,18 @@ communityRouter.get('/', async (req, res) => {
 communityRouter.patch('/', requireAdmin, async (req, res) => {
   const name = required(req.body.name, '공동체 이름', 40);
   const kind = KINDS.includes(req.body.kind) ? req.body.kind : req.c.kind;
+  // group_label: '' or null turns the 교구 level off.
+  const groupLabel = req.body.group_label !== undefined ? str(req.body.group_label, 12) || null : req.c.group_label;
+  let joinPick = JOIN_PICKS.includes(req.body.join_pick) ? req.body.join_pick : req.c.join_pick;
+  if (joinPick === 'group' && !groupLabel) joinPick = 'none';
   await q.run(
-    'UPDATE communities SET name = ?, church_name = ?, kind = ?, cell_label = ? WHERE id = ?',
+    'UPDATE communities SET name = ?, church_name = ?, kind = ?, cell_label = ?, group_label = ?, join_pick = ? WHERE id = ?',
     name,
     str(req.body.church_name, 60),
     kind,
     str(req.body.cell_label, 12) || req.c.cell_label,
+    groupLabel,
+    joinPick,
     req.c.id,
   );
   res.json(await q.get('SELECT * FROM communities WHERE id = ?', req.c.id));
@@ -362,6 +443,7 @@ communityRouter.patch('/members/:id', requireAdmin, async (req, res) => {
     m.memo,
     cur.id,
   );
+  if (m.cell_id) await settleRequest(cur.id);
   res.json(await q.get('SELECT * FROM members WHERE id = ?', cur.id));
 });
 
@@ -378,9 +460,10 @@ communityRouter.get('/cells', async (req, res) => {
   const archived = req.query.archived === '1' ? 1 : 0;
   res.json(
     await q.all(
-      `SELECT c.*, l.name AS leader_name,
+      `SELECT c.*, l.name AS leader_name, g.name AS group_name,
          (SELECT COUNT(*) FROM members m WHERE m.cell_id = c.id AND m.archived = 0) AS member_count
        FROM cells c LEFT JOIN members l ON l.id = c.leader_member_id
+       LEFT JOIN cell_groups g ON g.id = c.group_id
        WHERE c.community_id = ? AND c.archived = ? ORDER BY c.sort, c.id`,
       req.c.id,
       archived,
@@ -392,11 +475,14 @@ communityRouter.post('/cells', requireAdmin, async (req, res) => {
   const name = required(req.body.name, '이름', 30);
   const leader = req.body.leader_member_id ? (await own(req, 'members', req.body.leader_member_id)).id : null;
   const sort = ((await q.get('SELECT MAX(sort) s FROM cells WHERE community_id = ?', req.c.id)).s ?? 0) + 1;
+  const groupId = req.body.group_id ? (await own(req, 'cell_groups', req.body.group_id)).id : null;
   const { id } = await q.run(
-    'INSERT INTO cells (community_id, name, leader_member_id, sort) VALUES (?, ?, ?, ?)',
+    'INSERT INTO cells (community_id, name, leader_member_id, group_id, join_open, sort) VALUES (?, ?, ?, ?, ?, ?)',
     req.c.id,
     name,
     leader,
+    groupId,
+    req.body.join_open === false ? 0 : 1,
     sort,
   );
   res.status(201).json(await q.get('SELECT * FROM cells WHERE id = ?', id));
@@ -413,7 +499,23 @@ communityRouter.patch('/cells/:id', requireAdmin, async (req, res) => {
       : cell.leader_member_id;
   const archived = req.body.archived !== undefined ? (req.body.archived ? 1 : 0) : cell.archived;
   const sort = req.body.sort !== undefined ? int(req.body.sort) ?? cell.sort : cell.sort;
-  await q.run('UPDATE cells SET name = ?, leader_member_id = ?, archived = ?, sort = ? WHERE id = ?', name, leader, archived, sort, cell.id);
+  const groupId =
+    req.body.group_id !== undefined
+      ? req.body.group_id
+        ? (await own(req, 'cell_groups', req.body.group_id)).id
+        : null
+      : cell.group_id;
+  const joinOpen = req.body.join_open !== undefined ? (req.body.join_open ? 1 : 0) : cell.join_open;
+  await q.run(
+    'UPDATE cells SET name = ?, leader_member_id = ?, group_id = ?, join_open = ?, archived = ?, sort = ? WHERE id = ?',
+    name,
+    leader,
+    groupId,
+    joinOpen,
+    archived,
+    sort,
+    cell.id,
+  );
   res.json(await q.get('SELECT * FROM cells WHERE id = ?', cell.id));
 });
 
@@ -422,7 +524,14 @@ communityRouter.put('/cells/:id/members', requireAdmin, async (req, res) => {
   const ids = (Array.isArray(req.body.member_ids) ? req.body.member_ids : []).map(Number);
   await tx(async () => {
     await q.run('UPDATE members SET cell_id = NULL WHERE cell_id = ?', cell.id);
-    for (const id of ids) await q.run('UPDATE members SET cell_id = ? WHERE id = ? AND community_id = ?', cell.id, id, req.c.id);
+    for (const id of ids) {
+      await q.run(
+        'UPDATE members SET cell_id = ?, req_group_id = NULL, req_cell_id = NULL, requested_at = NULL WHERE id = ? AND community_id = ?',
+        cell.id,
+        id,
+        req.c.id,
+      );
+    }
   });
   res.json({ ok: true });
 });
@@ -430,5 +539,95 @@ communityRouter.put('/cells/:id/members', requireAdmin, async (req, res) => {
 communityRouter.delete('/cells/:id', requireAdmin, async (req, res) => {
   const cell = await own(req, 'cells', req.params.id);
   await q.run('DELETE FROM cells WHERE id = ?', cell.id);
+  res.json({ ok: true });
+});
+
+/* ---------- 교구 (the optional level above cells) ---------- */
+
+communityRouter.get('/groups', async (req, res) => {
+  const archived = req.query.archived === '1' ? 1 : 0;
+  res.json(
+    await q.all(
+      `SELECT g.*, (SELECT COUNT(*) FROM cells c WHERE c.group_id = g.id AND c.archived = 0) AS cell_count
+       FROM cell_groups g WHERE g.community_id = ? AND g.archived = ? ORDER BY g.sort, g.id`,
+      req.c.id,
+      archived,
+    ),
+  );
+});
+
+communityRouter.post('/groups', requireAdmin, async (req, res) => {
+  const name = required(req.body.name, '이름', 30);
+  const sort = ((await q.get('SELECT MAX(sort) s FROM cell_groups WHERE community_id = ?', req.c.id)).s ?? 0) + 1;
+  const { id } = await q.run('INSERT INTO cell_groups (community_id, name, sort) VALUES (?, ?, ?)', req.c.id, name, sort);
+  res.status(201).json(await q.get('SELECT * FROM cell_groups WHERE id = ?', id));
+});
+
+communityRouter.patch('/groups/:id', requireAdmin, async (req, res) => {
+  const g = await own(req, 'cell_groups', req.params.id);
+  const name = req.body.name !== undefined ? required(req.body.name, '이름', 30) : g.name;
+  const archived = req.body.archived !== undefined ? (req.body.archived ? 1 : 0) : g.archived;
+  const sort = req.body.sort !== undefined ? int(req.body.sort) ?? g.sort : g.sort;
+  await q.run('UPDATE cell_groups SET name = ?, archived = ?, sort = ? WHERE id = ?', name, archived, sort, g.id);
+  res.json(await q.get('SELECT * FROM cell_groups WHERE id = ?', g.id));
+});
+
+communityRouter.delete('/groups/:id', requireAdmin, async (req, res) => {
+  const g = await own(req, 'cell_groups', req.params.id);
+  await q.run('DELETE FROM cell_groups WHERE id = ?', g.id);
+  res.json({ ok: true });
+});
+
+/* ---------- join requests: the 교구/셀 a joiner chose, approved by its leader or an admin ---------- */
+
+async function settleRequest(memberId) {
+  await q.run('UPDATE members SET req_group_id = NULL, req_cell_id = NULL, requested_at = NULL WHERE id = ?', memberId);
+}
+
+/** Admins handle every request; a leader only those for their own 셀. */
+function canHandleRequest(req, m) {
+  return req.isAdmin || (m.req_cell_id != null && req.leaderCellIds.includes(m.req_cell_id));
+}
+
+communityRouter.get('/join-requests', requireStaff, async (req, res) => {
+  const rows = await q.all(
+    `SELECT m.id, m.name, m.phone, m.birthday, m.requested_at, m.req_group_id, m.req_cell_id,
+       g.name AS group_name, c.name AS cell_name, l.name AS leader_name
+     FROM members m LEFT JOIN cell_groups g ON g.id = m.req_group_id
+     LEFT JOIN cells c ON c.id = m.req_cell_id LEFT JOIN members l ON l.id = c.leader_member_id
+     WHERE m.community_id = ? AND m.archived = 0 AND (m.req_group_id IS NOT NULL OR m.req_cell_id IS NOT NULL)
+     ORDER BY m.requested_at, m.id`,
+    req.c.id,
+  );
+  res.json(rows.filter((m) => canHandleRequest(req, m)));
+});
+
+async function pendingMember(req) {
+  const m = await own(req, 'members', req.params.mid);
+  if (!m.req_group_id && !m.req_cell_id) fail(404, '이미 처리된 요청이에요.');
+  if (!canHandleRequest(req, m)) fail(403, '이 요청은 관리자나 해당 리더만 처리할 수 있어요.');
+  return m;
+}
+
+/** Puts the member in the 셀 they asked for (an admin may pick another, or one for a 교구-only request). */
+communityRouter.post('/join-requests/:mid/approve', requireStaff, async (req, res) => {
+  const m = await pendingMember(req);
+  let cellId = m.req_cell_id;
+  if (req.isAdmin && req.body?.cell_id) cellId = Number(req.body.cell_id);
+  if (!cellId) fail(400, `배정할 ${josa(req.c.cell_label || '셀', '을/를')} 골라 주세요.`);
+  const cell = await own(req, 'cells', cellId);
+  if (cell.archived) fail(400, `보관된 ${req.c.cell_label || '셀'}에는 배정할 수 없어요.`);
+  await q.run(
+    'UPDATE members SET cell_id = ?, req_group_id = NULL, req_cell_id = NULL, requested_at = NULL WHERE id = ?',
+    cell.id,
+    m.id,
+  );
+  res.json({ ok: true });
+});
+
+/** Turns the request down; the person stays in the community without a 셀. */
+communityRouter.post('/join-requests/:mid/reject', requireStaff, async (req, res) => {
+  const m = await pendingMember(req);
+  await settleRequest(m.id);
   res.json({ ok: true });
 });

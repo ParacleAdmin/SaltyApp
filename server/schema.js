@@ -28,8 +28,19 @@ CREATE TABLE IF NOT EXISTS communities (
   church_name TEXT,
   kind TEXT,
   cell_label TEXT NOT NULL DEFAULT '셀',
+  group_label TEXT,
+  join_pick TEXT NOT NULL DEFAULT 'none',
   invite_code TEXT NOT NULL UNIQUE,
   created_by INTEGER REFERENCES users(id) ON DELETE SET NULL,
+  created_at TEXT NOT NULL DEFAULT (datetime('now','localtime'))
+);
+
+CREATE TABLE IF NOT EXISTS cell_groups (
+  id INTEGER PRIMARY KEY,
+  community_id INTEGER NOT NULL REFERENCES communities(id) ON DELETE CASCADE,
+  name TEXT NOT NULL,
+  sort INTEGER NOT NULL DEFAULT 0,
+  archived INTEGER NOT NULL DEFAULT 0,
   created_at TEXT NOT NULL DEFAULT (datetime('now','localtime'))
 );
 
@@ -38,6 +49,8 @@ CREATE TABLE IF NOT EXISTS cells (
   community_id INTEGER NOT NULL REFERENCES communities(id) ON DELETE CASCADE,
   name TEXT NOT NULL,
   leader_member_id INTEGER REFERENCES members(id) ON DELETE SET NULL,
+  group_id INTEGER REFERENCES cell_groups(id) ON DELETE SET NULL,
+  join_open INTEGER NOT NULL DEFAULT 1,
   sort INTEGER NOT NULL DEFAULT 0,
   archived INTEGER NOT NULL DEFAULT 0,
   created_at TEXT NOT NULL DEFAULT (datetime('now','localtime'))
@@ -54,6 +67,9 @@ CREATE TABLE IF NOT EXISTS members (
   cell_id INTEGER REFERENCES cells(id) ON DELETE SET NULL,
   memo TEXT,
   user_id INTEGER REFERENCES users(id) ON DELETE SET NULL,
+  req_group_id INTEGER REFERENCES cell_groups(id) ON DELETE SET NULL,
+  req_cell_id INTEGER REFERENCES cells(id) ON DELETE SET NULL,
+  requested_at TEXT,
   archived INTEGER NOT NULL DEFAULT 0,
   created_at TEXT NOT NULL DEFAULT (datetime('now','localtime'))
 );
@@ -233,6 +249,14 @@ const ADDED_COLUMNS = [
   ['users', 'agreed_at', 'TEXT'],
   ['users', 'login_fails', 'INTEGER NOT NULL DEFAULT 0'],
   ['users', 'login_locked_until', 'TEXT'],
+  // 교구 (an optional level above cells) and choosing a cell when joining by invite.
+  ['communities', 'group_label', 'TEXT'],
+  ['communities', 'join_pick', "TEXT NOT NULL DEFAULT 'none'"],
+  ['cells', 'group_id', 'INTEGER REFERENCES cell_groups(id) ON DELETE SET NULL'],
+  ['cells', 'join_open', 'INTEGER NOT NULL DEFAULT 1'],
+  ['members', 'req_group_id', 'INTEGER REFERENCES cell_groups(id) ON DELETE SET NULL'],
+  ['members', 'req_cell_id', 'INTEGER REFERENCES cells(id) ON DELETE SET NULL'],
+  ['members', 'requested_at', 'TEXT'],
 ];
 
 /** Brings an existing database up to date. `q` is the db.js helper (Node or browser). */

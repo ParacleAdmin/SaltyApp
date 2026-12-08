@@ -2899,3 +2899,10 @@ a.list-item:hover {
     max-height: 62vh;
   }
 }
+
+/* ---------- join: choosing a 교구 / 셀 ---------- */
+.join-pick-title {
+  font-size: 24px;
+  font-weight: 800;
+  margin-top: 4px;
+}

@@ -4,7 +4,7 @@ import QRCode from 'qrcode';
 import { Copy, LogOut, QrCode, RefreshCw } from 'lucide-react';
 import { useAuth } from '../../auth.jsx';
 import { useCommunity } from '../../components/CommunityLayout.jsx';
-import { api, appUrl, copyText, useApi } from '../../lib.js';
+import { api, appUrl, copyText, josa, useApi } from '../../lib.js';
 import { Avatar, Badge, Button, ErrorBox, Field, Modal, PageHeader, confirmDialog, toast } from '../../components/ui.jsx';
 
 const KINDS = ['교육부', '중고등부', '청년부', '장년부', '찬양팀', '기타'];
@@ -32,6 +32,7 @@ export default function Settings() {
       {me.isAdmin && (
         <>
           <InfoForm community={community} onSaved={() => (reload(), refresh())} />
+          <JoinForm community={community} onSaved={reload} />
           <InviteCard community={community} onChanged={reload} />
           <UsersCard me={user} />
         </>
@@ -96,6 +97,84 @@ function InfoForm({ community, onSaved }) {
           <input className="input" value={form.cell_label} onChange={set('cell_label')} maxLength={12} />
         </Field>
       </div>
+      <Button type="submit" loading={busy}>
+        저장
+      </Button>
+    </form>
+  );
+}
+
+/** The optional level above cells (교구) and what people choose when they join by invite. */
+function JoinForm({ community, onSaved }) {
+  const { base, cellLabel } = useCommunity();
+  const [useGroups, setUseGroups] = useState(!!community.group_label);
+  const [groupLabel, setGroupLabel] = useState(community.group_label || '교구');
+  const [pick, setPick] = useState(community.join_pick || 'none');
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState(null);
+  const label = groupLabel.trim() || '교구';
+  const picks = [
+    { value: 'none', title: '고르지 않음', text: `참여만 하고, ${josa(cellLabel, '은/는')} 관리자가 나중에 정해요.` },
+    ...(useGroups ? [{ value: 'group', title: `${label}까지`, text: `${josa(label, '을/를')} 고르고, ${josa(cellLabel, '은/는')} 관리자가 정해요.` }] : []),
+    {
+      value: 'cell',
+      title: `${cellLabel}까지`,
+      text: `${useGroups ? `${label} → ` : ''}${josa(cellLabel, '을/를')} ${cellLabel}장 이름으로 골라요. ${cellLabel}장이나 관리자가 승인하면 확정돼요.`,
+    },
+  ];
+  const submit = async (e) => {
+    e.preventDefault();
+    setBusy(true);
+    setError(null);
+    try {
+      await api(base, {
+        method: 'PATCH',
+        body: {
+          name: community.name,
+          church_name: community.church_name,
+          kind: community.kind,
+          cell_label: community.cell_label,
+          group_label: useGroups ? label : null,
+          join_pick: !useGroups && pick === 'group' ? 'none' : pick,
+        },
+      });
+      toast('저장했어요');
+      onSaved();
+    } catch (err) {
+      setError(err);
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <form className="card" onSubmit={submit}>
+      <p className="card-title">소그룹 구성 · 참여할 때 고르기</p>
+      <p className="muted mb-16">초대 코드로 들어오는 사람이 무엇을 고르고 들어올지 정해요.</p>
+      <ErrorBox error={error} />
+      <label className="pick-item mb-16" style={{ border: '1px solid var(--line)', borderRadius: 12 }}>
+        <input type="checkbox" checked={useGroups} onChange={(e) => setUseGroups(e.target.checked)} />
+        <span className="grow">
+          {cellLabel} 위에 한 단계 더 두기 <span className="muted small">(예: 교구 → {cellLabel})</span>
+        </span>
+      </label>
+      {useGroups && (
+        <Field label="윗 단계 이름" hint={`예) 교구, 부서, 구역. 만들기와 편성은 ${cellLabel} 관리에서 해요.`}>
+          <input className="input" value={groupLabel} onChange={(e) => setGroupLabel(e.target.value)} maxLength={12} />
+        </Field>
+      )}
+      <Field label="참여할 때 고르기">
+        <div className="choice-grid">
+          {picks.map((o) => (
+            <button key={o.value} type="button" className={`choice${pick === o.value ? ' active' : ''}`} onClick={() => setPick(o.value)}>
+              <span className="grow">
+                <h3>{o.title}</h3>
+                <p>{o.text}</p>
+              </span>
+            </button>
+          ))}
+        </div>
+      </Field>
+      {pick === 'cell' && <p className="muted small mb-16">{cellLabel}마다 '참여할 때 고를 수 있게' 켜고 끌 수 있어요 ({cellLabel} 관리 → {cellLabel} 편집).</p>}
       <Button type="submit" loading={busy}>
         저장
       </Button>

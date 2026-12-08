@@ -266,3 +266,17 @@ export const STATUS = {
 export const statusLabel = (st, cellLabel = '셀') => (st === 'cell' ? `${cellLabel} 모임만` : STATUS[st]?.label);
 export const STATUS_ORDER = ['present', 'late', 'online', 'cell', 'absent'];
 export const ATTENDED = new Set(['present', 'late', 'online']);
+
+/**
+ * A word with the Korean particle that fits it: josa('교구', '을/를') → '교구를',
+ * josa('셀', '을/를') → '셀을'. Pairs: '을/를', '은/는', '이/가', '과/와', '으로/로'.
+ */
+export function josa(word, pair) {
+  const [withFinal, withoutFinal] = pair.split('/');
+  const code = String(word).charCodeAt(String(word).length - 1) - 0xac00;
+  if (code < 0 || code > 11171) return `${word}${withFinal}`;
+  const final = code % 28;
+  // 으로/로: words ending in ㄹ take 로.
+  const takesFinal = pair === '으로/로' ? final !== 0 && final !== 8 : final !== 0;
+  return `${word}${takesFinal ? withFinal : withoutFinal}`;
+}
