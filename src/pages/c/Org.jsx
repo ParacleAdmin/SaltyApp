@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { ArrowDown, ArrowLeft, ArrowRight, ArrowUp, GripVertical, Network, Pencil, Plus, Search, X } from 'lucide-react';
+import { ArrowDown, ArrowUp, GripVertical, Network, Plus, Search, X } from 'lucide-react';
 import { useCommunity } from '../../components/CommunityLayout.jsx';
 import { CellModal, SelectAll, matches } from './Cells.jsx';
 import { api, josa, useApi } from '../../lib.js';
@@ -45,14 +45,6 @@ export default function Org() {
   const refresh = () => {
     reload();
     reloadCommunity();
-  };
-  const move = async (u, d) => {
-    try {
-      await api(`${base}/org/units/${u.id}`, { method: 'PATCH', body: { move: d } });
-      refresh();
-    } catch (e) {
-      toast(e.message, 'error');
-    }
   };
   const unitById = new Map(units.map((u) => [u.id, u]));
 
@@ -156,7 +148,14 @@ export default function Org() {
   const dragCls = (key) => [drag?.src.key === key ? 'dragging' : '', over && over.key === key ? `drop-${over.zone}` : ''].join(' ');
   const grip = (src, label) =>
     canEdit && (
-      <span className="org-grip" role="button" aria-label={`${label} 끌어서 옮기기`} title="끌어서 옮기기" onPointerDown={startDrag(src, label)}>
+      <span
+        className="org-grip"
+        role="button"
+        aria-label={`${label} 끌어서 옮기기`}
+        title="끌어서 옮기기"
+        onPointerDown={startDrag(src, label)}
+        onClick={(e) => e.stopPropagation()}
+      >
         <GripVertical size={16} />
       </span>
     );
@@ -243,13 +242,19 @@ export default function Org() {
     })),
   });
   const unitItem = (u) => {
-    const sib = kids.get(u.parent_id) || [];
-    const i = sib.indexOf(u);
     const group = u.group_id ? groupById.get(u.group_id) : null;
     return {
       key: `u${u.id}`,
       box: (
-        <div className={`org-card ${dragCls(`u${u.id}`)}`} data-drop={`u${u.id}`}>
+        <div
+          className={`org-card ${canEdit ? 'org-clickable' : ''} ${dragCls(`u${u.id}`)}`}
+          data-drop={`u${u.id}`}
+          role={canEdit ? 'button' : undefined}
+          tabIndex={canEdit ? 0 : undefined}
+          title={canEdit ? '눌러서 이름·사람·직책 정하기' : undefined}
+          onClick={canEdit ? () => setEditing(u) : undefined}
+          onKeyDown={(e) => canEdit && e.key === 'Enter' && e.target === e.currentTarget && setEditing(u)}
+        >
           {grip({ kind: 'unit', id: u.id, key: `u${u.id}` }, u.name)}
           <p className="org-card-title">{u.name}</p>
           <p className="muted small">
@@ -262,6 +267,7 @@ export default function Org() {
                     className="org-chip"
                     title={`끌어서 다른 칸에 연결`}
                     onPointerDown={startDrag({ kind: 'group', id: group.id, key: `g${group.id}` }, group.name)}
+                    onClick={(e) => e.stopPropagation()}
                   >
                     <GripVertical size={12} />
                     {group.name}
@@ -280,22 +286,6 @@ export default function Org() {
             ))}
             {!u.people.length && <span className="muted">사람 없음</span>}
           </div>
-          {canEdit && (
-            <div className="org-tools">
-              <button type="button" className="icon-btn" aria-label="왼쪽으로" disabled={i === 0} onClick={() => move(u, -1)}>
-                <ArrowLeft size={14} />
-              </button>
-              <button type="button" className="icon-btn" aria-label="아래 칸 만들기" onClick={() => setEditing({ parent_id: u.id })}>
-                <Plus size={14} />
-              </button>
-              <button type="button" className="icon-btn" aria-label="편집" onClick={() => setEditing(u)}>
-                <Pencil size={14} />
-              </button>
-              <button type="button" className="icon-btn" aria-label="오른쪽으로" disabled={i === sib.length - 1} onClick={() => move(u, 1)}>
-                <ArrowRight size={14} />
-              </button>
-            </div>
-          )}
         </div>
       ),
       children: [
@@ -342,7 +332,7 @@ export default function Org() {
           {canEdit && (
             <div className={`org-topdrop ${drag ? 'active' : ''} ${over?.key === 'top' ? 'on' : ''}`} data-drop={drag ? 'top' : undefined}>
               {!drag
-                ? '⠿ 손잡이를 끌어서 옮길 수 있어요. 칸 가운데에 놓으면 그 아래로, 왼쪽·오른쪽 끝에 놓으면 옆으로 들어가요.'
+                ? '칸을 누르면 이름·사람·직책을 정할 수 있어요. ⠿ 손잡이를 끌어서 옮기고, 칸 가운데에 놓으면 그 아래로, 왼쪽·오른쪽 끝에 놓으면 옆으로 들어가요.'
                 : drag.src.kind === 'group'
                   ? `여기에 놓으면 ${josa(groupLabel || '', '과/와')} 칸의 연결을 풀어요`
                   : drag.src.kind === 'teams'
