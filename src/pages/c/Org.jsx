@@ -493,8 +493,9 @@ function LooseBox({ title, people }) {
 
 function CellBox({ cell, members, onOpen }) {
   const { cellLabel } = useCommunity();
-  // 부셀장 first (marked), then the rest of the 셀원; the 셀장 is on the line above.
+  // 부셀장 first (with a colour line under the name), then the rest; the 셀장·부셀장 are also named above.
   const people = members.filter((m) => m.cell_id === cell.id && m.id !== cell.leader_member_id).sort((a, b) => (b.deputy || 0) - (a.deputy || 0));
+  const deputies = people.filter((m) => m.deputy);
   return (
     <div
       className={`org-card org-auto org-leaf ${onOpen ? 'org-clickable' : ''}`}
@@ -508,11 +509,15 @@ function CellBox({ cell, members, onOpen }) {
       <p className="muted small">
         {cellLabel}장 {cell.leader_name || '미지정'}
       </p>
+      {deputies.length > 0 && (
+        <p className="muted small">
+          부{cellLabel}장 <span className="org-deputy">{deputies.map((m) => m.name).join(', ')}</span>
+        </p>
+      )}
       <div className="org-people">
         {people.length ? (
           people.map((m) => (
-            <span key={m.id}>
-              {m.deputy ? <b>부{cellLabel}장 </b> : null}
+            <span key={m.id} className={m.deputy ? 'org-deputy' : undefined}>
               {m.name}
             </span>
           ))
