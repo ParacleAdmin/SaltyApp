@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { Link, Navigate, useNavigate, useSearchParams } from 'react-router-dom';
 import { Check, MailCheck } from 'lucide-react';
 import { completePath, homePath, useAuth } from '../auth.jsx';
-import { IS_DEMO, IS_SUPABASE } from '../lib.js';
+import { IS_DEMO, IS_SUPABASE, formatPhone } from '../lib.js';
 import {
   CAN_RESET_PASSWORD,
   USERNAME_RULE,
@@ -208,7 +208,7 @@ const TERMS = `1. 서비스는 교회 공동체의 명부, 출석, 주보, 큐�
 2. 이용자는 본인의 정보를 정확하게 입력해야 하며, 타인의 정보를 등록할 때에는 해당 공동체 운영 목적에 한해 사용해야 합니다.
 3. 공동체 관리자는 구성원의 개인정보를 공동체 운영 외의 목적으로 사용하거나 외부에 공개해서는 안 됩니다.
 4. 이용자는 언제든지 공동체에서 나가거나 계정 정보를 수정할 수 있습니다.`;
-const PRIVACY = `수집 항목: 아이디, 이름, 이메일, 비밀번호(암호화 저장), 생년월일, 휴대폰 번호
+const PRIVACY = `수집 항목: 아이디, 이름, 이메일, 비밀번호(암호화 저장), 생년월일, 성별, 휴대폰 번호
 간편 가입(카카오 · 네이버 · Google · Apple) 시: 해당 서비스가 제공하는 이름(별명), 이메일, 휴대폰 번호(제공에 동의한 경우)
 수집 목적: 회원 식별, 공동체 가입 및 명부 연결, 서비스 이용
 간편 가입으로 받은 정보도 위 목적으로만 쓰며, 다른 곳에 제공하거나 판매하지 않습니다.
@@ -449,7 +449,8 @@ function AccountForm({ initial, withEmail, submitLabel, onSubmit }) {
     password2: '',
     name: '',
     birthday: '',
-    phone: initial?.phone || '',
+    gender: '',
+    phone: formatPhone(initial?.phone || ''),
   });
   const [agree, setAgree] = useState({ terms: false, privacy: false });
   const [idCheck, setIdCheck] = useState(null); // { for, ok, message }
@@ -481,12 +482,13 @@ function AccountForm({ initial, withEmail, submitLabel, onSubmit }) {
     e.preventDefault();
     if (idState && !idState.ok) return setError(new Error(idState.message));
     if (form.password !== form.password2) return setError(new Error('비밀번호가 서로 달라요.'));
+    if (!form.gender) return setError(new Error('성별을 골라 주세요.'));
     if (!allAgree) return setError(new Error('필수 약관에 동의해 주세요.'));
     setBusy(true);
     setError(null);
     try {
-      const { email, password, name, birthday, phone } = form;
-      await onSubmit({ ...(withEmail ? { email } : {}), username, password, name, birthday, phone, agree: true });
+      const { email, password, name, birthday, gender, phone } = form;
+      await onSubmit({ ...(withEmail ? { email } : {}), username, password, name, birthday, gender, phone, agree: true });
     } catch (err) {
       setError(err);
       setBusy(false);
@@ -539,13 +541,16 @@ function AccountForm({ initial, withEmail, submitLabel, onSubmit }) {
       <Field label="생년월일" required hint="공동체 명부와 생일 알림에 쓰여요.">
         <BirthdayInput value={form.birthday} onChange={set('birthday')} required />
       </Field>
+      <Field label="성별" required>
+        <GenderInput value={form.gender} onChange={(gender) => setForm({ ...form, gender })} />
+      </Field>
       {withEmail && (
         <Field label="이메일" required>
           <input className="input" type="email" value={form.email} onChange={set('email')} autoComplete="email" placeholder="name@example.com" required />
         </Field>
       )}
       <Field label="휴대폰 번호" required hint="명부에 이미 등록된 경우 자동으로 연결하는 데 쓰여요.">
-        <input className="input" type="tel" inputMode="tel" value={form.phone} onChange={set('phone')} autoComplete="tel" placeholder="010-0000-0000" required />
+        <input className="input" type="tel" inputMode="tel" value={form.phone} onChange={(e) => setForm({ ...form, phone: formatPhone(e.target.value) })} autoComplete="tel" placeholder="010-0000-0000" required />
       </Field>
 
       <div className="agree-box">
@@ -594,6 +599,19 @@ const today = () => new Date(Date.now() + 9 * 3600e3).toISOString().slice(0, 10)
 /** 생년월일 picker (YYYY-MM-DD). */
 export function BirthdayInput({ value, onChange, required }) {
   return <input className="input" type="date" value={value} onChange={onChange} min="1900-01-01" max={today()} autoComplete="bday" required={required} />;
+}
+
+/** 성별: 남 / 여 (buttons, so they never submit the form). */
+export function GenderInput({ value, onChange }) {
+  return (
+    <div className="segmented gender-input" role="radiogroup" aria-label="성별">
+      {['남', '여'].map((g) => (
+        <button key={g} type="button" role="radio" aria-checked={value === g} className={value === g ? 'active' : ''} onClick={() => onChange(g)}>
+          {g === '남' ? '남자' : '여자'}
+        </button>
+      ))}
+    </div>
+  );
 }
 
 /* ---------- finding the account ---------- */

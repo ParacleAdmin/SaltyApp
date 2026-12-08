@@ -280,3 +280,23 @@ export function josa(word, pair) {
   const takesFinal = pair === '으로/로' ? final !== 0 && final !== 8 : final !== 0;
   return `${word}${takesFinal ? withFinal : withoutFinal}`;
 }
+
+/**
+ * A phone number with hyphens added as it is typed: 01012345678 → 010-1234-5678,
+ * 0212345678 → 02-1234-5678. Anything but digits is dropped.
+ */
+export function formatPhone(value) {
+  const d = String(value ?? '').replace(/\D/g, '');
+  if (d.startsWith('02')) {
+    const x = d.slice(0, 10);
+    if (x.length <= 2) return x;
+    if (x.length <= 5) return `02-${x.slice(2)}`;
+    if (x.length <= 9) return `02-${x.slice(2, 5)}-${x.slice(5)}`;
+    return `02-${x.slice(2, 6)}-${x.slice(6)}`;
+  }
+  const x = d.slice(0, 11);
+  if (x.length <= 3) return x;
+  if (x.length <= 7) return `${x.slice(0, 3)}-${x.slice(3)}`;
+  if (x.length <= 10) return `${x.slice(0, 3)}-${x.slice(3, 6)}-${x.slice(6)}`;
+  return `${x.slice(0, 3)}-${x.slice(3, 7)}-${x.slice(7)}`;
+}

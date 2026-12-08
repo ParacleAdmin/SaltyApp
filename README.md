@@ -16,7 +16,7 @@
 
 - 화면은 GitHub Pages에 올리고, 서버는 **Supabase Edge Function `api` 하나**입니다. `server/` 의 API 코드를 그대로 묶어서(`npm run build:api`) 올립니다.
   - DB: Supabase Postgres (`supabase/migrations/`). 테이블은 RLS를 켜고 정책을 두지 않아서, 공개 키(anon)로는 직접 못 읽고 Edge Function을 거쳐야만 읽고 씁니다. 권한 검사는 Node 서버와 같은 코드(`server/access.js` 등)가 합니다.
-  - 회원가입은 두 단계입니다. ① 본인 확인: 소셜 로그인, 또는 이메일로 받은 인증번호 (Supabase Auth, 브라우저에서 `@supabase/supabase-js`). 이때 앱 계정(`users`)이 아이디 없이 만들어집니다. ② 가입 정보 입력: 아이디 · 비밀번호 · 이름 · 생년월일 · 휴대폰 · 약관 동의 (`/auth/complete`). 아이디가 없는 계정은 앱을 쓰기 전에 ②로 보내집니다.
+  - 회원가입은 두 단계입니다. ① 본인 확인: 소셜 로그인, 또는 이메일로 받은 인증번호 (Supabase Auth, 브라우저에서 `@supabase/supabase-js`). 이때 앱 계정(`users`)이 아이디 없이 만들어집니다. ② 가입 정보 입력: 아이디 · 비밀번호 · 이름 · 생년월일 · 성별 · 휴대폰 · 약관 동의 (`/auth/complete`). 아이디가 없는 계정은 앱을 쓰기 전에 ②로 보내집니다.
   - 아이디 로그인: Supabase Auth 는 아이디를 모르기 때문에 Edge Function 이 아이디로 이메일을 찾아 대신 로그인하고 세션을 돌려줍니다 (`/auth/login`, 브라우저는 다른 사람의 이메일을 알 수 없음). 비밀번호를 10번 틀리면 그 계정은 10분 동안 비밀번호 로그인이 막힙니다.
   - 아이디 찾기는 가입한 이메일로 받은 인증번호, 비밀번호 찾기는 이메일 링크입니다.
   - 소셜 로그인: 카카오 · Google · Apple 은 Supabase Auth, 네이버는 Supabase에 없어서 Edge Function 이 처리합니다 (`/auth/naver` 가 네이버 프로필로 Supabase 사용자를 만들고 일회용 로그인 토큰을 돌려줌). 대시보드에서 켠 것만 버튼으로 보입니다 (`/auth/providers`).

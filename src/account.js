@@ -33,8 +33,8 @@ export async function login({ id, password }) {
 export const checkUsername = (username) => api(`/auth/username?u=${encodeURIComponent(username.trim().toLowerCase())}`);
 
 /** Node server and demo: one form, the e-mail taken as typed. → { user, communities } */
-export function signup({ email, username, password, name, birthday, phone, agree }) {
-  return api('/auth/signup', { method: 'POST', body: { email, username, password, name, birthday, phone, agree } });
+export function signup({ email, username, password, name, birthday, gender, phone, agree }) {
+  return api('/auth/signup', { method: 'POST', body: { email, username, password, name, birthday, gender, phone, agree } });
 }
 
 /**
@@ -63,8 +63,8 @@ export async function verifyEmailCode(email, code) {
 }
 
 /** Sign-up step 2, "가입 정보 입력", for an account whose e-mail is proven. → { user, communities } */
-export function completeSignup({ username, password, name, birthday, phone, agree }) {
-  return api('/auth/complete', { method: 'POST', body: { username, password, name, birthday, phone, agree } });
+export function completeSignup({ username, password, name, birthday, gender, phone, agree }) {
+  return api('/auth/complete', { method: 'POST', body: { username, password, name, birthday, gender, phone, agree } });
 }
 
 export async function logout() {

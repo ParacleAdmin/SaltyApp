@@ -2906,3 +2906,13 @@ a.list-item:hover {
   font-weight: 800;
   margin-top: 4px;
 }
+
+/* 성별 on sign-up and 내 정보: full width, two equal halves */
+.gender-input {
+  display: flex;
+  width: 100%;
+}
+.gender-input button {
+  flex: 1;
+  padding: 10px 14px;
+}

@@ -2,15 +2,15 @@ import { useEffect, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { ChevronRight, KeyRound, LogOut, Plus, ShieldCheck } from 'lucide-react';
 import { homePath, useAuth } from '../auth.jsx';
-import { api } from '../lib.js';
+import { api, formatPhone } from '../lib.js';
 import { changePassword, needsCurrentPassword } from '../account.js';
 import { Avatar, Badge, Button, ErrorBox, Field, Logo, Modal, PageHeader, toast } from '../components/ui.jsx';
-import { BirthdayInput } from './Auth.jsx';
+import { BirthdayInput, GenderInput } from './Auth.jsx';
 
 export default function Me() {
   const { user, communities, setUser } = useAuth();
   const navigate = useNavigate();
-  const [form, setForm] = useState({ name: user.name, phone: user.phone || '', birthday: user.birthday || '' });
+  const [form, setForm] = useState({ name: user.name, phone: user.phone || '', birthday: user.birthday || '', gender: user.gender || '' });
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState(null);
   const [pwOpen, setPwOpen] = useState(false);
@@ -57,10 +57,13 @@ export default function Me() {
                 <input className="input" value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} required />
               </Field>
               <Field label="휴대폰 번호" required>
-                <input className="input" type="tel" inputMode="tel" value={form.phone} onChange={(e) => setForm({ ...form, phone: e.target.value })} placeholder="010-0000-0000" required />
+                <input className="input" type="tel" inputMode="tel" value={form.phone} onChange={(e) => setForm({ ...form, phone: formatPhone(e.target.value) })} placeholder="010-0000-0000" required />
               </Field>
               <Field label="생년월일" required hint="새로 참여하는 공동체의 명부에 들어가요.">
                 <BirthdayInput value={form.birthday} onChange={(e) => setForm({ ...form, birthday: e.target.value })} required />
+              </Field>
+              <Field label="성별" required>
+                <GenderInput value={form.gender} onChange={(gender) => setForm({ ...form, gender })} />
               </Field>
             </div>
             <div className="row gap-8">

@@ -46,17 +46,25 @@ export function phoneNumber(v) {
   return d.length === 11 ? `${d.slice(0, 3)}-${d.slice(3, 7)}-${d.slice(7)}` : `${d.slice(0, 3)}-${d.slice(3, 6)}-${d.slice(6)}`;
 }
 
-/** The "가입 정보 입력" fields: 아이디, 비밀번호, 이름, 생년월일, 휴대폰 and the terms. */
+/** 성별 (required): '남' or '여'. */
+export function genderValue(v) {
+  const s = String(v ?? '').trim();
+  if (s === '남' || s === '여') return s;
+  fail(400, '성별을 골라 주세요.');
+}
+
+/** The "가입 정보 입력" fields: 아이디, 비밀번호, 이름, 생년월일, 성별, 휴대폰 and the terms. */
 export async function accountFields(body) {
   const username = normUsername(body.username);
   const password = String(body.password ?? '');
   const name = required(body.name, '이름', 40);
   const birthday = birthDate(body.birthday);
+  const gender = genderValue(body.gender);
   const phone = phoneNumber(body.phone);
   const problem = (await usernameProblem(username)) || passwordProblem(password);
   if (problem) fail(400, problem);
   if (!body.agree) fail(400, '이용약관과 개인정보 처리방침에 동의해 주세요.');
-  return { username, password, name, birthday, phone, agreedAt: localStamp() };
+  return { username, password, name, birthday, gender, phone, agreedAt: localStamp() };
 }
 
 /** The account a login form's 아이디 (or e-mail) names. */
@@ -97,4 +105,5 @@ export const publicUser = (row) => ({
   name: row.name,
   phone: row.phone ?? null,
   birthday: row.birthday ?? null,
+  gender: row.gender ?? null,
 });

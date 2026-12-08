@@ -41,7 +41,7 @@ export async function loadUser(req, _res, next) {
   const token = parseCookies(req.headers.cookie)[COOKIE];
   if (token) {
     const row = await q.get(
-      `SELECT u.id, u.email, u.username, u.name, u.phone, u.birthday, s.expires_at FROM sessions s
+      `SELECT u.id, u.email, u.username, u.name, u.phone, u.birthday, u.gender, s.expires_at FROM sessions s
        JOIN users u ON u.id = s.user_id WHERE s.token = ?`,
       token,
     );
@@ -65,17 +65,18 @@ identityRouter.post('/signup', async (req, res) => {
   const f = await accountFields(req.body);
   if (await q.get('SELECT id FROM users WHERE email = ?', email)) fail(409, '이미 가입된 이메일이에요. 로그인해 주세요.');
   const { id } = await q.run(
-    'INSERT INTO users (email, username, password_hash, name, phone, birthday, agreed_at) VALUES (?, ?, ?, ?, ?, ?, ?)',
+    'INSERT INTO users (email, username, password_hash, name, phone, birthday, gender, agreed_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
     email,
     f.username,
     await hashPassword(f.password),
     f.name,
     f.phone,
     f.birthday,
+    f.gender,
     f.agreedAt,
   );
   await startSession(res, id);
-  const user = { id, email, username: f.username, name: f.name, phone: f.phone, birthday: f.birthday };
+  const user = { id, email, username: f.username, name: f.name, phone: f.phone, birthday: f.birthday, gender: f.gender };
   res.status(201).json({ user: withOperator(user), communities: [] });
 });
 

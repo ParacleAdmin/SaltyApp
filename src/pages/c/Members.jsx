@@ -1,7 +1,7 @@
 import { useMemo, useRef, useState } from 'react';
 import { Archive, ArchiveRestore, Download, Phone, Search, Smartphone, Upload, UserPlus, Users } from 'lucide-react';
 import { useCommunity } from '../../components/CommunityLayout.jsx';
-import { api, downloadCsv, josa, parseCsv, useApi } from '../../lib.js';
+import { api, downloadCsv, formatPhone, josa, parseCsv, useApi } from '../../lib.js';
 import { Avatar, Badge, Button, Empty, ErrorBox, Field, Loading, Modal, PageHeader, Segmented, confirmDialog, toast } from '../../components/ui.jsx';
 
 const POSITIONS = ['사역자', '교사', '임원', '리더', '청년', '학생', '어린이', '새가족'];
@@ -241,7 +241,7 @@ function MemberModal({ member, cells, onClose, onSaved }) {
         </Field>
         <div className="grid-2">
           <Field label="연락처">
-            <input className="input" type="tel" value={form.phone} onChange={set('phone')} placeholder="010-0000-0000" />
+            <input className="input" type="tel" inputMode="tel" value={form.phone} onChange={(e) => setForm({ ...form, phone: formatPhone(e.target.value) })} placeholder="010-0000-0000" />
           </Field>
           <Field label="생일" hint="2010-03-15 또는 03-15">
             <input className="input" value={form.birthday} onChange={set('birthday')} placeholder="YYYY-MM-DD" />

@@ -101,11 +101,12 @@ publicCommunityRouter.post('/communities', requireAuth, async (req, res) => {
       req.user.id,
     );
     const { id: mid } = await q.run(
-      'INSERT INTO members (community_id, name, phone, birthday, position, user_id) VALUES (?, ?, ?, ?, ?, ?)',
+      'INSERT INTO members (community_id, name, phone, birthday, gender, position, user_id) VALUES (?, ?, ?, ?, ?, ?, ?)',
       cid,
       req.user.name,
       req.user.phone,
       req.user.birthday,
+      req.user.gender,
       myPosition,
       req.user.id,
     );
@@ -155,19 +156,21 @@ publicCommunityRouter.post('/invite/:code/join', requireAuth, async (req, res) =
     if (member) {
       memberId = member.id;
       await q.run(
-        'UPDATE members SET user_id = ?, phone = COALESCE(phone, ?), birthday = COALESCE(birthday, ?) WHERE id = ?',
+        'UPDATE members SET user_id = ?, phone = COALESCE(phone, ?), birthday = COALESCE(birthday, ?), gender = COALESCE(gender, ?) WHERE id = ?',
         req.user.id,
         req.user.phone,
         req.user.birthday,
+        req.user.gender,
         memberId,
       );
     } else {
       memberId = (await q.run(
-        'INSERT INTO members (community_id, name, phone, birthday, user_id) VALUES (?, ?, ?, ?, ?)',
+        'INSERT INTO members (community_id, name, phone, birthday, gender, user_id) VALUES (?, ?, ?, ?, ?, ?)',
         c.id,
         req.user.name,
         req.user.phone,
         req.user.birthday,
+        req.user.gender,
         req.user.id,
       )).id;
     }
