@@ -52,7 +52,7 @@ const metaName = (meta) => str(meta.name || meta.full_name || meta.nickname || m
 /** The app account of an Auth user, created on first use from the name given at sign-up. */
 async function appUser(au) {
   const email = au.email.toLowerCase();
-  const row = await q.get('SELECT id, auth_id, email, username, name, phone FROM users WHERE auth_id = ?', au.id);
+  const row = await q.get('SELECT id, auth_id, email, username, name, phone, birthday FROM users WHERE auth_id = ?', au.id);
   if (row) {
     if (row.email !== email) {
       await q.run('UPDATE users SET email = ? WHERE id = ?', email, row.id);
@@ -63,7 +63,7 @@ async function appUser(au) {
   return await q.get(
     `INSERT INTO users (auth_id, email, name, phone) VALUES (?, ?, ?, ?)
      ON CONFLICT (email) DO UPDATE SET auth_id = excluded.auth_id
-     RETURNING id, auth_id, email, username, name, phone`,
+     RETURNING id, auth_id, email, username, name, phone, birthday`,
     au.id,
     email,
     metaName(au.meta) || email.split('@')[0].slice(0, 40),

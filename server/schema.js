@@ -9,6 +9,7 @@ CREATE TABLE IF NOT EXISTS users (
   name TEXT NOT NULL,
   phone TEXT,
   username TEXT,
+  birthday TEXT,
   agreed_at TEXT,
   login_fails INTEGER NOT NULL DEFAULT 0,
   login_locked_until TEXT,
@@ -228,6 +229,7 @@ const ADDED_COLUMNS = [
   ['events', 'private', 'INTEGER NOT NULL DEFAULT 0'],
   // 아이디: accounts made before it was asked for have none until they finish sign-up.
   ['users', 'username', 'TEXT'],
+  ['users', 'birthday', 'TEXT'],
   ['users', 'agreed_at', 'TEXT'],
   ['users', 'login_fails', 'INTEGER NOT NULL DEFAULT 0'],
   ['users', 'login_locked_until', 'TEXT'],

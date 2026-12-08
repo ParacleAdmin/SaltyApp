@@ -3,8 +3,8 @@ import { q } from './db.js';
 import { myCommunities } from './access.js';
 import { identityRouter, loadUser, setPassword } from './identity.js';
 import { withOperator } from './operator.js';
-import { accountFields, normUsername, usernameProblem } from './accounts.js';
-import { fail, required, str } from './util.js';
+import { accountFields, birthDate, normUsername, phoneNumber, usernameProblem } from './accounts.js';
+import { fail, required } from './util.js';
 
 export { loadUser, myCommunities };
 
@@ -24,9 +24,10 @@ authRouter.get('/me', async (req, res) => {
 
 authRouter.patch('/me', requireAuth, async (req, res) => {
   const name = required(req.body.name, '이름', 40);
-  const phone = str(req.body.phone, 30);
-  await q.run('UPDATE users SET name = ?, phone = ? WHERE id = ?', name, phone, req.user.id);
-  res.json({ user: { ...req.user, name, phone } });
+  const phone = phoneNumber(req.body.phone);
+  const birthday = birthDate(req.body.birthday);
+  await q.run('UPDATE users SET name = ?, phone = ?, birthday = ? WHERE id = ?', name, phone, birthday, req.user.id);
+  res.json({ user: { ...req.user, name, phone, birthday } });
 });
 
 /** 아이디 중복 확인: GET /auth/username?u=… → { ok, message } */
@@ -46,10 +47,11 @@ authRouter.post('/complete', async (req, res) => {
   await setPassword(req.user, f.password);
   try {
     await q.run(
-      'UPDATE users SET username = ?, name = ?, phone = ?, agreed_at = ? WHERE id = ? AND username IS NULL',
+      'UPDATE users SET username = ?, name = ?, phone = ?, birthday = ?, agreed_at = ? WHERE id = ? AND username IS NULL',
       f.username,
       f.name,
       f.phone,
+      f.birthday,
       f.agreedAt,
       req.user.id,
     );
@@ -58,7 +60,7 @@ authRouter.post('/complete', async (req, res) => {
     if (await q.get('SELECT 1 AS x FROM users WHERE username = ?', f.username)) fail(409, '이미 쓰고 있는 아이디예요.');
     throw err;
   }
-  const user = withOperator({ ...req.user, username: f.username, name: f.name, phone: f.phone });
+  const user = withOperator({ ...req.user, username: f.username, name: f.name, phone: f.phone, birthday: f.birthday });
   res.json({ user, communities: await myCommunities(req.user.id) });
 });
 

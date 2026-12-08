@@ -208,7 +208,7 @@ const TERMS = `1. 서비스는 교회 공동체의 명부, 출석, 주보, 큐�
 2. 이용자는 본인의 정보를 정확하게 입력해야 하며, 타인의 정보를 등록할 때에는 해당 공동체 운영 목적에 한해 사용해야 합니다.
 3. 공동체 관리자는 구성원의 개인정보를 공동체 운영 외의 목적으로 사용하거나 외부에 공개해서는 안 됩니다.
 4. 이용자는 언제든지 공동체에서 나가거나 계정 정보를 수정할 수 있습니다.`;
-const PRIVACY = `수집 항목: 아이디, 이름, 이메일, 비밀번호(암호화 저장), 휴대폰 번호(선택)
+const PRIVACY = `수집 항목: 아이디, 이름, 이메일, 비밀번호(암호화 저장), 생년월일, 휴대폰 번호
 간편 가입(카카오 · 네이버 · Google · Apple) 시: 해당 서비스가 제공하는 이름(별명), 이메일, 휴대폰 번호(제공에 동의한 경우)
 수집 목적: 회원 식별, 공동체 가입 및 명부 연결, 서비스 이용
 간편 가입으로 받은 정보도 위 목적으로만 쓰며, 다른 곳에 제공하거나 판매하지 않습니다.
@@ -444,7 +444,15 @@ function SignupForm({ next }) {
 
 /** The account fields of either sign-up form; `onSubmit(fields)` throws to show an error. */
 function AccountForm({ initial, withEmail, submitLabel, onSubmit }) {
-  const [form, setForm] = useState({ email: '', username: '', password: '', password2: '', name: initial?.name || '', phone: initial?.phone || '' });
+  const [form, setForm] = useState({
+    email: '',
+    username: '',
+    password: '',
+    password2: '',
+    name: initial?.name || '',
+    birthday: '',
+    phone: initial?.phone || '',
+  });
   const [agree, setAgree] = useState({ terms: false, privacy: false });
   const [idCheck, setIdCheck] = useState(null); // { for, ok, message }
   const [doc, setDoc] = useState(null);
@@ -479,8 +487,8 @@ function AccountForm({ initial, withEmail, submitLabel, onSubmit }) {
     setBusy(true);
     setError(null);
     try {
-      const { email, password, name, phone } = form;
-      await onSubmit({ ...(withEmail ? { email } : {}), username, password, name, phone, agree: true });
+      const { email, password, name, birthday, phone } = form;
+      await onSubmit({ ...(withEmail ? { email } : {}), username, password, name, birthday, phone, agree: true });
     } catch (err) {
       setError(err);
       setBusy(false);
@@ -530,13 +538,16 @@ function AccountForm({ initial, withEmail, submitLabel, onSubmit }) {
       <Field label="이름" required hint="공동체 명부에 표시되는 이름이에요.">
         <input className="input" value={form.name} onChange={set('name')} autoComplete="name" required maxLength={40} />
       </Field>
+      <Field label="생년월일" required hint="공동체 명부와 생일 알림에 쓰여요.">
+        <BirthdayInput value={form.birthday} onChange={set('birthday')} required />
+      </Field>
       {withEmail && (
         <Field label="이메일" required>
           <input className="input" type="email" value={form.email} onChange={set('email')} autoComplete="email" placeholder="name@example.com" required />
         </Field>
       )}
-      <Field label="휴대폰 번호" hint="선택 · 명부에 이미 등록된 경우 자동으로 연결하는 데 쓰여요.">
-        <input className="input" type="tel" value={form.phone} onChange={set('phone')} autoComplete="tel" placeholder="010-0000-0000" />
+      <Field label="휴대폰 번호" required hint="명부에 이미 등록된 경우 자동으로 연결하는 데 쓰여요.">
+        <input className="input" type="tel" inputMode="tel" value={form.phone} onChange={set('phone')} autoComplete="tel" placeholder="010-0000-0000" required />
       </Field>
 
       <div className="agree-box">
@@ -578,6 +589,13 @@ function AccountForm({ initial, withEmail, submitLabel, onSubmit }) {
       )}
     </form>
   );
+}
+
+const today = () => new Date(Date.now() + 9 * 3600e3).toISOString().slice(0, 10); // Korean time
+
+/** 생년월일 picker (YYYY-MM-DD). */
+export function BirthdayInput({ value, onChange, required }) {
+  return <input className="input" type="date" value={value} onChange={onChange} min="1900-01-01" max={today()} autoComplete="bday" required={required} />;
 }
 
 /* ---------- finding the account ---------- */
