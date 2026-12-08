@@ -1,7 +1,7 @@
 import { useMemo, useRef, useState } from 'react';
 import { Archive, ArchiveRestore, Download, Phone, Search, Smartphone, Upload, UserPlus, Users } from 'lucide-react';
 import { useCommunity } from '../../components/CommunityLayout.jsx';
-import { api, downloadCsv, parseCsv, useApi } from '../../lib.js';
+import { api, downloadCsv, josa, parseCsv, useApi } from '../../lib.js';
 import { Avatar, Badge, Button, Empty, ErrorBox, Field, Loading, Modal, PageHeader, Segmented, confirmDialog, toast } from '../../components/ui.jsx';
 
 const POSITIONS = ['사역자', '교사', '임원', '리더', '청년', '학생', '어린이', '새가족'];
@@ -284,8 +284,6 @@ const HEADER_MAP = {
   phone: ['연락처', '전화', '전화번호', '휴대폰', '핸드폰', 'phone'],
   birthday: ['생일', '생년월일', 'birthday'],
   gender: ['성별', 'gender'],
-  position: ['역할', '직분', '구분', 'position'],
-  cell: ['셀', '반', '목장', '구역', '조', '팀', '소그룹', 'cell'],
   memo: ['메모', '비고', 'memo'],
 };
 
@@ -331,7 +329,7 @@ function ImportModal({ onClose, onDone }) {
     setError(null);
     try {
       const r = await api(`${base}/members/import`, { method: 'POST', body: { rows } });
-      toast(`${r.created}명을 가져왔어요${r.newCells ? ` (${cellLabel} ${r.newCells}개 생성)` : ''}`);
+      toast(`${r.created}명을 가져왔어요`);
       onDone();
       onClose();
     } catch (err) {
@@ -344,8 +342,8 @@ function ImportModal({ onClose, onDone }) {
     <Modal title="명부 가져오기" onClose={onClose} wide>
       <ErrorBox error={error} />
       <p className="muted mb-12">
-        첫 줄에 <b>이름, 연락처, 생일, 성별, 역할, {cellLabel}</b> 같은 제목이 있는 CSV 파일을 올리거나, 엑셀에서 표를 복사해 붙여 넣으세요. {cellLabel} 이름이
-        없으면 새로 만들어져요. 한 번에 1,000명까지 가능해요.
+        첫 줄에 <b>이름, 연락처, 생일, 성별</b> 제목이 있는 CSV 파일을 올리거나, 엑셀에서 표를 복사해 붙여 넣으세요. 한 번에 1,000명까지 가능해요.
+        {josa(cellLabel, '과/와')} 역할은 가져온 뒤 앱에서 정해 주세요.
       </p>
       <input ref={fileRef} type="file" accept=".csv,.txt,.tsv,.xlsx,.xls" hidden onChange={onFile} />
       <div className="row gap-8 mb-12">
@@ -355,7 +353,7 @@ function ImportModal({ onClose, onDone }) {
         <Button
           variant="ghost"
           icon={Download}
-          onClick={() => downloadCsv('명부_양식.csv', [['이름', '연락처', '생일', '성별', '역할', cellLabel], ['홍길동', '010-1234-5678', '2010-03-15', '남', '학생', `1${cellLabel}`]])}
+          onClick={() => downloadCsv('명부_양식.csv', [['이름', '연락처', '생일', '성별'], ['홍길동', '010-1234-5678', '2010-03-15', '남']])}
         >
           양식 받기
         </Button>
@@ -368,7 +366,7 @@ function ImportModal({ onClose, onDone }) {
           setText(e.target.value);
           parse(e.target.value);
         }}
-        placeholder={`이름,연락처,생일,${cellLabel}\n홍길동,010-1234-5678,2010-03-15,1${cellLabel}`}
+        placeholder={'이름,연락처,생일,성별\n홍길동,010-1234-5678,2010-03-15,남'}
       />
       {rows && (
         <>
@@ -380,8 +378,6 @@ function ImportModal({ onClose, onDone }) {
                   <th>연락처</th>
                   <th>생일</th>
                   <th>성별</th>
-                  <th>역할</th>
-                  <th>{cellLabel}</th>
                 </tr>
               </thead>
               <tbody>
@@ -391,8 +387,6 @@ function ImportModal({ onClose, onDone }) {
                     <td>{r.phone}</td>
                     <td>{r.birthday}</td>
                     <td>{r.gender}</td>
-                    <td>{r.position}</td>
-                    <td>{r.cell}</td>
                   </tr>
                 ))}
               </tbody>

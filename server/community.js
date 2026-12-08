@@ -385,42 +385,28 @@ communityRouter.post('/members/import', requireAdmin, async (req, res) => {
   const rows = Array.isArray(req.body.rows) ? req.body.rows : [];
   if (!rows.length) fail(400, '가져올 명단이 없어요.');
   if (rows.length > 1000) fail(400, '한 번에 1,000명까지 가져올 수 있어요.');
+  // 역할 and 셀 are set in the app afterwards, not taken from the file.
   const result = await tx(async () => {
-    const cellIds = new Map(
-      (await q.all('SELECT id, name FROM cells WHERE community_id = ? AND archived = 0', req.c.id)).map((c) => [c.name, c.id]),
-    );
     let created = 0;
     let skipped = 0;
-    let newCells = 0;
     for (const r of rows) {
       const name = str(r.name, 40);
       if (!name) {
         skipped++;
         continue;
       }
-      let cellId = null;
-      const cellName = str(r.cell, 30);
-      if (cellName) {
-        if (!cellIds.has(cellName)) {
-          cellIds.set(cellName, (await q.run('INSERT INTO cells (community_id, name) VALUES (?, ?)', req.c.id, cellName)).id);
-          newCells++;
-        }
-        cellId = cellIds.get(cellName);
-      }
       await q.run(
-        'INSERT INTO members (community_id, name, phone, birthday, gender, position, cell_id, memo) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
+        'INSERT INTO members (community_id, name, phone, birthday, gender, memo) VALUES (?, ?, ?, ?, ?, ?)',
         req.c.id,
         name,
         str(r.phone, 30),
         normBirthday(r.birthday),
         normGender(r.gender),
-        str(r.position, 20),
-        cellId,
         str(r.memo, 1000),
       );
       created++;
     }
-    return { created, skipped, newCells };
+    return { created, skipped };
   });
   res.status(201).json(result);
 });
