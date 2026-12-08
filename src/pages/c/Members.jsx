@@ -33,6 +33,9 @@ function NameChips({ names, value, onChange, single }) {
   );
 }
 
+/** A member's 직책 from the 조직도 (회장, 총무 …), shown as tags by the name. */
+const titlesOf = (m) => [...new Set((m.org || []).map((x) => x.title).filter(Boolean))];
+
 /** The 조직도 칸 a member is in, each with an optional 직책: [{ unit_id, title }]. */
 function OrgRows({ units, value, onChange }) {
   const set = (i, patch) => onChange(value.map((x, j) => (j === i ? { ...x, ...patch } : x)));
@@ -93,7 +96,10 @@ export default function Members() {
     if (cellFilter === 'none') l = l.filter((m) => !m.cell_id);
     else if (cellFilter !== 'all') l = l.filter((m) => m.cell_id === cellFilter);
     const s = q.trim();
-    if (s) l = l.filter((m) => [m.name, m.phone, m.position, cellOf(m), ...(m.team_ids || []).map((id) => teamNames.get(id))].some((v) => v && v.includes(s)));
+    if (s)
+      l = l.filter((m) =>
+        [m.name, m.phone, m.position, cellOf(m), ...titlesOf(m), ...(m.team_ids || []).map((id) => teamNames.get(id))].some((v) => v && v.includes(s)),
+      );
     return l;
   }, [data, cellFilter, q, cellNames, teamNames]);
 
@@ -200,6 +206,11 @@ export default function Members() {
                 <div className="grow">
                   <div className="list-title">
                     {m.name}
+                    {titlesOf(m).map((t) => (
+                      <Badge key={t} tone="blue">
+                        {t}
+                      </Badge>
+                    ))}
                     {m.position && <Badge>{m.position}</Badge>}
                     {m.user_id && (
                       <span title="앱 사용 중" style={{ color: 'var(--primary)', display: 'inline-flex' }}>

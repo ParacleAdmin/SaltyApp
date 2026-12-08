@@ -172,7 +172,7 @@ export default function Cells() {
   );
 }
 
-function CellModal({ cell, members, groups, cells, onClose, onSaved }) {
+export function CellModal({ cell, members, groups, cells, onClose, onSaved }) {
   const { base, cellLabel, community } = useCommunity();
   const [name, setName] = useState(cell.name || '');
   const [leader, setLeader] = useState(cell.leader_member_id || '');
@@ -289,13 +289,7 @@ function CellModal({ cell, members, groups, cells, onClose, onSaved }) {
         >
           <div className="search mb-12">
             <Search size={16} />
-            <input
-              className="input input-sm"
-              style={{ paddingLeft: 34 }}
-              value={q}
-              onChange={(e) => setQ(e.target.value)}
-              placeholder="이름이나 소속 검색"
-            />
+            <input className="input input-sm" style={{ paddingLeft: 34 }} value={q} onChange={(e) => setQ(e.target.value)} placeholder="이름이나 소속 검색" />
           </div>
           <SelectAll list={filtered} picked={picked} setPicked={setPicked} lockedOut={lockedOut} />
           <div className="pick-list">
@@ -429,13 +423,7 @@ function GroupModal({ group, members, cells, onClose, onSaved }) {
         >
           <div className="search mb-12">
             <Search size={16} />
-            <input
-              className="input input-sm"
-              style={{ paddingLeft: 34 }}
-              value={q}
-              onChange={(e) => setQ(e.target.value)}
-              placeholder="이름이나 소속 검색"
-            />
+            <input className="input input-sm" style={{ paddingLeft: 34 }} value={q} onChange={(e) => setQ(e.target.value)} placeholder="이름이나 소속 검색" />
           </div>
           <SelectAll list={filtered} picked={picked} setPicked={setPicked} lockedOut={lockedOut} />
           <div className="pick-list">

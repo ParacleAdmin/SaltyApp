@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { ArrowDown, ArrowLeft, ArrowRight, ArrowUp, GripVertical, Network, Pencil, Plus, Search, X } from 'lucide-react';
 import { useCommunity } from '../../components/CommunityLayout.jsx';
+import { CellModal } from './Cells.jsx';
 import { api, josa, useApi } from '../../lib.js';
 import { Button, Empty, ErrorBox, Field, Loading, Modal, PageHeader, confirmDialog, toast } from '../../components/ui.jsx';
 
@@ -15,11 +16,12 @@ export default function Org() {
   const canSee = me.can.org.view;
   const canEdit = me.can.org.edit;
   const { data, error, loading, reload } = useApi(canSee ? `${base}/org` : null);
-  const { data: members } = useApi(canSee ? `${base}/members` : null);
-  const { data: cells } = useApi(canSee ? `${base}/cells` : null);
+  const { data: members, reload: reloadMembers } = useApi(canSee ? `${base}/members` : null);
+  const { data: cells, reload: reloadCells } = useApi(canSee ? `${base}/cells` : null);
   const { data: groups } = useApi(canSee && groupLabel ? `${base}/groups` : null);
   const { data: teams } = useApi(canSee ? `${base}/teams` : null);
   const [editing, setEditing] = useState(null);
+  const [editingCell, setEditingCell] = useState(null); // 셀 opened from the chart (리더, 구성원 …)
   // A chart wider than the screen opens at its middle, where the top 칸 is.
   const chartRef = useRef(null);
   const ready = !!(data && cells && members && teams && (groups || !groupLabel));
@@ -179,7 +181,11 @@ export default function Org() {
 
   const groupById = new Map((groups || []).map((g) => [g.id, g]));
   const linked = new Set(units.map((u) => u.group_id).filter(Boolean));
-  const cellItem = (c) => ({ key: `c${c.id}`, box: <CellBox cell={c} members={members || []} />, children: [] });
+  const cellItem = (c) => ({
+    key: `c${c.id}`,
+    box: <CellBox cell={c} members={members || []} onOpen={me.can.cells.edit ? () => setEditingCell(c) : null} />,
+    children: [],
+  });
   const cellsOf = (gid) => (cells || []).filter((c) => (gid === null ? !c.group_id : c.group_id === gid));
   // Under a 교구, after its 셀: those in the 교구 but in no 셀 of it.
   const inCell = new Set((cells || []).map((c) => c.id));
@@ -361,6 +367,20 @@ export default function Org() {
         </>
       )}
       {me.isAdmin && <AccessCard key={JSON.stringify(community.access?.menus)} units={units} />}
+      {editingCell && (
+        <CellModal
+          cell={editingCell}
+          members={members || []}
+          groups={groups || []}
+          cells={cells || []}
+          onClose={() => setEditingCell(null)}
+          onSaved={() => {
+            reloadCells();
+            reloadMembers();
+            reload();
+          }}
+        />
+      )}
       {editing && (
         <UnitModal
           unit={editing}
@@ -471,10 +491,17 @@ function LooseBox({ title, people }) {
   );
 }
 
-function CellBox({ cell, members }) {
+function CellBox({ cell, members, onOpen }) {
   const people = members.filter((m) => m.cell_id === cell.id && m.id !== cell.leader_member_id);
   return (
-    <div className="org-card org-auto org-leaf">
+    <div
+      className={`org-card org-auto org-leaf ${onOpen ? 'org-clickable' : ''}`}
+      role={onOpen ? 'button' : undefined}
+      tabIndex={onOpen ? 0 : undefined}
+      title={onOpen ? '눌러서 리더·구성원 정하기' : undefined}
+      onClick={onOpen || undefined}
+      onKeyDown={(e) => onOpen && e.key === 'Enter' && onOpen()}
+    >
       <p className="org-card-title">{cell.name}</p>
       <p className="muted small">리더 {cell.leader_name || '미지정'}</p>
       <div className="org-people">{people.length ? people.map((m) => <span key={m.id}>{m.name}</span>) : <span className="muted">구성원 없음</span>}</div>

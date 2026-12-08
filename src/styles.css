@@ -3397,3 +3397,13 @@ body.org-dragging {
 .org-card.org-loose {
   background: var(--surface-2);
 }
+.org-card.org-clickable {
+  cursor: pointer;
+}
+.org-card.org-clickable:hover {
+  border-color: var(--primary);
+}
+/* 셀·팀 names (셀 미배정, 임마누엘 찬양대 …) stay on one line. */
+.org-leaf .org-card-title {
+  white-space: nowrap;
+}
