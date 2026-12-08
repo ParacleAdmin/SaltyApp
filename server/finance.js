@@ -1,11 +1,16 @@
 import { Router } from 'express';
 import { q } from './db.js';
-import { own, requireAdmin } from './access.js';
+import { can, own } from './access.js';
 import { fail, int, isDate, localDate, required, saveImage, str } from './util.js';
 
-/* Mounted under /api/c/:cid (community already loaded). Admins only. */
+/* Mounted under /api/c/:cid (community already loaded). */
 export const financeRouter = Router({ mergeParams: true });
-financeRouter.use(["/finance", "/budgets"], requireAdmin);
+// 재정: seeing and changing follow 공동체 설정 > 권한 (admins only by default).
+financeRouter.use(['/finance', '/budgets'], async (req, _res, next) => {
+  const action = req.method === 'GET' ? 'view' : 'edit';
+  if (!(await can(req, 'finance', action))) fail(403, action === 'edit' ? '바꿀 권한이 없어요.' : '볼 권한이 없어요.');
+  next();
+});
 
 financeRouter.get('/finance', async (req, res) => {
   const month = /^\d{4}-\d{2}$/.test(req.query.month) ? req.query.month : null;
@@ -26,11 +31,13 @@ financeRouter.get('/finance', async (req, res) => {
     const k = `${e.type}:${e.category || '기타'}`;
     byCategory[k] = (byCategory[k] || 0) + e.amount;
   }
-  const balance = (await q.get(
-    `SELECT COALESCE(SUM(CASE type WHEN 'income' THEN amount ELSE -amount END), 0) AS v
+  const balance = (
+    await q.get(
+      `SELECT COALESCE(SUM(CASE type WHEN 'income' THEN amount ELSE -amount END), 0) AS v
      FROM finance WHERE community_id = ?`,
-    req.c.id,
-  )).v;
+      req.c.id,
+    )
+  ).v;
   res.json({
     period,
     entries,

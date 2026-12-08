@@ -73,9 +73,9 @@ export default function Members() {
     <div className="page">
       <PageHeader
         title="명부"
-        sub={me.isAdmin ? '앱을 쓰지 않는 구성원도 이름만으로 관리할 수 있어요.' : '공동체 구성원 목록이에요.'}
+        sub={me.can.members.edit ? '앱을 쓰지 않는 구성원도 이름만으로 관리할 수 있어요.' : '공동체 구성원 목록이에요.'}
         actions={
-          me.isAdmin && (
+          me.can.members.edit && (
             <>
               <Button size="sm" variant="secondary" icon={Upload} onClick={() => setImporting(true)}>
                 가져오기
@@ -92,7 +92,7 @@ export default function Members() {
           <Search size={17} />
           <input className="input" value={q} onChange={(e) => setQ(e.target.value)} placeholder="이름, 연락처, 역할, 사역팀으로 찾기" />
         </div>
-        {me.isAdmin && (
+        {me.can.members.edit && (
           <Segmented
             value={archived}
             onChange={setArchived}
@@ -120,7 +120,7 @@ export default function Members() {
           icon={Users}
           title={archived ? '보관된 구성원이 없어요' : '명부가 비어 있어요'}
           action={
-            me.isAdmin &&
+            me.can.members.edit &&
             !archived && (
               <div className="row gap-8" style={{ justifyContent: 'center' }}>
                 <Button variant="secondary" icon={Upload} onClick={() => setImporting(true)}>
@@ -139,7 +139,7 @@ export default function Members() {
         <>
           <div className="row between mb-12">
             <span className="muted small">{list.length}명</span>
-            {me.isAdmin && (
+            {me.can.members.edit && (
               <Button size="sm" variant="ghost" icon={Download} onClick={exportCsv}>
                 CSV 내보내기
               </Button>
@@ -150,11 +150,11 @@ export default function Members() {
               <div
                 key={m.id}
                 className="list-item member-row"
-                role={me.isAdmin ? 'button' : undefined}
-                tabIndex={me.isAdmin ? 0 : undefined}
-                onClick={() => me.isAdmin && setEditing(m)}
-                onKeyDown={(e) => me.isAdmin && e.key === 'Enter' && setEditing(m)}
-                style={{ cursor: me.isAdmin ? 'pointer' : 'default' }}
+                role={me.can.members.edit ? 'button' : undefined}
+                tabIndex={me.can.members.edit ? 0 : undefined}
+                onClick={() => me.can.members.edit && setEditing(m)}
+                onKeyDown={(e) => me.can.members.edit && e.key === 'Enter' && setEditing(m)}
+                style={{ cursor: me.can.members.edit ? 'pointer' : 'default' }}
               >
                 <Avatar name={m.name} />
                 <div className="grow">
@@ -419,7 +419,7 @@ function MemberModal({ member, cells, onClose, onSaved }) {
             ))}
           </div>
         </Field>
-        <Field label="메모" hint="관리자에게만 보여요.">
+        <Field label="메모" hint="명부를 편집할 수 있는 사람에게만 보여요.">
           <textarea className="textarea" rows={2} value={form.memo} onChange={set('memo')} />
         </Field>
         <Button type="submit" block loading={busy}>

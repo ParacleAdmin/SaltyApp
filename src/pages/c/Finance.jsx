@@ -2,7 +2,21 @@ import { useRef, useState } from 'react';
 import { ChevronLeft, ChevronRight, Download, ImagePlus, PiggyBank, Plus, Receipt, Wallet, X } from 'lucide-react';
 import { useCommunity } from '../../components/CommunityLayout.jsx';
 import { api, downloadCsv, fmtDate, imageToDataUrl, today, toDateStr, useApi, won } from '../../lib.js';
-import { Badge, Button, Empty, ErrorBox, Field, IconButton, Loading, Modal, PageHeader, Progress, Segmented, confirmDialog, toast } from '../../components/ui.jsx';
+import {
+  Badge,
+  Button,
+  Empty,
+  ErrorBox,
+  Field,
+  IconButton,
+  Loading,
+  Modal,
+  PageHeader,
+  Progress,
+  Segmented,
+  confirmDialog,
+  toast,
+} from '../../components/ui.jsx';
 
 const INCOME_CATS = ['헌금', '회비', '후원', '지원금', '기타'];
 const EXPENSE_CATS = ['식비', '간식', '교재', '행사', '선물', '교통', '비품', '기타'];
@@ -28,7 +42,8 @@ export default function Finance() {
 }
 
 function Ledger() {
-  const { base } = useCommunity();
+  const { base, me } = useCommunity();
+  const canEdit = me.can.finance.edit; // 공동체 설정 > 권한
   const [month, setMonth] = useState(today().slice(0, 7));
   const { data, error, loading, reload } = useApi(`${base}/finance?month=${month}`);
   const { data: budgets } = useApi(`${base}/budgets?year=${month.slice(0, 4)}`);
@@ -57,9 +72,11 @@ function Ledger() {
         </div>
         <div className="row gap-6">
           {data?.entries.length > 0 && <IconButton icon={Download} label="CSV 내보내기" onClick={exportCsv} />}
-          <Button size="sm" icon={Plus} onClick={() => setEditing({ type: 'expense', date: month === today().slice(0, 7) ? today() : `${month}-01` })}>
-            기록하기
-          </Button>
+          {canEdit && (
+            <Button size="sm" icon={Plus} onClick={() => setEditing({ type: 'expense', date: month === today().slice(0, 7) ? today() : `${month}-01` })}>
+              기록하기
+            </Button>
+          )}
         </div>
       </div>
       <ErrorBox error={error} onRetry={reload} />
@@ -109,7 +126,7 @@ function Ledger() {
             ) : (
               <div className="list">
                 {data.entries.map((e) => (
-                  <button key={e.id} className="list-item" onClick={() => setEditing(e)}>
+                  <button key={e.id} className="list-item" onClick={() => canEdit && setEditing(e)} style={canEdit ? undefined : { cursor: 'default' }}>
                     {e.receipt ? (
                       <img
                         className="receipt-thumb"
@@ -298,7 +315,8 @@ function EntryModal({ entry, budgets, onClose, onSaved }) {
 }
 
 function Budgets() {
-  const { base } = useCommunity();
+  const { base, me } = useCommunity();
+  const canEdit = me.can.finance.edit;
   const [year, setYear] = useState(new Date().getFullYear());
   const { data, error, loading, reload } = useApi(`${base}/budgets?year=${year}`);
   const [editing, setEditing] = useState(null);
@@ -313,7 +331,7 @@ function Budgets() {
           {year}년 예산
           <IconButton icon={ChevronRight} label="다음 해" onClick={() => setYear(year + 1)} />
         </div>
-        <Button size="sm" icon={Plus} onClick={() => setEditing({ year })}>
+        <Button size="sm" icon={Plus} onClick={() => setEditing({ year })} style={canEdit ? undefined : { display: 'none' }}>
           예산 추가
         </Button>
       </div>
@@ -341,7 +359,12 @@ function Budgets() {
             {data.map((b) => {
               const r = b.amount ? b.spent / b.amount : 0;
               return (
-                <button key={b.id} className="list-item" onClick={() => setEditing(b)} style={{ display: 'block' }}>
+                <button
+                  key={b.id}
+                  className="list-item"
+                  onClick={() => canEdit && setEditing(b)}
+                  style={{ display: 'block', cursor: canEdit ? undefined : 'default' }}
+                >
                   <div className="row between">
                     <span className="list-title">{b.name}</span>
                     <span className="small num">

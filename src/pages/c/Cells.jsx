@@ -6,8 +6,11 @@ import { api, cellTitle, josa, useApi } from '../../lib.js';
 import { Badge, Button, Empty, ErrorBox, Field, Loading, Modal, PageHeader, Segmented, confirmDialog, toast } from '../../components/ui.jsx';
 
 export default function Cells() {
-  const { base, cellLabel, community, reload: reloadCommunity } = useCommunity();
+  const { base, cellLabel, community, me, reload: reloadCommunity } = useCommunity();
   const groupLabel = community.group_label;
+  // Without 편집 권한 the page only shows (공동체 설정 > 권한).
+  const canEdit = me.can.cells.edit;
+  const open = (fn) => (canEdit ? fn : undefined);
   const [archived, setArchived] = useState(false);
   const { data, error, loading, reload } = useApi(`${base}/cells${archived ? '?archived=1' : ''}`);
   const { data: members, reload: reloadMembers } = useApi(`${base}/members`);
@@ -39,9 +42,11 @@ export default function Cells() {
         title={`${cellLabel} 관리`}
         sub={`${cellLabel}을 만들고 리더와 구성원을 정해요. 리더는 자기 ${cellLabel}의 출석을 체크할 수 있어요.`}
         actions={
-          <Button size="sm" icon={Plus} onClick={() => setEditing({})}>
-            {cellLabel} 만들기
-          </Button>
+          canEdit && (
+            <Button size="sm" icon={Plus} onClick={() => setEditing({})}>
+              {cellLabel} 만들기
+            </Button>
+          )
         }
       />
       <JoinRequests onChanged={refresh} />
@@ -49,13 +54,15 @@ export default function Cells() {
         <div className="card mb-12">
           <div className="row between">
             <p className="card-title">{groupLabel}</p>
-            <Button size="sm" variant="secondary" icon={Plus} onClick={() => setEditingGroup({})}>
-              {groupLabel} 만들기
-            </Button>
+            {canEdit && (
+              <Button size="sm" variant="secondary" icon={Plus} onClick={() => setEditingGroup({})}>
+                {groupLabel} 만들기
+              </Button>
+            )}
           </div>
           <div className="row gap-8 wrap mt-12">
             {(groups || []).map((g) => (
-              <button key={g.id} type="button" className="tag-btn" onClick={() => setEditingGroup(g)}>
+              <button key={g.id} type="button" className="tag-btn" disabled={!canEdit} onClick={open(() => setEditingGroup(g))}>
                 <MapPin size={12} /> {g.name} · {cellLabel} {g.cell_count}개
               </button>
             ))}
@@ -85,7 +92,8 @@ export default function Cells() {
           icon={LayoutGrid}
           title={archived ? `보관된 ${cellLabel}이 없어요` : `아직 ${cellLabel}이 없어요`}
           action={
-            !archived && (
+            !archived &&
+            canEdit && (
               <Button icon={Plus} onClick={() => setEditing({})}>
                 첫 {cellLabel} 만들기
               </Button>
@@ -97,7 +105,12 @@ export default function Cells() {
       ) : (
         <div className="home-grid">
           {data.map((c) => (
-            <button key={c.id} className="card card-link" style={{ textAlign: 'left', border: '1px solid var(--line-2)' }} onClick={() => setEditing(c)}>
+            <button
+              key={c.id}
+              className={canEdit ? 'card card-link' : 'card'}
+              style={{ textAlign: 'left', border: '1px solid var(--line-2)', cursor: canEdit ? undefined : 'default' }}
+              onClick={open(() => setEditing(c))}
+            >
               <div className="row between">
                 <p className="card-title">{cellTitle(c, groupLabel)}</p>
                 <Badge>
@@ -117,9 +130,9 @@ export default function Cells() {
           {groupCards.map((g) => (
             <button
               key={`g${g.id}`}
-              className="card card-link"
-              style={{ textAlign: 'left', border: '1px dashed var(--line)' }}
-              onClick={() => setEditingGroup(g)}
+              className={canEdit ? 'card card-link' : 'card'}
+              style={{ textAlign: 'left', border: '1px dashed var(--line)', cursor: canEdit ? undefined : 'default' }}
+              onClick={open(() => setEditingGroup(g))}
             >
               <div className="row between">
                 <p className="card-title">{g.name}</p>

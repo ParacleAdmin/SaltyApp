@@ -17,12 +17,12 @@ const NEW_FAMILY = '새가족';
 /** 구성원 is for admins and 셀 리더; others opening its address see a note instead. */
 export default function People() {
   const { me, cellLabel } = useCommunity();
-  if (me.isAdmin || me.isLeader) return <PeopleTable />;
+  if (me.can.people.view) return <PeopleTable />;
   return (
     <div className="page">
       <PageHeader title="구성원" />
-      <Empty icon={Users} title="리더만 볼 수 있어요">
-        {cellLabel} 리더나 관리자에게 열려 있는 화면이에요.
+      <Empty icon={Users} title="볼 권한이 없어요">
+        관리자가 공동체 설정의 권한에서 정한 사람에게만 열려 있는 화면이에요.
       </Empty>
     </div>
   );

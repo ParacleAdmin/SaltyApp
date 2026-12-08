@@ -33,7 +33,7 @@ export function navItems(ctx) {
   const items = [
     { to: base, label: '홈', icon: House, end: true, group: 'main' },
     // 구성원: for admins and 셀 리더 only (a leader always has a 셀).
-    (me.isAdmin || me.isLeader) && { to: `${base}/people`, label: '구성원', icon: Contact, group: 'main', noTab: true },
+    me.can.people.view && { to: `${base}/people`, label: '구성원', icon: Contact, group: 'main', noTab: true },
     { to: `${base}/attendance`, label: '출석', icon: ClipboardCheck, group: 'main' },
     { to: `${base}/qt`, label: '큐티', icon: BookOpen, group: 'main' },
     { to: `${base}/board`, label: '나눔', icon: MessageCircle, group: 'main' },
@@ -41,15 +41,12 @@ export function navItems(ctx) {
     { to: `${base}/calendar`, label: '일정', icon: CalendarDays, group: 'main' },
     { to: `${base}/day`, label: '하루 일정', icon: CalendarClock, group: 'main' },
     { to: `${base}/bulletins`, label: '주보', icon: Newspaper, group: 'main' },
-    { to: `${base}/members`, label: '명부', icon: Users, group: 'manage' },
+    // 명부 · 구성원 · 셀 관리 · 재정 follow 공동체 설정 > 권한.
+    me.can.members.view && { to: `${base}/members`, label: '명부', icon: Users, group: 'manage' },
+    me.can.cells.view && { to: `${base}/cells`, label: `${cellLabel} 관리`, icon: LayoutGrid, group: 'manage' },
+    me.can.finance.view && { to: `${base}/finance`, label: '재정', icon: Wallet, group: 'manage' },
+    me.isAdmin && { to: `${base}/settings`, label: '공동체 설정', icon: Settings, group: 'manage' },
   ].filter(Boolean);
-  if (me.isAdmin) {
-    items.push(
-      { to: `${base}/cells`, label: `${cellLabel} 관리`, icon: LayoutGrid, group: 'manage' },
-      { to: `${base}/finance`, label: '재정', icon: Wallet, group: 'manage' },
-      { to: `${base}/settings`, label: '공동체 설정', icon: Settings, group: 'manage' },
-    );
-  }
   return items;
 }
 
@@ -139,7 +136,7 @@ export default function CommunityLayout() {
                   <i.icon size={19} /> {i.label}
                 </NavLink>
               ))}
-            <div className="side-section">관리</div>
+            {items.some((i) => i.group === 'manage') && <div className="side-section">관리</div>}
             {items
               .filter((i) => i.group === 'manage')
               .map((i) => (

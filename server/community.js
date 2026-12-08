@@ -1,7 +1,7 @@
 import { Router } from 'express';
 import { q, tx } from './db.js';
 import { requireAuth } from './auth.js';
-import { own, requireAdmin, requireStaff } from './access.js';
+import { accessOf, MENUS, myAccess, own, requireAdmin, requireCan, requireStaff } from './access.js';
 import { fail, int, josa, localStamp, randomCode, required, str } from './util.js';
 
 const KINDS = ['교육부', '중고등부', '청년부', '장년부', '찬양팀', '기타'];
@@ -191,6 +191,8 @@ communityRouter.get('/', async (req, res) => {
   );
   const c = { ...req.c, positions: positionsOf(req.c), units: namesOf(req.c, 'units'), tags: namesOf(req.c, 'tags') };
   if (!req.isAdmin) delete c.invite_code;
+  if (req.isAdmin) c.access = accessOf(req.c);
+  else delete c.access;
   // The 교구/셀 I asked for when joining, until a leader or admin approves it.
   const m = req.myMember;
   const request =
@@ -213,6 +215,7 @@ communityRouter.get('/', async (req, res) => {
       cellId: req.myCellId,
       leaderCellIds: req.leaderCellIds,
       request,
+      can: await myAccess(req),
     },
     counts,
   });
@@ -272,6 +275,44 @@ communityRouter.get('/positions', async (req, res) => {
   res.json(await positionList(req));
 });
 
+/**
+ * 권한 (see accessOf): { levels: [{id?, kind, name}], menus: {members: {view, edit}, …} }.
+ * A 단계 without an id gets one; a menu pointing at a 단계 that is gone becomes 관리자만.
+ */
+/** A 권한 단계 made of a renamed 역할, 단 or 태그 follows the new name. */
+async function renameLevel(req, kind, from, to) {
+  if (!req.c.access) return;
+  const access = accessOf(req.c);
+  if (!access.levels.some((l) => l.kind === kind && l.name === from)) return;
+  for (const l of access.levels) if (l.kind === kind && l.name === from) l.name = to;
+  req.c.access = JSON.stringify(access);
+  await q.run('UPDATE communities SET access = ? WHERE id = ?', req.c.access, req.c.id);
+}
+
+communityRouter.put('/access', requireAdmin, async (req, res) => {
+  const body = req.body || {};
+  const levels = (Array.isArray(body.levels) ? body.levels : []).slice(0, 12).map((l) => {
+    const kind = ['position', 'unit', 'tag', 'leader'].includes(l?.kind) ? l.kind : fail(400, '단계를 다시 골라 주세요.');
+    const name = kind === 'leader' ? '' : str(l.name, 30) || fail(400, '단계에 들어갈 이름을 골라 주세요.');
+    const id = typeof l.id === 'string' && /^[a-z0-9]{1,12}$/.test(l.id) ? l.id : randomCode(8).toLowerCase();
+    return { id, kind, name };
+  });
+  const seen = new Set();
+  for (const l of levels) {
+    const k = l.kind + ':' + l.name;
+    if (seen.has(k)) fail(400, '같은 단계가 두 번 있어요.');
+    seen.add(k);
+  }
+  const menus = {};
+  for (const [menu, actions] of Object.entries(MENUS)) {
+    menus[menu] = {};
+    for (const action of actions) menus[menu][action] = body.menus?.[menu]?.[action];
+  }
+  const access = JSON.stringify(accessOf({ access: JSON.stringify({ levels, menus }) }));
+  await q.run('UPDATE communities SET access = ? WHERE id = ?', access, req.c.id);
+  res.json(JSON.parse(access));
+});
+
 communityRouter.post('/positions', requireAdmin, async (req, res) => {
   const name = required(req.body.name, '역할 이름', 20);
   const list = positionsOf(req.c);
@@ -294,6 +335,7 @@ communityRouter.patch('/positions', requireAdmin, async (req, res) => {
       list.map((p) => (p === from ? to : p)),
     );
     await q.run('UPDATE members SET position = ? WHERE community_id = ? AND position = ?', to, req.c.id, from);
+    await renameLevel(req, 'position', from, to);
   });
   res.json(await positionList(req));
 });
@@ -413,6 +455,7 @@ for (const kind of Object.keys(NAME_LISTS)) {
         list.map((n) => (n === from ? to : n)),
       );
       await q.run(`UPDATE ${table} SET name = ? WHERE name = ? AND ${ofCommunity}`, to, from, req.c.id);
+      await renameLevel(req, kind === 'units' ? 'unit' : 'tag', from, to);
     });
     res.json(await nameList(req, kind));
   });
@@ -541,8 +584,10 @@ communityRouter.get('/members', async (req, res) => {
   const units = await namesByMember(req, 'units');
   const tags = await namesByMember(req, 'tags');
   const extra = (m) => ({ team_ids: teams.get(m.id) || [], units: units.get(m.id) || [], tags: tags.get(m.id) || [] });
-  if (req.isAdmin) return res.json(rows.map((m) => ({ ...m, ...extra(m) })));
-  // Non-admins see a limited directory; leaders also see contact info of their own cells.
+  const may = await myAccess(req);
+  // 메모 stays with those who may edit the 명부.
+  if (may.members.full) return res.json(rows.map((m) => ({ ...m, ...extra(m), memo: may.members.edit ? m.memo : null })));
+  // Everyone else sees a limited directory; leaders also see contact info of their own cells.
   res.json(
     rows.map((m) => {
       const mine = m.cell_id != null && req.leaderCellIds.includes(m.cell_id);
@@ -572,7 +617,7 @@ async function setMemberLists(req, id) {
   if (req.body.tags !== undefined) await setMemberNames(req, 'tags', id, req.body.tags);
 }
 
-communityRouter.post('/members', requireAdmin, async (req, res) => {
+communityRouter.post('/members', requireCan('members', 'edit'), async (req, res) => {
   const m = await memberInput(req, req.body);
   // One transaction: a bad list leaves no half-saved member behind.
   const id = await tx(async () => {
@@ -707,7 +752,7 @@ class Preview extends Error {
   }
 }
 
-communityRouter.post('/members/import', requireAdmin, async (req, res) => {
+communityRouter.post('/members/import', requireCan('members', 'edit'), async (req, res) => {
   const rows = Array.isArray(req.body.rows) ? req.body.rows : [];
   if (!rows.length) fail(400, '가져올 명단이 없어요.');
   if (rows.length > 1000) fail(400, '한 번에 1,000명까지 가져올 수 있어요.');
@@ -853,7 +898,7 @@ communityRouter.post('/members/import', requireAdmin, async (req, res) => {
   }
 });
 
-communityRouter.patch('/members/:id', requireAdmin, async (req, res) => {
+communityRouter.patch('/members/:id', requireCan('members', 'edit'), async (req, res) => {
   const cur = await own(req, 'members', req.params.id);
   if (req.body.archived !== undefined && Object.keys(req.body).length === 1) {
     await q.run('UPDATE members SET archived = ? WHERE id = ?', req.body.archived ? 1 : 0, cur.id);
@@ -882,7 +927,7 @@ communityRouter.patch('/members/:id', requireAdmin, async (req, res) => {
   res.json(await q.get('SELECT * FROM members WHERE id = ?', cur.id));
 });
 
-communityRouter.delete('/members/:id', requireAdmin, async (req, res) => {
+communityRouter.delete('/members/:id', requireCan('members', 'edit'), async (req, res) => {
   const cur = await own(req, 'members', req.params.id);
   if (cur.user_id) fail(400, '앱 계정과 연결된 명부는 삭제할 수 없어요. 보관 처리해 주세요.');
   await q.run('DELETE FROM members WHERE id = ?', cur.id);
@@ -906,7 +951,7 @@ communityRouter.get('/cells', async (req, res) => {
   );
 });
 
-communityRouter.post('/cells', requireAdmin, async (req, res) => {
+communityRouter.post('/cells', requireCan('cells', 'edit'), async (req, res) => {
   const name = required(req.body.name, '이름', 30);
   const leader = req.body.leader_member_id ? (await own(req, 'members', req.body.leader_member_id)).id : null;
   const sort = ((await q.get('SELECT MAX(sort) s FROM cells WHERE community_id = ?', req.c.id)).s ?? 0) + 1;
@@ -923,7 +968,7 @@ communityRouter.post('/cells', requireAdmin, async (req, res) => {
   res.status(201).json(await q.get('SELECT * FROM cells WHERE id = ?', id));
 });
 
-communityRouter.patch('/cells/:id', requireAdmin, async (req, res) => {
+communityRouter.patch('/cells/:id', requireCan('cells', 'edit'), async (req, res) => {
   const cell = await own(req, 'cells', req.params.id);
   const name = req.body.name !== undefined ? required(req.body.name, '이름', 30) : cell.name;
   const leader =
@@ -949,7 +994,7 @@ communityRouter.patch('/cells/:id', requireAdmin, async (req, res) => {
   res.json(await q.get('SELECT * FROM cells WHERE id = ?', cell.id));
 });
 
-communityRouter.put('/cells/:id/members', requireAdmin, async (req, res) => {
+communityRouter.put('/cells/:id/members', requireCan('cells', 'edit'), async (req, res) => {
   const cell = await own(req, 'cells', req.params.id);
   const ids = (Array.isArray(req.body.member_ids) ? req.body.member_ids : []).map(Number);
   await tx(async () => {
@@ -967,7 +1012,7 @@ communityRouter.put('/cells/:id/members', requireAdmin, async (req, res) => {
   res.json({ ok: true });
 });
 
-communityRouter.delete('/cells/:id', requireAdmin, async (req, res) => {
+communityRouter.delete('/cells/:id', requireCan('cells', 'edit'), async (req, res) => {
   const cell = await own(req, 'cells', req.params.id);
   await q.run('DELETE FROM cells WHERE id = ?', cell.id);
   res.json({ ok: true });
@@ -987,14 +1032,14 @@ communityRouter.get('/groups', async (req, res) => {
   );
 });
 
-communityRouter.post('/groups', requireAdmin, async (req, res) => {
+communityRouter.post('/groups', requireCan('cells', 'edit'), async (req, res) => {
   const name = required(req.body.name, '이름', 30);
   const sort = ((await q.get('SELECT MAX(sort) s FROM cell_groups WHERE community_id = ?', req.c.id)).s ?? 0) + 1;
   const { id } = await q.run('INSERT INTO cell_groups (community_id, name, sort) VALUES (?, ?, ?)', req.c.id, name, sort);
   res.status(201).json(await q.get('SELECT * FROM cell_groups WHERE id = ?', id));
 });
 
-communityRouter.patch('/groups/:id', requireAdmin, async (req, res) => {
+communityRouter.patch('/groups/:id', requireCan('cells', 'edit'), async (req, res) => {
   const g = await own(req, 'cell_groups', req.params.id);
   const name = req.body.name !== undefined ? required(req.body.name, '이름', 30) : g.name;
   const archived = req.body.archived !== undefined ? (req.body.archived ? 1 : 0) : g.archived;
@@ -1003,7 +1048,7 @@ communityRouter.patch('/groups/:id', requireAdmin, async (req, res) => {
   res.json(await q.get('SELECT * FROM cell_groups WHERE id = ?', g.id));
 });
 
-communityRouter.delete('/groups/:id', requireAdmin, async (req, res) => {
+communityRouter.delete('/groups/:id', requireCan('cells', 'edit'), async (req, res) => {
   const g = await own(req, 'cell_groups', req.params.id);
   await q.run('DELETE FROM cell_groups WHERE id = ?', g.id);
   res.json({ ok: true });
@@ -1013,7 +1058,7 @@ communityRouter.delete('/groups/:id', requireAdmin, async (req, res) => {
  * The people in a 교구 without a 셀 are exactly these. Someone picked from a 셀 leaves it and
  * joins the 교구 directly; someone left out is no longer in the 교구.
  */
-communityRouter.put('/groups/:id/members', requireAdmin, async (req, res) => {
+communityRouter.put('/groups/:id/members', requireCan('cells', 'edit'), async (req, res) => {
   const g = await own(req, 'cell_groups', req.params.id);
   const ids = (Array.isArray(req.body.member_ids) ? req.body.member_ids : []).map(Number);
   await tx(async () => {

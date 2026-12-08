@@ -34,6 +34,7 @@ CREATE TABLE IF NOT EXISTS communities (
   positions TEXT, -- 역할 list as a JSON array; NULL = the default list
   units TEXT, -- 단 list as a JSON array
   tags TEXT, -- 태그 list as a JSON array
+  access TEXT, -- 권한 단계 and who sees or edits which menu, as JSON; NULL = the defaults
   invite_code TEXT NOT NULL UNIQUE,
   created_by INTEGER REFERENCES users(id) ON DELETE SET NULL,
   created_at TEXT NOT NULL DEFAULT (datetime('now','localtime'))
@@ -315,6 +316,7 @@ const ADDED_COLUMNS = [
   ['communities', 'units', 'TEXT'],
   ['members', 'group_id', 'INTEGER REFERENCES cell_groups(id) ON DELETE SET NULL'],
   ['communities', 'tags', 'TEXT'],
+  ['communities', 'access', 'TEXT'],
   ['cells', 'group_id', 'INTEGER REFERENCES cell_groups(id) ON DELETE SET NULL'],
   ['cells', 'join_open', 'INTEGER NOT NULL DEFAULT 1'],
   ['members', 'req_group_id', 'INTEGER REFERENCES cell_groups(id) ON DELETE SET NULL'],
