@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { Archive, ArchiveRestore, LayoutGrid, MapPin, Plus, Search, Users } from 'lucide-react';
 import { useCommunity } from '../../components/CommunityLayout.jsx';
 import JoinRequests from '../../components/JoinRequests.jsx';
-import { api, josa, useApi } from '../../lib.js';
+import { api, cellTitle, josa, useApi } from '../../lib.js';
 import { Badge, Button, Empty, ErrorBox, Field, Loading, Modal, PageHeader, Segmented, confirmDialog, toast } from '../../components/ui.jsx';
 
 export default function Cells() {
@@ -84,7 +84,7 @@ export default function Cells() {
           {data.map((c) => (
             <button key={c.id} className="card card-link" style={{ textAlign: 'left', border: '1px solid var(--line-2)' }} onClick={() => setEditing(c)}>
               <div className="row between">
-                <p className="card-title">{groupLabel && c.group_name ? `${c.group_name} · ${c.name}` : c.name}</p>
+                <p className="card-title">{cellTitle(c, groupLabel)}</p>
                 <Badge>
                   <Users size={12} /> {c.member_count}명
                 </Badge>
@@ -101,13 +101,13 @@ export default function Cells() {
           ))}
         </div>
       )}
-      {editing && <CellModal cell={editing} members={members || []} groups={groups || []} onClose={() => setEditing(null)} onSaved={refresh} />}
+      {editing && <CellModal cell={editing} members={members || []} groups={groups || []} cells={data || []} onClose={() => setEditing(null)} onSaved={refresh} />}
       {editingGroup && <GroupModal group={editingGroup} onClose={() => setEditingGroup(null)} onSaved={refresh} />}
     </div>
   );
 }
 
-function CellModal({ cell, members, groups, onClose, onSaved }) {
+function CellModal({ cell, members, groups, cells, onClose, onSaved }) {
   const { base, cellLabel, community } = useCommunity();
   const [name, setName] = useState(cell.name || '');
   const [leader, setLeader] = useState(cell.leader_member_id || '');
@@ -208,7 +208,9 @@ function CellModal({ cell, members, groups, onClose, onSaved }) {
               <label key={m.id} className="pick-item">
                 <input type="checkbox" checked={picked.has(m.id)} onChange={() => togglePick(m.id)} />
                 <span className="grow">{m.name}</span>
-                {m.cell_name && m.cell_id !== cell.id && <span className="muted small">{m.cell_name}</span>}
+                {m.cell_name && m.cell_id !== cell.id && (
+                  <span className="muted small">{cellTitle(cells.find((c) => c.id === m.cell_id), community.group_label) || m.cell_name}</span>
+                )}
               </label>
             ))}
             {!filtered.length && <p className="muted small" style={{ padding: 12 }}>명부에 구성원이 없어요.</p>}

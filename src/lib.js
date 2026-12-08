@@ -300,3 +300,6 @@ export function formatPhone(value) {
   if (x.length <= 10) return `${x.slice(0, 3)}-${x.slice(3, 6)}-${x.slice(6)}`;
   return `${x.slice(0, 3)}-${x.slice(3, 7)}-${x.slice(7)}`;
 }
+
+/** A 셀 as people see it: '1교구 · 1셀' when the community has the 교구 level, else '1셀'. */
+export const cellTitle = (cell, groupLabel) => (groupLabel && cell?.group_name ? `${cell.group_name} · ${cell.name}` : cell?.name ?? '');

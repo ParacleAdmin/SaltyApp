@@ -1,17 +1,20 @@
 import { useMemo, useRef, useState } from 'react';
 import { Archive, ArchiveRestore, Download, Phone, Search, Smartphone, Upload, UserPlus, Users } from 'lucide-react';
 import { useCommunity } from '../../components/CommunityLayout.jsx';
-import { api, downloadCsv, formatPhone, josa, useApi } from '../../lib.js';
+import { api, cellTitle, downloadCsv, formatPhone, josa, useApi } from '../../lib.js';
 import { sheetsOfExcel, sheetsOfText, withoutDuplicates } from '../../rosterImport.js';
 import { Avatar, Badge, Button, Empty, ErrorBox, Field, Loading, Modal, PageHeader, Segmented, confirmDialog, toast } from '../../components/ui.jsx';
 
 const POSITIONS = ['사역자', '교사', '임원', '리더', '청년', '학생', '어린이', '새가족'];
 
 export default function Members() {
-  const { base, me, cellLabel, reload: reloadCommunity } = useCommunity();
+  const { base, me, cellLabel, community, reload: reloadCommunity } = useCommunity();
   const [archived, setArchived] = useState(false);
   const { data, error, loading, reload } = useApi(`${base}/members${archived ? '?archived=1' : ''}`);
   const { data: cells, reload: reloadCells } = useApi(`${base}/cells`);
+  // '1교구 · 1셀' when the community has the 교구 level.
+  const cellNames = useMemo(() => new Map((cells || []).map((c) => [c.id, cellTitle(c, community.group_label)])), [cells, community.group_label]);
+  const cellOf = (m) => cellNames.get(m.cell_id) || m.cell_name;
   const [q, setQ] = useState('');
   const [cellFilter, setCellFilter] = useState('all');
   const [editing, setEditing] = useState(null);
@@ -22,9 +25,9 @@ export default function Members() {
     if (cellFilter === 'none') l = l.filter((m) => !m.cell_id);
     else if (cellFilter !== 'all') l = l.filter((m) => m.cell_id === cellFilter);
     const s = q.trim();
-    if (s) l = l.filter((m) => [m.name, m.phone, m.position, m.cell_name].some((v) => v && v.includes(s)));
+    if (s) l = l.filter((m) => [m.name, m.phone, m.position, cellOf(m)].some((v) => v && v.includes(s)));
     return l;
-  }, [data, cellFilter, q]);
+  }, [data, cellFilter, q, cellNames]);
 
   const refresh = () => {
     reload();
@@ -35,7 +38,7 @@ export default function Members() {
   const exportCsv = () =>
     downloadCsv('명부.csv', [
       ['이름', '연락처', '생일', '성별', '역할', cellLabel, '메모', '앱 연결'],
-      ...list.map((m) => [m.name, m.phone, m.birthday, m.gender, m.position, m.cell_name, m.memo, m.user_id ? 'O' : '']),
+      ...list.map((m) => [m.name, m.phone, m.birthday, m.gender, m.position, cellOf(m), m.memo, m.user_id ? 'O' : '']),
     ]);
 
   return (
@@ -76,7 +79,7 @@ export default function Members() {
         <div className="chips mb-12">
           {[{ id: 'all', name: '전체' }, ...cells, { id: 'none', name: '미배정' }].map((c) => (
             <button key={c.id} className={`chip ${cellFilter === c.id ? 'active' : ''}`} onClick={() => setCellFilter(c.id)}>
-              {c.name}
+              {cellNames.get(c.id) || c.name}
             </button>
           ))}
         </div>
@@ -137,7 +140,7 @@ export default function Members() {
                     )}
                   </div>
                   <div className="list-sub">
-                    {[m.cell_name, m.phone, m.birthday && `🎂 ${m.birthday.slice(-5).replace('-', '/')}`].filter(Boolean).join(' · ') ||
+                    {[cellOf(m), m.phone, m.birthday && `🎂 ${m.birthday.slice(-5).replace('-', '/')}`].filter(Boolean).join(' · ') ||
                       `${cellLabel} 미배정`}
                   </div>
                 </div>
@@ -158,7 +161,7 @@ export default function Members() {
 }
 
 function MemberModal({ member, cells, onClose, onSaved }) {
-  const { base, cellLabel } = useCommunity();
+  const { base, cellLabel, community } = useCommunity();
   const [form, setForm] = useState({
     name: member.name || '',
     phone: member.phone || '',
@@ -220,7 +223,7 @@ function MemberModal({ member, cells, onClose, onSaved }) {
               <option value="">미배정</option>
               {cells.map((c) => (
                 <option key={c.id} value={c.id}>
-                  {c.name}
+                  {cellTitle(c, community.group_label)}
                 </option>
               ))}
             </select>
