@@ -195,12 +195,12 @@ function TeamsCard() {
           사역팀 만들기
         </Button>
       </div>
-      <p className="muted mt-4">만든 사역팀은 구성원이 내 정보에서 직접 고르거나, 관리자가 명부의 구성원 정보에서 정할 수 있어요.</p>
+      <p className="muted mt-4">구성원이 내 정보에서 가입 신청을 하면 팀장(팀장이 없으면 관리자)이 홈에서 승인해요. 관리자는 명부의 구성원 정보에서 바로 넣을 수도 있어요.</p>
       <ErrorBox error={error} onRetry={reload} />
       <div className="row gap-8 wrap mt-12">
         {(data || []).map((t) => (
           <button key={t.id} type="button" className="badge" style={{ cursor: 'pointer', padding: '6px 12px', border: 'none' }} onClick={() => setEditing(t)}>
-            <Users size={12} /> {t.name} · {t.member_count}명
+            <Users size={12} /> {t.name} · {t.leader_name ? `팀장 ${t.leader_name} · ` : ''}{t.member_count}명
           </button>
         ))}
         {data && !data.length && <p className="muted small">아직 사역팀이 없어요. 예) 찬양팀, 미디어팀, 새가족팀</p>}
@@ -213,6 +213,8 @@ function TeamsCard() {
 function TeamModal({ team, onClose, onSaved }) {
   const { base } = useCommunity();
   const [name, setName] = useState(team.name || '');
+  const [leader, setLeader] = useState(team.leader_member_id || '');
+  const { data: members } = useApi(`${base}/members`);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState(null);
   const submit = async (e) => {
@@ -220,8 +222,9 @@ function TeamModal({ team, onClose, onSaved }) {
     setBusy(true);
     setError(null);
     try {
-      if (team.id) await api(`${base}/teams/${team.id}`, { method: 'PATCH', body: { name } });
-      else await api(`${base}/teams`, { method: 'POST', body: { name } });
+      const body = { name, leader_member_id: leader ? Number(leader) : null };
+      if (team.id) await api(`${base}/teams/${team.id}`, { method: 'PATCH', body });
+      else await api(`${base}/teams`, { method: 'POST', body });
       toast('저장했어요');
       onSaved();
       onClose();
@@ -243,6 +246,17 @@ function TeamModal({ team, onClose, onSaved }) {
         <ErrorBox error={error} />
         <Field label="이름" required>
           <input className="input" value={name} onChange={(e) => setName(e.target.value)} required maxLength={30} placeholder="예) 찬양팀" autoFocus />
+        </Field>
+        <Field label="팀장" hint="팀장이 가입 신청을 승인해요. 비워 두면 관리자가 승인해요.">
+          <select className="select" value={leader} onChange={(e) => setLeader(e.target.value)}>
+            <option value="">없음</option>
+            {(members || []).map((m) => (
+              <option key={m.id} value={m.id}>
+                {m.name}
+                {m.user_id ? '' : ' (앱 미가입)'}
+              </option>
+            ))}
+          </select>
         </Field>
         <Button type="submit" block loading={busy}>
           저장

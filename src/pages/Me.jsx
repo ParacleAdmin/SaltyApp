@@ -4,9 +4,8 @@ import { ChevronRight, KeyRound, LogOut, Plus, ShieldCheck } from 'lucide-react'
 import { homePath, useAuth } from '../auth.jsx';
 import { api, formatPhone, useApi } from '../lib.js';
 import { changePassword, needsCurrentPassword } from '../account.js';
-import { Avatar, Badge, Button, ErrorBox, Field, Logo, Modal, PageHeader, toast } from '../components/ui.jsx';
+import { Avatar, Badge, Button, ErrorBox, Field, Logo, Modal, PageHeader, confirmDialog, toast } from '../components/ui.jsx';
 import { BirthdayInput, GenderInput } from './Auth.jsx';
-import { TeamChips } from './c/Members.jsx';
 
 export default function Me() {
   const { user, communities, setUser } = useAuth();
@@ -137,42 +136,60 @@ export default function Me() {
   );
 }
 
-/** 내 사역팀 in one community: shown only when its admins made teams. Saves on each tap. */
+/**
+ * 내 사역팀 in one community, shown only when its admins made teams. Tapping 가입 신청 sends the
+ * request to the team's 팀장 (or an admin when it has none), who approves it on 홈.
+ */
 function MyTeams({ community }) {
   const base = `/c/${community.id}`;
   const { data, setData } = useApi(`${base}/my-teams`);
-  const [busy, setBusy] = useState(false);
+  const [busy, setBusy] = useState(null);
   if (!data?.teams.length) return null;
-  const change = async (team_ids) => {
-    const before = data.mine;
-    setData({ ...data, mine: team_ids });
-    setBusy(true);
+
+  const act = async (t, state) => {
+    if (state === 'in' && !(await confirmDialog(`'${t.name}'에서 나갈까요?`, { okText: '나가기', detail: '다시 들어가려면 가입 신청을 해야 해요.' }))) return;
+    setBusy(t.id);
     try {
-      const r = await api(`${base}/my-teams`, { method: 'PUT', body: { team_ids } });
-      setData((d) => ({ ...d, mine: r.mine }));
-      toast('사역팀을 저장했어요');
+      setData(await api(`${base}/my-teams/${t.id}`, { method: state === 'out' ? 'POST' : 'DELETE' }));
+      toast(state === 'out' ? '가입 신청을 보냈어요' : state === 'pending' ? '신청을 취소했어요' : '사역팀에서 나왔어요');
     } catch (err) {
-      setData((d) => ({ ...d, mine: before }));
       toast(err.message, 'error');
     } finally {
-      setBusy(false);
+      setBusy(null);
     }
   };
+
   return (
     <>
       <div className="section-title">
         <h2>내 사역팀 · {community.name}</h2>
       </div>
-      <div className="card">
-        {data.linked ? (
-          <>
-            <p className="muted small mb-12">섬기는 사역팀을 모두 골라 주세요. 누르면 바로 저장돼요.</p>
-            <TeamChips teams={data.teams} value={data.mine} onChange={change} disabled={busy} />
-          </>
-        ) : (
-          <p className="muted">아직 명부와 연결되지 않아 사역팀을 고를 수 없어요. 공동체 관리자에게 문의해 주세요.</p>
-        )}
-      </div>
+      {!data.linked ? (
+        <div className="card">
+          <p className="muted">아직 명부와 연결되지 않아 사역팀에 신청할 수 없어요. 공동체 관리자에게 문의해 주세요.</p>
+        </div>
+      ) : (
+        <div className="list">
+          {data.teams.map((t) => {
+            const state = data.mine.includes(t.id) ? 'in' : data.pending.includes(t.id) ? 'pending' : 'out';
+            return (
+              <div key={t.id} className="list-item">
+                <div className="grow">
+                  <div className="list-title">
+                    {t.name}
+                    {state === 'in' && <Badge tone="blue">함께하는 중</Badge>}
+                    {state === 'pending' && <Badge>승인 대기</Badge>}
+                  </div>
+                  <div className="list-sub">{t.leader_name ? `팀장 ${t.leader_name}` : '팀장 없음 · 관리자가 승인해요'}</div>
+                </div>
+                <Button size="sm" variant={state === 'out' ? 'primary' : 'ghost'} loading={busy === t.id} onClick={() => act(t, state)}>
+                  {state === 'out' ? '가입 신청' : state === 'pending' ? '신청 취소' : '나가기'}
+                </Button>
+              </div>
+            );
+          })}
+        </div>
+      )}
     </>
   );
 }

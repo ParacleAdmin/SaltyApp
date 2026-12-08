@@ -15,6 +15,7 @@ import {
 import { useAuth } from '../../auth.jsx';
 import { useCommunity } from '../../components/CommunityLayout.jsx';
 import JoinRequests from '../../components/JoinRequests.jsx';
+import TeamRequests from '../../components/TeamRequests.jsx';
 import { appUrl, eventWhen, fmtDate, parseDate, timeAgo, useApi, weekday } from '../../lib.js';
 import { Badge, ErrorBox, Loading } from '../../components/ui.jsx';
 
@@ -58,6 +59,7 @@ export default function Home() {
           )}
 
           <JoinRequests />
+          <TeamRequests />
           {me.request && (
             <div className="card mb-12 row gap-12">
               <div className="choice-icon">

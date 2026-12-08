@@ -76,11 +76,13 @@ CREATE TABLE IF NOT EXISTS members (
 );
 CREATE INDEX IF NOT EXISTS idx_members_c ON members(community_id);
 
--- 사역팀 (찬양팀, 미디어팀 …): made by admins; a member can be in several.
+-- 사역팀 (찬양팀, 미디어팀 …): made by admins; a member can be in several. A member asks
+-- to join in 내 정보 (pending = 1) and the 팀장 or an admin approves.
 CREATE TABLE IF NOT EXISTS teams (
   id INTEGER PRIMARY KEY,
   community_id INTEGER NOT NULL REFERENCES communities(id) ON DELETE CASCADE,
   name TEXT NOT NULL,
+  leader_member_id INTEGER REFERENCES members(id) ON DELETE SET NULL,
   sort INTEGER NOT NULL DEFAULT 0,
   created_at TEXT NOT NULL DEFAULT (datetime('now','localtime'))
 );
@@ -89,6 +91,8 @@ CREATE INDEX IF NOT EXISTS idx_teams_c ON teams(community_id);
 CREATE TABLE IF NOT EXISTS member_teams (
   member_id INTEGER NOT NULL REFERENCES members(id) ON DELETE CASCADE,
   team_id INTEGER NOT NULL REFERENCES teams(id) ON DELETE CASCADE,
+  pending INTEGER NOT NULL DEFAULT 0,
+  requested_at TEXT,
   PRIMARY KEY (member_id, team_id)
 );
 CREATE INDEX IF NOT EXISTS idx_member_teams_team ON member_teams(team_id);
@@ -272,6 +276,9 @@ CREATE INDEX IF NOT EXISTS idx_finance_c ON finance(community_id, date);
 
 /** Columns added after the first release: [table, column, definition]. */
 const ADDED_COLUMNS = [
+  ['teams', 'leader_member_id', 'INTEGER REFERENCES members(id) ON DELETE SET NULL'],
+  ['member_teams', 'pending', 'INTEGER NOT NULL DEFAULT 0'],
+  ['member_teams', 'requested_at', 'TEXT'],
   ['events', 'start_time', 'TEXT'],
   ['events', 'end_time', 'TEXT'],
   ['events', 'private', 'INTEGER NOT NULL DEFAULT 0'],
