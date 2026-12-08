@@ -2,10 +2,11 @@ import { useEffect, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { ChevronRight, KeyRound, LogOut, Plus, ShieldCheck } from 'lucide-react';
 import { homePath, useAuth } from '../auth.jsx';
-import { api, formatPhone } from '../lib.js';
+import { api, formatPhone, useApi } from '../lib.js';
 import { changePassword, needsCurrentPassword } from '../account.js';
 import { Avatar, Badge, Button, ErrorBox, Field, Logo, Modal, PageHeader, toast } from '../components/ui.jsx';
 import { BirthdayInput, GenderInput } from './Auth.jsx';
+import { TeamChips } from './c/Members.jsx';
 
 export default function Me() {
   const { user, communities, setUser } = useAuth();
@@ -57,7 +58,15 @@ export default function Me() {
                 <input className="input" value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} required />
               </Field>
               <Field label="휴대폰 번호" required>
-                <input className="input" type="tel" inputMode="tel" value={form.phone} onChange={(e) => setForm({ ...form, phone: formatPhone(e.target.value) })} placeholder="010-0000-0000" required />
+                <input
+                  className="input"
+                  type="tel"
+                  inputMode="tel"
+                  value={form.phone}
+                  onChange={(e) => setForm({ ...form, phone: formatPhone(e.target.value) })}
+                  placeholder="010-0000-0000"
+                  required
+                />
               </Field>
               <Field label="생년월일" required hint="새로 참여하는 공동체의 명부에 들어가요.">
                 <BirthdayInput value={form.birthday} onChange={(e) => setForm({ ...form, birthday: e.target.value })} required />
@@ -97,6 +106,10 @@ export default function Me() {
           {!communities.length && <div className="list-item muted">아직 참여한 공동체가 없어요.</div>}
         </div>
 
+        {communities.map((c) => (
+          <MyTeams key={c.id} community={c} />
+        ))}
+
         {user.operator && (
           <>
             <div className="section-title">
@@ -115,17 +128,52 @@ export default function Me() {
           </>
         )}
 
-        <Button
-          variant="ghost"
-          className="mt-24"
-          icon={LogOut}
-          onClick={() => navigate('/logout')}
-        >
+        <Button variant="ghost" className="mt-24" icon={LogOut} onClick={() => navigate('/logout')}>
           로그아웃
         </Button>
       </div>
       {pwOpen && <PasswordModal onClose={() => setPwOpen(false)} />}
     </div>
+  );
+}
+
+/** 내 사역팀 in one community: shown only when its admins made teams. Saves on each tap. */
+function MyTeams({ community }) {
+  const base = `/c/${community.id}`;
+  const { data, setData } = useApi(`${base}/my-teams`);
+  const [busy, setBusy] = useState(false);
+  if (!data?.teams.length) return null;
+  const change = async (team_ids) => {
+    const before = data.mine;
+    setData({ ...data, mine: team_ids });
+    setBusy(true);
+    try {
+      const r = await api(`${base}/my-teams`, { method: 'PUT', body: { team_ids } });
+      setData((d) => ({ ...d, mine: r.mine }));
+      toast('사역팀을 저장했어요');
+    } catch (err) {
+      setData((d) => ({ ...d, mine: before }));
+      toast(err.message, 'error');
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <>
+      <div className="section-title">
+        <h2>내 사역팀 · {community.name}</h2>
+      </div>
+      <div className="card">
+        {data.linked ? (
+          <>
+            <p className="muted small mb-12">섬기는 사역팀을 모두 골라 주세요. 누르면 바로 저장돼요.</p>
+            <TeamChips teams={data.teams} value={data.mine} onChange={change} disabled={busy} />
+          </>
+        ) : (
+          <p className="muted">아직 명부와 연결되지 않아 사역팀을 고를 수 없어요. 공동체 관리자에게 문의해 주세요.</p>
+        )}
+      </div>
+    </>
   );
 }
 
@@ -158,16 +206,37 @@ function PasswordModal({ onClose }) {
         <ErrorBox error={error} />
         {askCurrent ? (
           <Field label="현재 비밀번호">
-            <input className="input" type="password" autoComplete="current-password" value={form.current} onChange={(e) => setForm({ ...form, current: e.target.value })} required />
+            <input
+              className="input"
+              type="password"
+              autoComplete="current-password"
+              value={form.current}
+              onChange={(e) => setForm({ ...form, current: e.target.value })}
+              required
+            />
           </Field>
         ) : (
           <p className="muted small mb-16">간편 로그인 중이라 현재 비밀번호 없이 정할 수 있어요. 정해 두면 이메일과 비밀번호로도 로그인할 수 있어요.</p>
         )}
         <Field label="새 비밀번호" hint="영문과 숫자를 포함해 8자 이상">
-          <input className="input" type="password" autoComplete="new-password" value={form.next} onChange={(e) => setForm({ ...form, next: e.target.value })} required />
+          <input
+            className="input"
+            type="password"
+            autoComplete="new-password"
+            value={form.next}
+            onChange={(e) => setForm({ ...form, next: e.target.value })}
+            required
+          />
         </Field>
         <Field label="새 비밀번호 확인">
-          <input className="input" type="password" autoComplete="new-password" value={form.next2} onChange={(e) => setForm({ ...form, next2: e.target.value })} required />
+          <input
+            className="input"
+            type="password"
+            autoComplete="new-password"
+            value={form.next2}
+            onChange={(e) => setForm({ ...form, next2: e.target.value })}
+            required
+          />
         </Field>
         <Button type="submit" block loading={busy}>
           변경하기

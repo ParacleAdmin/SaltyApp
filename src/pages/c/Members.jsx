@@ -5,6 +5,20 @@ import { api, cellTitle, downloadCsv, formatPhone, josa, useApi } from '../../li
 import { sheetsOfExcel, sheetsOfText, withoutDuplicates } from '../../rosterImport.js';
 import { Avatar, Badge, Button, Empty, ErrorBox, Field, Loading, Modal, PageHeader, Segmented, confirmDialog, toast } from '../../components/ui.jsx';
 
+/** Toggle chips for picking 사역팀 (several allowed). */
+export function TeamChips({ teams, value, onChange, disabled }) {
+  const toggle = (id) => onChange(value.includes(id) ? value.filter((v) => v !== id) : [...value, id]);
+  return (
+    <div className="chips wrap">
+      {teams.map((t) => (
+        <button type="button" key={t.id} className={`chip ${value.includes(t.id) ? 'active' : ''}`} disabled={disabled} onClick={() => toggle(t.id)}>
+          {t.name}
+        </button>
+      ))}
+    </div>
+  );
+}
+
 const POSITIONS = ['사역자', '교사', '임원', '리더', '청년', '학생', '어린이', '새가족'];
 
 export default function Members() {
@@ -170,7 +184,9 @@ function MemberModal({ member, cells, onClose, onSaved }) {
     position: member.position || '',
     cell_id: member.cell_id || '',
     memo: member.memo || '',
+    team_ids: member.team_ids || [],
   });
+  const { data: teams } = useApi(`${base}/teams`);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState(null);
   const set = (k) => (e) => setForm({ ...form, [k]: e.target.value });
@@ -185,7 +201,7 @@ function MemberModal({ member, cells, onClose, onSaved }) {
       toast(member.id ? '저장했어요' : `${form.name}님을 추가했어요`);
       onSaved();
       if (member.id) onClose();
-      else setForm({ ...form, name: '', phone: '', birthday: '', memo: '' });
+      else setForm({ ...form, name: '', phone: '', birthday: '', memo: '', team_ids: [] });
     } catch (err) {
       setError(err);
     } finally {
@@ -243,6 +259,11 @@ function MemberModal({ member, cells, onClose, onSaved }) {
             ))}
           </div>
         </Field>
+        {teams?.length > 0 && (
+          <Field label="사역팀" hint="여러 개를 고를 수 있어요.">
+            <TeamChips teams={teams} value={form.team_ids} onChange={(team_ids) => setForm({ ...form, team_ids })} />
+          </Field>
+        )}
         <div className="grid-2">
           <Field label="연락처">
             <input className="input" type="tel" inputMode="tel" value={form.phone} onChange={(e) => setForm({ ...form, phone: formatPhone(e.target.value) })} placeholder="010-0000-0000" />

@@ -2,7 +2,7 @@ import { useMemo, useState } from 'react';
 import { Search, Users } from 'lucide-react';
 import { useCommunity } from '../../components/CommunityLayout.jsx';
 import { useApi } from '../../lib.js';
-import { Empty, ErrorBox, Loading, PageHeader } from '../../components/ui.jsx';
+import { Badge, Empty, ErrorBox, Loading, PageHeader } from '../../components/ui.jsx';
 
 /** '1999-03-12' → '1999.03.12', '03-12' → '03.12'. */
 const birthdayText = (b) => (b ? b.replaceAll('-', '.') : '');
@@ -13,10 +13,13 @@ export default function People() {
   const groupLabel = community.group_label;
   const { data: members, error, loading, reload } = useApi(`${base}/members`);
   const { data: cells } = useApi(`${base}/cells`);
+  const { data: teams } = useApi(`${base}/teams`);
   const [q, setQ] = useState('');
   const [group, setGroup] = useState('');
+  const [team, setTeam] = useState('');
 
   const cellById = useMemo(() => new Map((cells || []).map((c) => [c.id, c])), [cells]);
+  const teamById = useMemo(() => new Map((teams || []).map((t) => [t.id, t.name])), [teams]);
   const groups = useMemo(
     () => [...new Set((cells || []).map((c) => c.group_name).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'ko', { numeric: true })),
     [cells],
@@ -27,17 +30,23 @@ export default function People() {
     return (members || [])
       .map((m) => {
         const cell = cellById.get(m.cell_id);
-        return { ...m, groupName: cell?.group_name || '', cellName: cell?.name || m.cell_name || '' };
+        return {
+          ...m,
+          groupName: cell?.group_name || '',
+          cellName: cell?.name || m.cell_name || '',
+          teamNames: (m.team_ids || []).map((id) => teamById.get(id)).filter(Boolean),
+        };
       })
       .filter((m) => !group || m.groupName === group)
-      .filter((m) => !word || [m.name, m.groupName, m.cellName].some((t) => t.includes(word)))
+      .filter((m) => !team || (m.team_ids || []).includes(Number(team)))
+      .filter((m) => !word || [m.name, m.groupName, m.cellName, ...m.teamNames].some((t) => t.includes(word)))
       .sort(
         (a, b) =>
           (a.groupName || '힣').localeCompare(b.groupName || '힣', 'ko', { numeric: true }) ||
           (a.cellName || '힣').localeCompare(b.cellName || '힣', 'ko', { numeric: true }) ||
           a.name.localeCompare(b.name, 'ko'),
       );
-  }, [members, cellById, q, group]);
+  }, [members, cellById, teamById, q, group, team]);
 
   return (
     <div className="page page-wide">
@@ -54,6 +63,16 @@ export default function People() {
               {groups.map((g) => (
                 <option key={g} value={g}>
                   {g}
+                </option>
+              ))}
+            </select>
+          )}
+          {teams?.length > 0 && (
+            <select className="select input-sm" style={{ width: 'auto' }} value={team} onChange={(e) => setTeam(e.target.value)}>
+              <option value="">사역팀 전체</option>
+              {teams.map((t) => (
+                <option key={t.id} value={t.id}>
+                  {t.name}
                 </option>
               ))}
             </select>
@@ -87,7 +106,15 @@ export default function People() {
                   {groupLabel && <td>{m.groupName || <span className="muted">-</span>}</td>}
                   <td>{m.cellName || <span className="muted">-</span>}</td>
                   <td>
-                    <span className="muted">-</span>
+                    {m.teamNames.length ? (
+                      <div className="row gap-4 wrap">
+                        {m.teamNames.map((n) => (
+                          <Badge key={n}>{n}</Badge>
+                        ))}
+                      </div>
+                    ) : (
+                      <span className="muted">-</span>
+                    )}
                   </td>
                   <td>
                     <span className="muted">-</span>

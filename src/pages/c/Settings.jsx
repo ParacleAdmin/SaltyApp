@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import QRCode from 'qrcode';
-import { Copy, LogOut, QrCode, RefreshCw } from 'lucide-react';
+import { Copy, LogOut, Plus, QrCode, RefreshCw, Users } from 'lucide-react';
 import { useAuth } from '../../auth.jsx';
 import { useCommunity } from '../../components/CommunityLayout.jsx';
 import { api, appUrl, copyText, josa, useApi } from '../../lib.js';
@@ -33,6 +33,7 @@ export default function Settings() {
         <>
           <InfoForm community={community} onSaved={() => (reload(), refresh())} />
           <JoinForm community={community} onSaved={reload} />
+          <TeamsCard />
           <InviteCard community={community} onChanged={reload} />
           <UsersCard me={user} />
         </>
@@ -179,6 +180,80 @@ function JoinForm({ community, onSaved }) {
         저장
       </Button>
     </form>
+  );
+}
+
+function TeamsCard() {
+  const { base } = useCommunity();
+  const { data, error, reload } = useApi(`${base}/teams`);
+  const [editing, setEditing] = useState(null);
+  return (
+    <div className="card">
+      <div className="row between">
+        <p className="card-title">사역팀</p>
+        <Button size="sm" variant="secondary" icon={Plus} onClick={() => setEditing({})}>
+          사역팀 만들기
+        </Button>
+      </div>
+      <p className="muted mt-4">만든 사역팀은 구성원이 내 정보에서 직접 고르거나, 관리자가 명부의 구성원 정보에서 정할 수 있어요.</p>
+      <ErrorBox error={error} onRetry={reload} />
+      <div className="row gap-8 wrap mt-12">
+        {(data || []).map((t) => (
+          <button key={t.id} type="button" className="badge" style={{ cursor: 'pointer', padding: '6px 12px', border: 'none' }} onClick={() => setEditing(t)}>
+            <Users size={12} /> {t.name} · {t.member_count}명
+          </button>
+        ))}
+        {data && !data.length && <p className="muted small">아직 사역팀이 없어요. 예) 찬양팀, 미디어팀, 새가족팀</p>}
+      </div>
+      {editing && <TeamModal team={editing} onClose={() => setEditing(null)} onSaved={reload} />}
+    </div>
+  );
+}
+
+function TeamModal({ team, onClose, onSaved }) {
+  const { base } = useCommunity();
+  const [name, setName] = useState(team.name || '');
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState(null);
+  const submit = async (e) => {
+    e.preventDefault();
+    setBusy(true);
+    setError(null);
+    try {
+      if (team.id) await api(`${base}/teams/${team.id}`, { method: 'PATCH', body: { name } });
+      else await api(`${base}/teams`, { method: 'POST', body: { name } });
+      toast('저장했어요');
+      onSaved();
+      onClose();
+    } catch (err) {
+      setError(err);
+      setBusy(false);
+    }
+  };
+  const remove = async () => {
+    const detail = team.member_count ? `${team.member_count}명이 이 사역팀에서 빠져요.` : undefined;
+    if (!(await confirmDialog(`'${team.name}'${josa(team.name, '을/를').slice(team.name.length)} 삭제할까요?`, { danger: true, okText: '삭제', detail }))) return;
+    await api(`${base}/teams/${team.id}`, { method: 'DELETE' });
+    onSaved();
+    onClose();
+  };
+  return (
+    <Modal title={team.id ? '사역팀 편집' : '사역팀 만들기'} onClose={onClose} small>
+      <form onSubmit={submit}>
+        <ErrorBox error={error} />
+        <Field label="이름" required>
+          <input className="input" value={name} onChange={(e) => setName(e.target.value)} required maxLength={30} placeholder="예) 찬양팀" autoFocus />
+        </Field>
+        <Button type="submit" block loading={busy}>
+          저장
+        </Button>
+        {team.id && (
+          <Button type="button" variant="danger-ghost" block className="mt-12" onClick={remove}>
+            삭제
+          </Button>
+        )}
+      </form>
+    </Modal>
   );
 }
 

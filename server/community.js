@@ -348,7 +348,8 @@ communityRouter.get('/members', async (req, res) => {
     req.c.id,
     archived,
   );
-  if (req.isAdmin) return res.json(rows);
+  const teams = await teamIdsByMember(req.c.id);
+  if (req.isAdmin) return res.json(rows.map((m) => ({ ...m, team_ids: teams.get(m.id) || [] })));
   // Non-admins see a limited directory; leaders also see contact info of their own cells.
   res.json(
     rows.map((m) => {
@@ -362,6 +363,7 @@ communityRouter.get('/members', async (req, res) => {
         birthday: m.birthday ? m.birthday.slice(-5) : null,
         user_id: m.user_id ? 1 : null,
         phone: mine ? m.phone : null,
+        team_ids: teams.get(m.id) || [],
         created_at: m.created_at,
       };
     }),
@@ -381,6 +383,7 @@ communityRouter.post('/members', requireAdmin, async (req, res) => {
     m.cell_id,
     m.memo,
   );
+  if (req.body.team_ids !== undefined) await setMemberTeams(req.c.id, id, req.body.team_ids);
   res.status(201).json(await q.get('SELECT * FROM members WHERE id = ?', id));
 });
 
@@ -527,6 +530,7 @@ communityRouter.patch('/members/:id', requireAdmin, async (req, res) => {
     cur.id,
   );
   if (m.cell_id) await settleRequest(cur.id);
+  if (req.body.team_ids !== undefined) await setMemberTeams(req.c.id, cur.id, req.body.team_ids);
   res.json(await q.get('SELECT * FROM members WHERE id = ?', cur.id));
 });
 
@@ -659,6 +663,84 @@ communityRouter.delete('/groups/:id', requireAdmin, async (req, res) => {
   const g = await own(req, 'cell_groups', req.params.id);
   await q.run('DELETE FROM cell_groups WHERE id = ?', g.id);
   res.json({ ok: true });
+});
+
+/* ---------- 사역팀: made by admins; members are put in them on 명부 or pick their own in 내 정보 ---------- */
+
+/** member id → [team id, …] for the community, in team order. */
+async function teamIdsByMember(communityId) {
+  const rows = await q.all(
+    'SELECT mt.member_id, mt.team_id FROM member_teams mt JOIN teams t ON t.id = mt.team_id WHERE t.community_id = ? ORDER BY t.sort, t.id',
+    communityId,
+  );
+  const byMember = new Map();
+  for (const r of rows) {
+    if (!byMember.has(r.member_id)) byMember.set(r.member_id, []);
+    byMember.get(r.member_id).push(r.team_id);
+  }
+  return byMember;
+}
+
+/** Puts the member in exactly these teams of the community; ids of other communities are ignored. */
+async function setMemberTeams(communityId, memberId, ids) {
+  if (!Array.isArray(ids)) fail(400, '사역팀을 다시 골라 주세요.');
+  const valid = new Set((await q.all('SELECT id FROM teams WHERE community_id = ?', communityId)).map((t) => t.id));
+  const keep = [...new Set(ids.map(Number))].filter((id) => valid.has(id));
+  await tx(async () => {
+    await q.run('DELETE FROM member_teams WHERE member_id = ?', memberId);
+    for (const id of keep) await q.run('INSERT INTO member_teams (member_id, team_id) VALUES (?, ?)', memberId, id);
+  });
+}
+
+async function teamName(req, name, exceptId = 0) {
+  const n = required(name, '사역팀 이름', 30);
+  if (await q.get('SELECT id FROM teams WHERE community_id = ? AND name = ? AND id <> ?', req.c.id, n, exceptId)) fail(400, '같은 이름의 사역팀이 있어요.');
+  return n;
+}
+
+communityRouter.get('/teams', async (req, res) => {
+  res.json(
+    await q.all(
+      `SELECT t.*, (SELECT COUNT(*) FROM member_teams mt JOIN members m ON m.id = mt.member_id
+         WHERE mt.team_id = t.id AND m.archived = 0) AS member_count
+       FROM teams t WHERE t.community_id = ? ORDER BY t.sort, t.id`,
+      req.c.id,
+    ),
+  );
+});
+
+communityRouter.post('/teams', requireAdmin, async (req, res) => {
+  const name = await teamName(req, req.body.name);
+  const sort = ((await q.get('SELECT MAX(sort) s FROM teams WHERE community_id = ?', req.c.id)).s ?? 0) + 1;
+  const { id } = await q.run('INSERT INTO teams (community_id, name, sort) VALUES (?, ?, ?)', req.c.id, name, sort);
+  res.status(201).json(await q.get('SELECT * FROM teams WHERE id = ?', id));
+});
+
+communityRouter.patch('/teams/:id', requireAdmin, async (req, res) => {
+  const t = await own(req, 'teams', req.params.id);
+  const name = req.body.name !== undefined ? await teamName(req, req.body.name, t.id) : t.name;
+  await q.run('UPDATE teams SET name = ? WHERE id = ?', name, t.id);
+  res.json(await q.get('SELECT * FROM teams WHERE id = ?', t.id));
+});
+
+communityRouter.delete('/teams/:id', requireAdmin, async (req, res) => {
+  const t = await own(req, 'teams', req.params.id);
+  await q.run('DELETE FROM member_teams WHERE team_id = ?', t.id);
+  await q.run('DELETE FROM teams WHERE id = ?', t.id);
+  res.json({ ok: true });
+});
+
+/** The teams to pick from in 내 정보, and the ones I am in. */
+communityRouter.get('/my-teams', async (req, res) => {
+  const teams = await q.all('SELECT id, name FROM teams WHERE community_id = ? ORDER BY sort, id', req.c.id);
+  const mine = req.myMember ? (await teamIdsByMember(req.c.id)).get(req.myMember.id) || [] : [];
+  res.json({ teams, mine, linked: !!req.myMember });
+});
+
+communityRouter.put('/my-teams', async (req, res) => {
+  if (!req.myMember) fail(400, '명부와 연결된 계정만 사역팀을 고를 수 있어요. 관리자에게 문의해 주세요.');
+  await setMemberTeams(req.c.id, req.myMember.id, req.body.team_ids);
+  res.json({ mine: (await teamIdsByMember(req.c.id)).get(req.myMember.id) || [] });
 });
 
 /* ---------- join requests: the 교구/셀 a joiner chose, approved by its leader or an admin ---------- */
