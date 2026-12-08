@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Archive, ArchiveRestore, LayoutGrid, MapPin, Plus, Search, Users } from 'lucide-react';
+import { Archive, ArchiveRestore, LayoutGrid, MapPin, Plus, Search, Users, X } from 'lucide-react';
 import { useCommunity } from '../../components/CommunityLayout.jsx';
 import JoinRequests from '../../components/JoinRequests.jsx';
 import { api, cellTitle, josa, useApi } from '../../lib.js';
@@ -253,15 +253,13 @@ export function CellModal({ cell, members, groups, cells, onClose, onSaved }) {
             />
           </Field>
           <Field label="리더 (교사)">
-            <select className="select" value={leader} onChange={(e) => setLeader(e.target.value)}>
-              <option value="">미지정</option>
-              {members.map((m) => (
-                <option key={m.id} value={m.id}>
-                  {m.name}
-                  {m.position ? ` (${m.position})` : ''}
-                </option>
-              ))}
-            </select>
+            <MemberPicker
+              members={members}
+              value={leader}
+              onChange={setLeader}
+              first={(m) => picked.has(m.id)}
+              placeOf={(m) => (picked.has(m.id) ? `이 ${cellLabel}` : placeOf(m))}
+            />
           </Field>
         </div>
         {community.group_label && (
@@ -324,6 +322,97 @@ export function CellModal({ cell, members, groups, cells, onClose, onSaved }) {
         )}
       </form>
     </Modal>
+  );
+}
+
+/**
+ * A person picked by typing: the name box shows suggestions as you type (those first() first, such
+ * as this 셀's own people); arrows and Enter pick, the X clears to 미지정.
+ */
+function MemberPicker({ members, value, onChange, first, placeOf, placeholder = '이름을 입력해 고르기 (미지정)' }) {
+  const chosen = members.find((m) => String(m.id) === String(value));
+  const [text, setText] = useState(chosen?.name || '');
+  const [open, setOpen] = useState(false);
+  const [at, setAt] = useState(0);
+  const t = text.trim();
+  const typing = t && t !== chosen?.name;
+  const list = members
+    .filter((m) => !typing || m.name.includes(t) || (m.position || '').includes(t))
+    .sort((a, b) => first(b) - first(a))
+    .slice(0, 30);
+  const pick = (m) => {
+    onChange(m ? m.id : '');
+    setText(m ? m.name : '');
+    setOpen(false);
+  };
+  const onKey = (e) => {
+    if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+      e.preventDefault();
+      setOpen(true);
+      setAt((i) => Math.max(0, Math.min(list.length - 1, i + (e.key === 'ArrowDown' ? 1 : -1))));
+    } else if (e.key === 'Enter' && open && list[at]) {
+      e.preventDefault();
+      pick(list[at]);
+    } else if (e.key === 'Escape' && open) {
+      e.stopPropagation();
+      setOpen(false);
+    }
+  };
+  return (
+    <div className="combo">
+      <input
+        className="input"
+        value={text}
+        placeholder={placeholder}
+        onChange={(e) => {
+          setText(e.target.value);
+          setOpen(true);
+          setAt(0);
+          if (!e.target.value.trim()) onChange('');
+        }}
+        onFocus={() => setOpen(true)}
+        onBlur={() => {
+          setOpen(false);
+          setText(chosen?.name || '');
+        }}
+        onKeyDown={onKey}
+        role="combobox"
+        aria-expanded={open}
+        autoComplete="off"
+      />
+      {chosen && (
+        <button type="button" className="icon-btn combo-clear" aria-label="미지정으로" onMouseDown={(e) => e.preventDefault()} onClick={() => pick(null)}>
+          <X size={15} />
+        </button>
+      )}
+      {open && (
+        <div className="combo-list" role="listbox">
+          {list.map((m, i) => (
+            <button
+              key={m.id}
+              type="button"
+              role="option"
+              aria-selected={String(m.id) === String(value)}
+              className={`combo-item ${i === at ? 'active' : ''}`}
+              onMouseDown={(e) => e.preventDefault()}
+              onMouseEnter={() => setAt(i)}
+              onClick={() => pick(m)}
+            >
+              <span className="grow">
+                {m.name}
+                {m.position && <span className="muted small"> · {m.position}</span>}
+              </span>
+              {placeOf(m) && <span className="muted small">{placeOf(m)}</span>}
+            </button>
+          ))}
+          {!list.length && (
+            <p className="muted small" style={{ padding: '10px 12px' }}>
+              찾는 사람이 없어요.
+            </p>
+          )}
+        </div>
+      )}
+    </div>
   );
 }
 
