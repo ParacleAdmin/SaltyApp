@@ -187,6 +187,14 @@ function MemberModal({ member, cells, onClose, onSaved }) {
     team_ids: member.team_ids || [],
   });
   const { data: teams } = useApi(`${base}/teams`);
+  // 팀장 of which teams: from the teams list until the admin changes it here.
+  const [picked, setLeads] = useState(null);
+  const leads = picked ?? (teams || []).filter((t) => member.id && t.leader_member_id === member.id).map((t) => t.id);
+  const setTeams = (team_ids) => {
+    setForm({ ...form, team_ids });
+    setLeads(leads.filter((id) => team_ids.includes(id)));
+  };
+  const toggleLead = (id) => setLeads(leads.includes(id) ? leads.filter((v) => v !== id) : [...leads, id]);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState(null);
   const set = (k) => (e) => setForm({ ...form, [k]: e.target.value });
@@ -196,12 +204,14 @@ function MemberModal({ member, cells, onClose, onSaved }) {
     setBusy(true);
     setError(null);
     try {
-      if (member.id) await api(`${base}/members/${member.id}`, { method: 'PATCH', body: form });
-      else await api(`${base}/members`, { method: 'POST', body: form });
+      const body = teams ? { ...form, leader_team_ids: leads } : form;
+      if (member.id) await api(`${base}/members/${member.id}`, { method: 'PATCH', body });
+      else await api(`${base}/members`, { method: 'POST', body });
       toast(member.id ? '저장했어요' : `${form.name}님을 추가했어요`);
       onSaved();
       if (member.id) onClose();
       else setForm({ ...form, name: '', phone: '', birthday: '', memo: '', team_ids: [] });
+      if (!member.id) setLeads([]);
     } catch (err) {
       setError(err);
     } finally {
@@ -261,7 +271,21 @@ function MemberModal({ member, cells, onClose, onSaved }) {
         </Field>
         {teams?.length > 0 && (
           <Field label="사역팀" hint="여러 개를 고를 수 있어요.">
-            <TeamChips teams={teams} value={form.team_ids} onChange={(team_ids) => setForm({ ...form, team_ids })} />
+            <TeamChips teams={teams} value={form.team_ids} onChange={setTeams} />
+            {teams
+              .filter((t) => form.team_ids.includes(t.id))
+              .map((t) => {
+                const other = t.leader_member_id && t.leader_member_id !== member.id ? t.leader_name : null;
+                return (
+                  <label key={t.id} className="row gap-8 mt-8 small" style={{ cursor: 'pointer' }}>
+                    <input type="checkbox" checked={leads.includes(t.id)} onChange={() => toggleLead(t.id)} />
+                    <span>
+                      {t.name} 팀장
+                      {other && <span className="muted"> · 지금 팀장 {other}님 (고르면 바뀌어요)</span>}
+                    </span>
+                  </label>
+                );
+              })}
           </Field>
         )}
         <div className="grid-2">

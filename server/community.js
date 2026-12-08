@@ -384,6 +384,7 @@ communityRouter.post('/members', requireAdmin, async (req, res) => {
     m.memo,
   );
   if (req.body.team_ids !== undefined) await setMemberTeams(req.c.id, id, req.body.team_ids);
+  if (req.body.leader_team_ids !== undefined) await setMemberLeads(req.c.id, id, req.body.leader_team_ids);
   res.status(201).json(await q.get('SELECT * FROM members WHERE id = ?', id));
 });
 
@@ -531,6 +532,7 @@ communityRouter.patch('/members/:id', requireAdmin, async (req, res) => {
   );
   if (m.cell_id) await settleRequest(cur.id);
   if (req.body.team_ids !== undefined) await setMemberTeams(req.c.id, cur.id, req.body.team_ids);
+  if (req.body.leader_team_ids !== undefined) await setMemberLeads(req.c.id, cur.id, req.body.leader_team_ids);
   res.json(await q.get('SELECT * FROM members WHERE id = ?', cur.id));
 });
 
@@ -698,6 +700,32 @@ async function setMemberTeams(communityId, memberId, ids) {
         id,
       );
     }
+    await dropLeadsOutsideTeams(communityId, memberId);
+  });
+}
+
+/** A member who is no longer in a team stops being its 팀장. */
+async function dropLeadsOutsideTeams(communityId, memberId) {
+  await q.run(
+    `UPDATE teams SET leader_member_id = NULL WHERE community_id = ? AND leader_member_id = ?
+       AND id NOT IN (SELECT team_id FROM member_teams WHERE member_id = ? AND pending = 0)`,
+    communityId,
+    memberId,
+    memberId,
+  );
+}
+
+/**
+ * An admin makes the member 팀장 of exactly these teams (from 구성원 정보). Only teams the member
+ * is in count; another 팀장 of such a team is replaced.
+ */
+async function setMemberLeads(communityId, memberId, ids) {
+  if (!Array.isArray(ids)) fail(400, '팀장을 맡을 사역팀을 다시 골라 주세요.');
+  const inTeams = new Set((await q.all('SELECT team_id FROM member_teams WHERE member_id = ? AND pending = 0', memberId)).map((r) => r.team_id));
+  const leads = [...new Set(ids.map(Number))].filter((id) => inTeams.has(id));
+  await tx(async () => {
+    await q.run('UPDATE teams SET leader_member_id = NULL WHERE community_id = ? AND leader_member_id = ?', communityId, memberId);
+    for (const id of leads) await q.run('UPDATE teams SET leader_member_id = ? WHERE id = ? AND community_id = ?', memberId, id, communityId);
   });
 }
 
@@ -811,6 +839,7 @@ communityRouter.delete('/my-teams/:tid', async (req, res) => {
   const me = needLinked(req);
   const t = await own(req, 'teams', req.params.tid);
   await q.run('DELETE FROM member_teams WHERE member_id = ? AND team_id = ?', me.id, t.id);
+  await dropLeadsOutsideTeams(req.c.id, me.id);
   res.json(await myTeams(req));
 });
 
