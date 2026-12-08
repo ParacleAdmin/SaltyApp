@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { ArrowLeft, ArrowRight, Network, Pencil, Plus, Search } from 'lucide-react';
+import { ArrowLeft, ArrowRight, GripVertical, Network, Pencil, Plus, Search } from 'lucide-react';
 import { useCommunity } from '../../components/CommunityLayout.jsx';
 import { api, josa, useApi } from '../../lib.js';
 import { Button, Empty, ErrorBox, Field, Loading, Modal, PageHeader, confirmDialog, toast } from '../../components/ui.jsx';
@@ -51,6 +51,113 @@ export default function Org() {
       toast(e.message, 'error');
     }
   };
+  const unitById = new Map(units.map((u) => [u.id, u]));
+
+  /*
+   * 끌어서 옮기기 (mouse and touch alike, by pointer events): a 칸 by its handle, a 교구 by its chip or
+   * box, and the 셀·사역팀 boxes. Dropped on a 칸's middle it goes under that 칸; on its left or right
+   * edge (칸 only) beside it; on the bar above the chart, to the top.
+   */
+  const [drag, setDrag] = useState(null); // { src: { kind, id, key }, label, x, y }
+  const [over, setOver] = useState(null); // { key, id, zone: 'inside' | 'before' | 'after' }
+  const targetAt = (src, x, y) => {
+    const el = document.elementFromPoint(x, y)?.closest('[data-drop]');
+    if (!el) return null;
+    const key = el.dataset.drop;
+    if (key === 'top') return { key, zone: 'inside' };
+    const id = Number(key.slice(1));
+    if (src.kind !== 'unit') return { key, id, zone: 'inside' };
+    // Not onto itself or one of its own.
+    const mine = new Set([src.id]);
+    for (const u of units) if (mine.has(u.parent_id)) mine.add(u.id);
+    if (mine.has(id)) return null;
+    const r = el.getBoundingClientRect();
+    const f = (x - r.left) / r.width;
+    return { key, id, zone: f < 0.25 ? 'before' : f > 0.75 ? 'after' : 'inside' };
+  };
+  const autoScroll = (x, y) => {
+    const el = chartRef.current;
+    if (el) {
+      const r = el.getBoundingClientRect();
+      if (x < r.left + 40) el.scrollLeft -= 14;
+      else if (x > r.right - 40) el.scrollLeft += 14;
+    }
+    if (y < 60) window.scrollBy(0, -14);
+    else if (y > window.innerHeight - 60) window.scrollBy(0, 14);
+  };
+  const startDrag = (src, label) => (e) => {
+    if (e.button) return;
+    e.preventDefault();
+    e.stopPropagation();
+    const sx = e.clientX;
+    const sy = e.clientY;
+    let started = false;
+    let target = null;
+    const onMove = (ev) => {
+      if (!started) {
+        if (Math.hypot(ev.clientX - sx, ev.clientY - sy) < 5) return;
+        started = true;
+        document.body.classList.add('org-dragging');
+      }
+      ev.preventDefault();
+      autoScroll(ev.clientX, ev.clientY);
+      target = targetAt(src, ev.clientX, ev.clientY);
+      setDrag({ src, label, x: ev.clientX, y: ev.clientY });
+      setOver(target);
+    };
+    const onEnd = (ev) => {
+      window.removeEventListener('pointermove', onMove);
+      window.removeEventListener('pointerup', onEnd);
+      window.removeEventListener('pointercancel', onEnd);
+      document.body.classList.remove('org-dragging');
+      setDrag(null);
+      setOver(null);
+      if (started && ev.type === 'pointerup' && target) dropOn(src, target);
+    };
+    window.addEventListener('pointermove', onMove, { passive: false });
+    window.addEventListener('pointerup', onEnd);
+    window.addEventListener('pointercancel', onEnd);
+  };
+  const dropOn = async (src, t) => {
+    const top = t.key === 'top';
+    try {
+      if (src.kind === 'unit') {
+        let body;
+        if (top) body = { parent_id: null, index: (kids.get(null) || []).filter((x) => x.id !== src.id).length };
+        else if (t.zone === 'inside') body = { parent_id: t.id };
+        else {
+          const tu = unitById.get(t.id);
+          const sib = (kids.get(tu.parent_id) || []).filter((x) => x.id !== src.id);
+          body = { parent_id: tu.parent_id, index: sib.indexOf(tu) + (t.zone === 'after' ? 1 : 0) };
+        }
+        await api(`${base}/org/units/${src.id}`, { method: 'PATCH', body });
+      } else if (src.kind === 'group') {
+        const holder = units.find((u) => u.group_id === src.id);
+        if (top) {
+          if (!holder) return;
+          await api(`${base}/org/units/${holder.id}`, { method: 'PATCH', body: { group_id: null } });
+        } else {
+          if (holder?.id === t.id) return;
+          await api(`${base}/org/units/${t.id}`, { method: 'PATCH', body: { group_id: src.id } });
+        }
+      } else {
+        if ((layout[src.kind] ?? null) === (top ? null : t.id)) return;
+        await api(`${base}/org/layout`, { method: 'PUT', body: { [src.kind]: top ? null : t.id } });
+      }
+      refresh();
+    } catch (err) {
+      toast(err.message, 'error');
+    }
+  };
+  // The classes a box gets while something is dragged: the one dragged, and where it would land.
+  const dragCls = (key) => [drag?.src.key === key ? 'dragging' : '', over && over.key === key ? `drop-${over.zone}` : ''].join(' ');
+  const grip = (src, label) =>
+    canEdit && (
+      <span className="org-grip" role="button" aria-label={`${label} 끌어서 옮기기`} title="끌어서 옮기기" onPointerDown={startDrag(src, label)}>
+        <GripVertical size={16} />
+      </span>
+    );
+
   const setLayout = async (k, v) => {
     try {
       await api(`${base}/org/layout`, { method: 'PUT', body: { [k]: v ? Number(v) : null } });
@@ -75,6 +182,7 @@ export default function Org() {
   const cellItem = (c) => ({ key: `c${c.id}`, box: <CellBox cell={c} members={members || []} />, children: [] });
   const cellsOf = (gid) => (cells || []).filter((c) => (gid === null ? !c.group_id : c.group_id === gid));
   // 교구·셀 not held by a 칸, under one box where the admin put them.
+  const restTitle = `${groupLabel ? `${groupLabel}·` : ''}${cellLabel}`;
   const restItems = () => {
     const parts = groupLabel
       ? [
@@ -82,7 +190,14 @@ export default function Org() {
             .filter((g) => !linked.has(g.id))
             .map((g) => ({
               key: `g${g.id}`,
-              box: <AutoBox title={g.name} sub={`${cellLabel} ${cellsOf(g.id).length}개`} />,
+              box: (
+                <AutoBox
+                  title={g.name}
+                  sub={`${cellLabel} ${cellsOf(g.id).length}개`}
+                  grip={grip({ kind: 'group', id: g.id, key: `g${g.id}` }, g.name)}
+                  className={dragCls(`g${g.id}`)}
+                />
+              ),
               children: cellsOf(g.id).map(cellItem),
             })),
           ...cellsOf(null).map(cellItem),
@@ -90,12 +205,23 @@ export default function Org() {
       : (cells || []).map(cellItem);
     if (!parts.length) return [];
     return [
-      { key: 'cells', box: <AutoBox title={`${groupLabel ? `${groupLabel}·` : ''}${cellLabel}`} sub={`${cellLabel} 관리에 있는 그대로`} />, children: parts },
+      {
+        key: 'cells',
+        box: (
+          <AutoBox
+            title={restTitle}
+            sub={`${cellLabel} 관리에 있는 그대로`}
+            grip={grip({ kind: 'cells', key: 'cells' }, restTitle)}
+            className={dragCls('cells')}
+          />
+        ),
+        children: parts,
+      },
     ];
   };
   const teamsItem = () => ({
     key: 'teams',
-    box: <AutoBox title="사역팀" sub={`${(teams || []).length}개 팀`} />,
+    box: <AutoBox title="사역팀" sub={`${(teams || []).length}개 팀`} grip={grip({ kind: 'teams', key: 'teams' }, '사역팀')} className={dragCls('teams')} />,
     children: (teams || []).map((t) => ({ key: `t${t.id}`, box: <TeamBox team={t} members={members || []} />, children: [] })),
   });
   const unitItem = (u) => {
@@ -105,10 +231,27 @@ export default function Org() {
     return {
       key: `u${u.id}`,
       box: (
-        <div className="org-card">
+        <div className={`org-card ${dragCls(`u${u.id}`)}`} data-drop={`u${u.id}`}>
+          {grip({ kind: 'unit', id: u.id, key: `u${u.id}` }, u.name)}
           <p className="org-card-title">{u.name}</p>
           <p className="muted small">
-            {u.depth}단계{group ? ` · ${group.name}` : ''}
+            {u.depth}단계
+            {group &&
+              (canEdit ? (
+                <>
+                  {' '}
+                  <span
+                    className="org-chip"
+                    title={`끌어서 다른 칸에 연결`}
+                    onPointerDown={startDrag({ kind: 'group', id: group.id, key: `g${group.id}` }, group.name)}
+                  >
+                    <GripVertical size={12} />
+                    {group.name}
+                  </span>
+                </>
+              ) : (
+                ` · ${group.name}`
+              ))}
           </p>
           <div className="org-people">
             {u.people.map((p) => (
@@ -177,6 +320,20 @@ export default function Org() {
         <Loading />
       ) : (
         <>
+          {canEdit && (
+            <div className={`org-topdrop ${drag ? 'active' : ''} ${over?.key === 'top' ? 'on' : ''}`} data-drop={drag ? 'top' : undefined}>
+              {!drag
+                ? '⠿ 손잡이를 끌어서 옮길 수 있어요. 칸 가운데에 놓으면 그 아래로, 왼쪽·오른쪽 끝에 놓으면 옆으로 들어가요.'
+                : drag.src.kind === 'group'
+                  ? `여기에 놓으면 ${josa(groupLabel || '', '과/와')} 칸의 연결을 풀어요`
+                  : '여기에 놓으면 맨 위로 옮겨요'}
+            </div>
+          )}
+          {drag && (
+            <div className="org-ghost" style={{ left: drag.x, top: drag.y }}>
+              {drag.label}
+            </div>
+          )}
           <div className="orgchart" ref={chartRef}>
             <div className="orgchart-inner">
               <Chart items={roots} />
@@ -231,9 +388,10 @@ function Chart({ items }) {
   );
 }
 
-function AutoBox({ title, sub }) {
+function AutoBox({ title, sub, grip, className = '' }) {
   return (
-    <div className="org-card org-auto">
+    <div className={`org-card org-auto ${className}`}>
+      {grip}
       <p className="org-card-title">{title}</p>
       {sub && <p className="muted small">{sub}</p>}
     </div>

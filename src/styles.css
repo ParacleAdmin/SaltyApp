@@ -3242,3 +3242,84 @@ a.list-item:hover {
   width: 28px;
   height: 28px;
 }
+/* 조직도 끌어서 옮기기 */
+.org-card {
+  position: relative;
+}
+.org-grip {
+  position: absolute;
+  top: 4px;
+  left: 4px;
+  display: grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  border-radius: 8px;
+  color: var(--text-2);
+  cursor: grab;
+  touch-action: none;
+}
+.org-grip:hover {
+  background: var(--bg);
+  color: var(--text);
+}
+.org-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 0 6px 0 2px;
+  border-radius: 999px;
+  background: var(--primary-weak);
+  color: var(--primary);
+  cursor: grab;
+  touch-action: none;
+}
+.org-card.dragging {
+  opacity: 0.4;
+}
+.org-card.drop-inside {
+  outline: 2px solid var(--primary);
+  outline-offset: 2px;
+}
+.org-card.drop-before {
+  box-shadow: -5px 0 0 var(--primary);
+}
+.org-card.drop-after {
+  box-shadow: 5px 0 0 var(--primary);
+}
+.org-topdrop {
+  margin-bottom: 12px;
+  padding: 10px 12px;
+  border: 2px dashed transparent;
+  border-radius: 12px;
+  text-align: center;
+  font-size: 13px;
+  color: var(--text-2);
+}
+.org-topdrop.active {
+  border-color: var(--line);
+  background: var(--bg);
+}
+.org-topdrop.on {
+  border-color: var(--primary);
+  color: var(--primary);
+}
+.org-ghost {
+  position: fixed;
+  z-index: 1000;
+  pointer-events: none;
+  transform: translate(-50%, calc(-100% - 14px));
+  padding: 6px 12px;
+  border-radius: 10px;
+  background: var(--primary);
+  color: #fff;
+  font-size: 14px;
+  font-weight: 600;
+  white-space: nowrap;
+  box-shadow: var(--shadow);
+}
+body.org-dragging {
+  user-select: none;
+  -webkit-user-select: none;
+  cursor: grabbing;
+}

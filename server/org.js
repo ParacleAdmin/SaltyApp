@@ -130,12 +130,23 @@ orgRouter.post('/org/units', editOrg, async (req, res) => {
   res.status(201).json({ id });
 });
 
-/** { name?, parent_id?, group_id? (교구 whose 셀 hang under it), move?: -1 | 1 (up or down among its siblings) } */
+/**
+ * { name?, parent_id?, index? (its place among the new siblings, 0 first), group_id? (교구 whose 셀 hang
+ * under it), move?: -1 | 1 (up or down among its siblings) }
+ */
 orgRouter.patch('/org/units/:id', editOrg, async (req, res) => {
   const u = await own(req, 'org_units', req.params.id);
   await tx(async () => {
     if (req.body.name !== undefined) await q.run('UPDATE org_units SET name = ? WHERE id = ?', await unitName(req, req.body.name, u.id), u.id);
-    if (req.body.parent_id !== undefined) {
+    if (req.body.index !== undefined) {
+      // Put it at this place among the children of parent_id (or of its own parent): 0 is the first.
+      const parentId = req.body.parent_id !== undefined ? await parentFor(req, req.body.parent_id, u.id) : u.parent_id;
+      const siblings = (await orgTree(req.c.id)).filter((x) => x.parent_id === parentId && x.id !== u.id);
+      const at = Math.max(0, Math.min(siblings.length, Number.isInteger(req.body.index) ? req.body.index : siblings.length));
+      siblings.splice(at, 0, u);
+      await q.run('UPDATE org_units SET parent_id = ? WHERE id = ?', parentId, u.id);
+      for (const [k, s] of siblings.entries()) await q.run('UPDATE org_units SET sort = ? WHERE id = ?', k, s.id);
+    } else if (req.body.parent_id !== undefined) {
       const parentId = await parentFor(req, req.body.parent_id, u.id);
       if (parentId !== u.parent_id) await q.run('UPDATE org_units SET parent_id = ?, sort = ? WHERE id = ?', parentId, await nextSort(req, parentId), u.id);
     }
