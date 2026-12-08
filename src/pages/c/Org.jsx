@@ -377,11 +377,8 @@ function UnitSelect({ units, value, onChange, exclude, topLabel = '맨 위' }) {
 
 /** A tree drawn top-down: each item is { key, box, children }. */
 function Chart({ items }) {
-  // Four or more 셀·팀 side by side would stretch far: they wrap in rows of up to four.
-  const leaves = items.length >= 4 && items.every((it) => !it.children.length);
-  const cols = leaves ? Math.ceil(items.length / Math.ceil(items.length / 4)) : 0;
   return (
-    <ul className={leaves ? 'org-leaves' : undefined} style={leaves ? { gridTemplateColumns: `repeat(${cols}, auto)` } : undefined}>
+    <ul>
       {items.map((it) => (
         <li key={it.key}>
           {it.box}
@@ -445,7 +442,7 @@ function CellBox({ cell, members }) {
     <div className="org-card org-auto org-leaf">
       <p className="org-card-title">{cell.name}</p>
       <p className="muted small">리더 {cell.leader_name || '미지정'}</p>
-      <div className="org-people">{people.map((m) => m.name).join(', ') || <span className="muted">구성원 없음</span>}</div>
+      <div className="org-people">{people.length ? people.map((m) => <span key={m.id}>{m.name}</span>) : <span className="muted">구성원 없음</span>}</div>
     </div>
   );
 }
@@ -456,7 +453,7 @@ function TeamBox({ team, members }) {
     <div className="org-card org-auto org-leaf">
       <p className="org-card-title">{team.name}</p>
       <p className="muted small">팀장 {team.leader_name || '미지정'}</p>
-      <div className="org-people">{people.map((m) => m.name).join(', ') || <span className="muted">팀원 없음</span>}</div>
+      <div className="org-people">{people.length ? people.map((m) => <span key={m.id}>{m.name}</span>) : <span className="muted">팀원 없음</span>}</div>
     </div>
   );
 }

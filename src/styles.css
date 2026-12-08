@@ -3225,9 +3225,6 @@ a.list-item:hover {
   display: flex;
   flex-direction: column;
 }
-.org-leaf .org-people {
-  display: block;
-}
 .org-people b {
   color: var(--primary);
   font-weight: 600;
@@ -3323,29 +3320,6 @@ body.org-dragging {
   -webkit-user-select: none;
   cursor: grabbing;
 }
-/* Many 셀·팀 under one box: a grid of cards inside one frame instead of one long row. */
-.orgchart ul.org-leaves {
-  display: grid;
-  gap: 8px;
-  justify-content: center;
-  margin-top: 20px;
-  padding: 10px;
-  border: 1px dashed #cdd3da;
-  border-radius: 14px;
-}
-.orgchart ul.org-leaves::before {
-  top: -21px;
-}
-.orgchart ul.org-leaves > li {
-  padding: 0;
-}
-.orgchart ul.org-leaves > li::before,
-.orgchart ul.org-leaves > li::after {
-  display: none;
-}
-.orgchart ul.org-leaves .org-card.org-leaf {
-  height: 100%;
-}
 /* 조직도에 없는 사람 */
 .org-unplaced {
   display: flex;
@@ -3361,17 +3335,14 @@ body.org-dragging {
 .org-unplaced-box .org-people {
   display: block;
 }
-/* A 칸's people side by side (wrapping), so a 칸 with many stays low. */
+/* A 칸's people on one line, side by side; a 셀's or 팀's people one under another. */
 .org-card:not(.org-auto) {
-  max-width: 280px;
+  max-width: none;
 }
 .org-card:not(.org-auto) .org-people {
   flex-direction: row;
-  flex-wrap: wrap;
   justify-content: center;
-  gap: 0 8px;
-}
-.org-card:not(.org-auto) .org-people > span {
+  gap: 0 10px;
   white-space: nowrap;
 }
 /* 칸 편집: the people in their order */
