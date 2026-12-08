@@ -1,131 +1,225 @@
 import { useMemo, useState } from 'react';
-import { Search, Users } from 'lucide-react';
+import { ChevronDown, ChevronRight, LayoutGrid, List, MapPin, Search, Tag, UserPlus, Users } from 'lucide-react';
 import { useCommunity } from '../../components/CommunityLayout.jsx';
 import { useApi } from '../../lib.js';
-import { Badge, Empty, ErrorBox, Loading, PageHeader } from '../../components/ui.jsx';
+import { Badge, Button, Empty, ErrorBox, Loading, PageHeader } from '../../components/ui.jsx';
 
 /** '1999-03-12' → '1999.03.12', '03-12' → '03.12'. */
 const birthdayText = (b) => (b ? b.replaceAll('-', '.') : '');
+const byName = (a, b) => a.localeCompare(b, 'ko', { numeric: true });
+const NEW_FAMILY = '새가족';
 
-/** 구성원: everyone of the community in one table (이름 · 생년월일 · 교구 · 소속 · 사역팀 · 태그). */
+/**
+ * 구성원: everyone of the community in one table (이름 · 생년월일 · 교구 · 소속 · 사역팀 · 태그).
+ * The list on the left picks the view: everyone, 새가족 only, or grouped by 교구 / 소속 / 역할.
+ */
 export default function People() {
   const { base, cellLabel, community } = useCommunity();
   const groupLabel = community.group_label;
   const { data: members, error, loading, reload } = useApi(`${base}/members`);
   const { data: cells } = useApi(`${base}/cells`);
   const { data: teams } = useApi(`${base}/teams`);
+  const [view, setView] = useState('all');
   const [q, setQ] = useState('');
-  const [group, setGroup] = useState('');
   const [team, setTeam] = useState('');
+  const [closed, setClosed] = useState(() => new Set());
 
   const cellById = useMemo(() => new Map((cells || []).map((c) => [c.id, c])), [cells]);
   const teamById = useMemo(() => new Map((teams || []).map((t) => [t.id, t.name])), [teams]);
-  const groups = useMemo(
-    () => [...new Set((cells || []).map((c) => c.group_name).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'ko', { numeric: true })),
-    [cells],
+
+  const people = useMemo(
+    () =>
+      (members || [])
+        .map((m) => {
+          const cell = cellById.get(m.cell_id);
+          return {
+            ...m,
+            groupName: cell?.group_name || '',
+            cellName: cell?.name || m.cell_name || '',
+            teamNames: (m.team_ids || []).map((id) => teamById.get(id)).filter(Boolean),
+          };
+        })
+        .sort((a, b) => byName(a.groupName || '힣', b.groupName || '힣') || byName(a.cellName || '힣', b.cellName || '힣') || byName(a.name, b.name)),
+    [members, cellById, teamById],
   );
+
+  // The views on the left, with their counts.
+  const views = useMemo(() => {
+    const distinct = (f) => new Set(people.map(f).filter(Boolean)).size;
+    return [
+      { key: 'all', label: '전체', icon: List, count: `${people.length}` },
+      { key: 'new', label: NEW_FAMILY, icon: UserPlus, count: `${people.filter((m) => m.position === NEW_FAMILY).length}` },
+      groupLabel && { key: 'group', label: groupLabel, icon: MapPin, count: `${distinct((m) => m.groupName)}개`, grouped: true },
+      { key: 'cell', label: '소속', icon: LayoutGrid, count: `${distinct((m) => m.cell_id)}개`, grouped: true },
+      { key: 'position', label: '역할', icon: Tag, count: `${distinct((m) => m.position)}개`, grouped: true },
+    ].filter(Boolean);
+  }, [people, groupLabel]);
+  const current = views.find((v) => v.key === view) || views[0];
 
   const rows = useMemo(() => {
     const word = q.trim();
-    return (members || [])
-      .map((m) => {
-        const cell = cellById.get(m.cell_id);
-        return {
-          ...m,
-          groupName: cell?.group_name || '',
-          cellName: cell?.name || m.cell_name || '',
-          teamNames: (m.team_ids || []).map((id) => teamById.get(id)).filter(Boolean),
-        };
-      })
-      .filter((m) => !group || m.groupName === group)
+    return people
+      .filter((m) => current.key !== 'new' || m.position === NEW_FAMILY)
       .filter((m) => !team || (m.team_ids || []).includes(Number(team)))
-      .filter((m) => !word || [m.name, m.groupName, m.cellName, ...m.teamNames].some((t) => t.includes(word)))
-      .sort(
-        (a, b) =>
-          (a.groupName || '힣').localeCompare(b.groupName || '힣', 'ko', { numeric: true }) ||
-          (a.cellName || '힣').localeCompare(b.cellName || '힣', 'ko', { numeric: true }) ||
-          a.name.localeCompare(b.name, 'ko'),
-      );
-  }, [members, cellById, teamById, q, group, team]);
+      .filter((m) => !word || [m.name, m.groupName, m.cellName, m.position || '', ...m.teamNames].some((t) => t.includes(word)));
+  }, [people, current.key, q, team]);
+
+  // Grouped views: [{ key, title, rows }], the "none" group last.
+  const sections = useMemo(() => {
+    if (!current.grouped) return null;
+    const positions = community.positions || [];
+    const keyOf = {
+      group: (m) => m.groupName,
+      cell: (m) => m.cell_id || '',
+      position: (m) => m.position || '',
+    }[current.key];
+    const titleOf = {
+      group: (m) => m.groupName || `${groupLabel} 없음`,
+      cell: (m) => (m.cell_id ? (groupLabel && m.groupName ? `${m.groupName} · ${m.cellName}` : m.cellName) : '미배정'),
+      position: (m) => m.position || '역할 없음',
+    }[current.key];
+    const map = new Map();
+    for (const m of rows) {
+      const k = keyOf(m);
+      if (!map.has(k)) map.set(k, { key: `${current.key}:${k}`, none: !k, title: titleOf(m), rows: [] });
+      map.get(k).rows.push(m);
+    }
+    const order = (s) => (current.key === 'position' ? positions.indexOf(s.title) : -1);
+    return [...map.values()].sort((a, b) => a.none - b.none || (current.key === 'position' ? order(a) - order(b) : 0) || byName(a.title, b.title));
+  }, [rows, current, community.positions, groupLabel]);
+
+  const toggle = (key) =>
+    setClosed((s) => {
+      const n = new Set(s);
+      n.has(key) ? n.delete(key) : n.add(key);
+      return n;
+    });
+  const allClosed = sections?.length > 0 && sections.every((s) => closed.has(s.key));
+  const toggleAll = () => setClosed(allClosed ? new Set() : new Set(sections.map((s) => s.key)));
+
+  const cols = groupLabel ? 6 : 5; // 이름 · 생년월일 · (교구) · 소속 · 사역팀 · 태그
+  const row = (m) => (
+    <tr key={m.id}>
+      <td className="sticky-col strong">{m.name}</td>
+      <td className="num">{birthdayText(m.birthday) || <span className="muted">-</span>}</td>
+      {groupLabel && <td>{m.groupName || <span className="muted">-</span>}</td>}
+      <td>{m.cellName || <span className="muted">-</span>}</td>
+      <td>
+        {m.teamNames.length ? (
+          <div className="row gap-4 wrap">
+            {m.teamNames.map((n) => (
+              <Badge key={n}>{n}</Badge>
+            ))}
+          </div>
+        ) : (
+          <span className="muted">-</span>
+        )}
+      </td>
+      <td>
+        <span className="muted">-</span>
+      </td>
+    </tr>
+  );
 
   return (
-    <div className="page">
-      <PageHeader title="구성원" sub={`공동체 사람들을 ${groupLabel ? `${groupLabel}·` : ''}${cellLabel}별로 한눈에 봐요.`} />
-      <div className="toolbar">
-        <div className="search">
-          <Search size={17} />
-          <input className="input" value={q} onChange={(e) => setQ(e.target.value)} placeholder={`이름, ${cellLabel}, 사역팀으로 찾기`} />
-        </div>
-      </div>
-      {groupLabel && groups.length > 0 && (
-        <div className="chips mb-12">
-          {['', ...groups].map((g) => (
-            <button key={g || 'all'} className={`chip ${group === g ? 'active' : ''}`} onClick={() => setGroup(g)}>
-              {g || '전체'}
+    <div className="page page-wide">
+      <PageHeader title="구성원" sub={`공동체 사람들을 한눈에 보고 ${groupLabel ? `${groupLabel}·` : ''}${cellLabel}·역할별로 묶어 봐요.`} />
+      <div className="people-layout">
+        <nav className="people-nav" aria-label="구성원 보기">
+          {views.map((v) => (
+            <button key={v.key} type="button" className={`people-nav-item ${current.key === v.key ? 'active' : ''}`} onClick={() => setView(v.key)}>
+              <v.icon size={17} />
+              <span className="grow">{v.label}</span>
+              <span className="people-nav-count">{v.count}</span>
+              {v.grouped && <ChevronRight size={15} className="people-nav-arrow" />}
             </button>
           ))}
-        </div>
-      )}
-      {members && (
-        <div className="row between mb-12">
-          <span className="muted small">{rows.length}명</span>
-          {teams?.length > 0 && (
-            <select className="select input-sm" style={{ width: 'auto' }} value={team} onChange={(e) => setTeam(e.target.value)} aria-label="사역팀으로 보기">
-              <option value="">사역팀 전체</option>
-              {teams.map((t) => (
-                <option key={t.id} value={t.id}>
-                  {t.name}
-                </option>
-              ))}
-            </select>
+        </nav>
+
+        <div className="people-main">
+          <div className="toolbar">
+            <div className="search">
+              <Search size={17} />
+              <input className="input" value={q} onChange={(e) => setQ(e.target.value)} placeholder={`이름, ${cellLabel}, 역할, 사역팀으로 찾기`} />
+            </div>
+            {teams?.length > 0 && (
+              <select className="select" style={{ width: 'auto' }} value={team} onChange={(e) => setTeam(e.target.value)} aria-label="사역팀으로 보기">
+                <option value="">사역팀 전체</option>
+                {teams.map((t) => (
+                  <option key={t.id} value={t.id}>
+                    {t.name}
+                  </option>
+                ))}
+              </select>
+            )}
+          </div>
+
+          <div className="row between mb-12">
+            <div>
+              <h2 className="people-title">{current.grouped ? `${current.label}별` : current.label}</h2>
+              {members && (
+                <p className="muted small">
+                  {rows.length}명{sections ? ` · ${current.label} ${sections.filter((s) => !s.none).length}개` : ''}
+                </p>
+              )}
+            </div>
+            {sections?.length > 0 && (
+              <Button size="sm" variant="secondary" onClick={toggleAll}>
+                {allClosed ? '모두 펼치기' : '모두 접기'}
+              </Button>
+            )}
+          </div>
+
+          <ErrorBox error={error} onRetry={reload} />
+          {!members ? (
+            loading && <Loading />
+          ) : !rows.length ? (
+            <Empty
+              icon={Users}
+              title={!members.length ? '아직 명부에 사람이 없어요' : current.key === 'new' && !q && !team ? '새가족이 없어요' : '찾는 사람이 없어요'}
+            >
+              {current.key === 'new' && !q && !team && `명부에서 역할을 '${NEW_FAMILY}'로 정한 사람이 여기에 모여요.`}
+            </Empty>
+          ) : (
+            <div className="table-wrap">
+              <table className="table">
+                <thead>
+                  <tr>
+                    <th className="sticky-col">이름</th>
+                    <th>생년월일</th>
+                    {groupLabel && <th>{groupLabel}</th>}
+                    <th>소속</th>
+                    <th>사역팀</th>
+                    <th>태그</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {sections
+                    ? sections.map((s) => <Section key={s.key} section={s} cols={cols} open={!closed.has(s.key)} onToggle={() => toggle(s.key)} row={row} />)
+                    : rows.map(row)}
+                </tbody>
+              </table>
+            </div>
           )}
         </div>
-      )}
-      <ErrorBox error={error} onRetry={reload} />
-      {!members ? (
-        loading && <Loading />
-      ) : !rows.length ? (
-        <Empty icon={Users} title={members.length ? '찾는 사람이 없어요' : '아직 명부에 사람이 없어요'} />
-      ) : (
-        <div className="table-wrap">
-          <table className="table">
-            <thead>
-              <tr>
-                <th className="sticky-col">이름</th>
-                <th>생년월일</th>
-                {groupLabel && <th>{groupLabel}</th>}
-                <th>소속</th>
-                <th>사역팀</th>
-                <th>태그</th>
-              </tr>
-            </thead>
-            <tbody>
-              {rows.map((m) => (
-                <tr key={m.id}>
-                  <td className="sticky-col strong">{m.name}</td>
-                  <td className="num">{birthdayText(m.birthday) || <span className="muted">-</span>}</td>
-                  {groupLabel && <td>{m.groupName || <span className="muted">-</span>}</td>}
-                  <td>{m.cellName || <span className="muted">-</span>}</td>
-                  <td>
-                    {m.teamNames.length ? (
-                      <div className="row gap-4 wrap">
-                        {m.teamNames.map((n) => (
-                          <Badge key={n}>{n}</Badge>
-                        ))}
-                      </div>
-                    ) : (
-                      <span className="muted">-</span>
-                    )}
-                  </td>
-                  <td>
-                    <span className="muted">-</span>
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      )}
+      </div>
     </div>
+  );
+}
+
+function Section({ section, cols, open, onToggle, row }) {
+  return (
+    <>
+      <tr className="group-row">
+        <td colSpan={cols}>
+          <button type="button" className="group-toggle" onClick={onToggle} aria-expanded={open}>
+            {open ? <ChevronDown size={16} /> : <ChevronRight size={16} />}
+            <span className={section.none ? 'muted' : ''}>{section.title}</span>
+            <span className="muted small">{section.rows.length}명</span>
+          </button>
+        </td>
+      </tr>
+      {open && section.rows.map(row)}
+    </>
   );
 }

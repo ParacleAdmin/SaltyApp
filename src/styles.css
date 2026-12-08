@@ -2949,3 +2949,103 @@ a.list-item:hover {
   flex: 1;
   padding: 10px 14px;
 }
+
+/* ---------- 구성원: views on the left, grouped table on the right ---------- */
+.people-layout {
+  display: grid;
+  gap: 16px;
+}
+.people-main {
+  min-width: 0;
+}
+.people-nav {
+  display: flex;
+  gap: 6px;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+.people-nav-item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  border: 1px solid var(--line);
+  background: var(--surface);
+  border-radius: 999px;
+  padding: 6px 14px;
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--text-2);
+  white-space: nowrap;
+  text-align: left;
+  cursor: pointer;
+}
+.people-nav-item.active {
+  background: var(--text);
+  border-color: var(--text);
+  color: #fff;
+}
+.people-nav-count {
+  font-size: 12px;
+  color: var(--text-3);
+}
+.people-nav-item.active .people-nav-count {
+  color: rgba(255, 255, 255, 0.7);
+}
+.people-nav-arrow {
+  display: none;
+}
+@media (min-width: 900px) {
+  .people-layout {
+    grid-template-columns: 200px minmax(0, 1fr);
+    align-items: start;
+  }
+  .people-nav {
+    flex-direction: column;
+    gap: 2px;
+    position: sticky;
+    top: 24px;
+  }
+  .people-nav-item {
+    border: none;
+    background: none;
+    border-radius: 10px;
+    padding: 10px 12px;
+    font-size: 15px;
+  }
+  .people-nav-item:hover {
+    background: var(--line-2);
+  }
+  .people-nav-item.active {
+    background: var(--primary-weak);
+    color: var(--primary);
+  }
+  .people-nav-item.active .people-nav-count {
+    color: var(--primary);
+  }
+  .people-nav-arrow {
+    display: block;
+    color: var(--text-3);
+  }
+}
+.people-title {
+  font-size: 18px;
+  font-weight: 800;
+}
+.table .group-row td {
+  background: var(--surface-2);
+  padding: 0;
+}
+.group-toggle {
+  position: sticky;
+  left: 0;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 12px;
+  font-weight: 700;
+  font-size: 14px;
+  color: var(--text);
+  background: none;
+  border: none;
+  cursor: pointer;
+}
