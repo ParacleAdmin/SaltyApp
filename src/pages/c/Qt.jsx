@@ -284,7 +284,10 @@ function QtEditor({ date, qt, onClose, onSaved }) {
     <Modal title={`${fmtDate(date)} 큐티`} onClose={onClose}>
       <form onSubmit={submit}>
         <ErrorBox error={error} />
-        <Field label={`이미지 · ${images.length}장`} hint={`카드뉴스처럼 순서대로 넘겨 보여요. ${MAX_IMAGES}장까지 올릴 수 있어요.`}>
+        <Field
+          label={`이미지 · ${images.length}장`}
+          hint={`카드뉴스처럼 순서대로 넘겨 보여요. 파일을 여기로 끌어다 놓아도 되고, 파일 이름 순서(1, 2, 3 …)로 올라가요. 이미지를 끌어서 순서를 바꿀 수 있어요. ${MAX_IMAGES}장까지예요.`}
+        >
           <ImagePicker images={images} onChange={setImages} busy={uploading} setBusy={setUploading} />
         </Field>
         <Field label="본문" required hint="홈 화면과 주간 달력에 보여요.">
@@ -407,14 +410,24 @@ function Viewer({ images, start, onClose }) {
   );
 }
 
-/** Picking a 큐티's pictures: each goes up as soon as it is chosen; arrows set the order. */
+/**
+ * Picking a 큐티's pictures, chosen or dropped from the computer: each goes up as soon as it comes,
+ * in file name order (1.png, 2.png …). Arrows or dragging a picture onto another set the order.
+ */
 function ImagePicker({ images, onChange, busy, setBusy }) {
   const { base } = useCommunity();
   const fileRef = useRef(null);
   const [progress, setProgress] = useState('');
-  const pick = async (e) => {
+  const [fileOver, setFileOver] = useState(false); // files dragged over from the computer
+  const [moving, setMoving] = useState(null); // the picture being dragged to another place
+  const pick = (e) => {
     const all = [...e.target.files];
     e.target.value = '';
+    add(all);
+  };
+  const add = async (list) => {
+    const all = list.filter((f) => f.type.startsWith('image/')).sort((a, b) => a.name.localeCompare(b.name, 'ko', { numeric: true }));
+    if (!all.length) return toast('이미지 파일만 올릴 수 있어요.', 'error');
     const room = MAX_IMAGES - images.length;
     if (all.length > room) toast(`이미지는 ${MAX_IMAGES}장까지예요. 앞의 ${Math.max(room, 0)}장만 올려요.`, 'error');
     const files = all.slice(0, Math.max(room, 0));
@@ -441,10 +454,50 @@ function ImagePicker({ images, onChange, busy, setBusy }) {
     [n[i], n[i + d]] = [n[i + d], n[i]];
     onChange(n);
   };
+  const moveTo = (from, to) => {
+    if (from == null || from === to) return;
+    const n = [...images];
+    const [x] = n.splice(from, 1);
+    n.splice(to, 0, x);
+    onChange(n);
+  };
+  const hasFiles = (e) => [...e.dataTransfer.types].includes('Files');
   return (
-    <div className="img-picks">
+    <div
+      className={`img-picks ${fileOver ? 'file-over' : ''}`}
+      onDragOver={(e) => {
+        if (!hasFiles(e) || busy) return;
+        e.preventDefault();
+        e.dataTransfer.dropEffect = 'copy';
+        setFileOver(true);
+      }}
+      onDragLeave={(e) => !e.currentTarget.contains(e.relatedTarget) && setFileOver(false)}
+      onDrop={(e) => {
+        if (!hasFiles(e)) return;
+        e.preventDefault();
+        setFileOver(false);
+        if (!busy) add([...e.dataTransfer.files]);
+      }}
+    >
       {images.map((u, i) => (
-        <div key={u + i} className="img-pick">
+        <div
+          key={u + i}
+          className={`img-pick ${moving === i ? 'moving' : ''}`}
+          draggable={!busy}
+          onDragStart={(e) => {
+            setMoving(i);
+            e.dataTransfer.effectAllowed = 'move';
+            e.dataTransfer.setData('text/plain', String(i));
+          }}
+          onDragEnd={() => setMoving(null)}
+          onDragOver={(e) => moving != null && e.preventDefault()}
+          onDrop={(e) => {
+            if (moving == null) return;
+            e.preventDefault();
+            moveTo(moving, i);
+            setMoving(null);
+          }}
+        >
           <img src={u} alt={`${i + 1}번째 이미지`} />
           <span className="img-pick-no">{i + 1}</span>
           <div className="img-pick-tools">
@@ -458,6 +511,7 @@ function ImagePicker({ images, onChange, busy, setBusy }) {
         <button type="button" className="img-pick img-pick-add" onClick={() => fileRef.current?.click()} disabled={busy}>
           <ImagePlus size={22} />
           <span>{busy ? `올리는 중 ${progress}` : '이미지 추가'}</span>
+          {!busy && <span className="img-pick-sub">또는 끌어다 놓기</span>}
         </button>
       )}
       <input ref={fileRef} type="file" accept="image/*" multiple hidden onChange={pick} />

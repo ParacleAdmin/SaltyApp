@@ -3649,6 +3649,22 @@ button.slide {
   width: 28px;
   height: 26px;
 }
+.img-picks.file-over {
+  outline: 2px dashed var(--primary);
+  outline-offset: 4px;
+  border-radius: 12px;
+  background: var(--primary-weak);
+}
+.img-pick[draggable='true'] {
+  cursor: grab;
+}
+.img-pick.moving {
+  opacity: 0.4;
+}
+.img-pick-sub {
+  font-size: 11.5px;
+  color: var(--text-3);
+}
 .img-pick-add {
   display: flex;
   flex-direction: column;
