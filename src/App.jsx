@@ -28,6 +28,7 @@ import Members from './pages/c/Members.jsx';
 import Cells from './pages/c/Cells.jsx';
 import Finance from './pages/c/Finance.jsx';
 import Settings from './pages/c/Settings.jsx';
+import Access from './pages/c/Access.jsx';
 import More from './pages/c/More.jsx';
 
 function Root() {
@@ -43,7 +44,14 @@ export default function App() {
       <Route path="/" element={<Root />} />
       <Route path="/login" element={<Login />} />
       <Route path="/signup" element={<Signup />} />
-      <Route path="/signup/complete" element={<RequireAuth allowIncomplete><CompleteSignup /></RequireAuth>} />
+      <Route
+        path="/signup/complete"
+        element={
+          <RequireAuth allowIncomplete>
+            <CompleteSignup />
+          </RequireAuth>
+        }
+      />
       <Route path="/find-id" element={<FindId />} />
       <Route path="/forgot-password" element={<ForgotPassword />} />
       <Route path="/reset-password" element={<ResetPassword />} />
@@ -54,11 +62,46 @@ export default function App() {
       <Route path="/privacy" element={<PolicyPage kind="privacy" />} />
       <Route path="/join/:code" element={<Join />} />
       <Route path="/b/:slug" element={<PublicBulletin />} />
-      <Route path="/start" element={<RequireAuth><Start /></RequireAuth>} />
-      <Route path="/checkin/:token" element={<RequireAuth><Checkin /></RequireAuth>} />
-      <Route path="/me" element={<RequireAuth><Me /></RequireAuth>} />
-      <Route path="/operator" element={<RequireAuth><Operator /></RequireAuth>} />
-      <Route path="/c/:cid" element={<RequireAuth><CommunityLayout /></RequireAuth>}>
+      <Route
+        path="/start"
+        element={
+          <RequireAuth>
+            <Start />
+          </RequireAuth>
+        }
+      />
+      <Route
+        path="/checkin/:token"
+        element={
+          <RequireAuth>
+            <Checkin />
+          </RequireAuth>
+        }
+      />
+      <Route
+        path="/me"
+        element={
+          <RequireAuth>
+            <Me />
+          </RequireAuth>
+        }
+      />
+      <Route
+        path="/operator"
+        element={
+          <RequireAuth>
+            <Operator />
+          </RequireAuth>
+        }
+      />
+      <Route
+        path="/c/:cid"
+        element={
+          <RequireAuth>
+            <CommunityLayout />
+          </RequireAuth>
+        }
+      >
         <Route index element={<Home />} />
         <Route path="people" element={<People />} />
         <Route path="attendance" element={<Attendance />} />
@@ -75,6 +118,7 @@ export default function App() {
         <Route path="members" element={<Members />} />
         <Route path="cells" element={<Cells />} />
         <Route path="finance" element={<Finance />} />
+        <Route path="access" element={<Access />} />
         <Route path="settings" element={<Settings />} />
         <Route path="more" element={<More />} />
       </Route>

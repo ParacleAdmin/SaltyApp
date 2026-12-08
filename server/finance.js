@@ -5,7 +5,7 @@ import { fail, int, isDate, localDate, required, saveImage, str } from './util.j
 
 /* Mounted under /api/c/:cid (community already loaded). */
 export const financeRouter = Router({ mergeParams: true });
-// 재정: seeing and changing follow 공동체 설정 > 권한 (admins only by default).
+// 재정: seeing and changing follow 관리 > 권한 (admins only by default).
 financeRouter.use(['/finance', '/budgets'], async (req, _res, next) => {
   const action = req.method === 'GET' ? 'view' : 'edit';
   if (!(await can(req, 'finance', action))) fail(403, action === 'edit' ? '바꿀 권한이 없어요.' : '볼 권한이 없어요.');

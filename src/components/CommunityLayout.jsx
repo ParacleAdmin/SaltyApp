@@ -16,6 +16,7 @@ import {
   Newspaper,
   Plus,
   Settings,
+  ShieldCheck,
   UserRound,
   Users,
   Wallet,
@@ -41,10 +42,11 @@ export function navItems(ctx) {
     { to: `${base}/calendar`, label: '일정', icon: CalendarDays, group: 'main' },
     { to: `${base}/day`, label: '하루 일정', icon: CalendarClock, group: 'main' },
     { to: `${base}/bulletins`, label: '주보', icon: Newspaper, group: 'main' },
-    // 명부 · 구성원 · 셀 관리 · 재정 follow 공동체 설정 > 권한.
+    // 명부 · 구성원 · 셀 관리 · 재정 follow 관리 > 권한.
     me.can.members.view && { to: `${base}/members`, label: '명부', icon: Users, group: 'manage' },
     me.can.cells.view && { to: `${base}/cells`, label: `${cellLabel} 관리`, icon: LayoutGrid, group: 'manage' },
     me.can.finance.view && { to: `${base}/finance`, label: '재정', icon: Wallet, group: 'manage' },
+    me.isAdmin && { to: `${base}/access`, label: '권한', icon: ShieldCheck, group: 'manage' },
     me.isAdmin && { to: `${base}/settings`, label: '공동체 설정', icon: Settings, group: 'manage' },
   ].filter(Boolean);
   return items;

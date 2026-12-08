@@ -8,7 +8,7 @@ import { Badge, Button, Empty, ErrorBox, Field, Loading, Modal, PageHeader, Segm
 export default function Cells() {
   const { base, cellLabel, community, me, reload: reloadCommunity } = useCommunity();
   const groupLabel = community.group_label;
-  // Without 편집 권한 the page only shows (공동체 설정 > 권한).
+  // Without 편집 권한 the page only shows (관리 > 권한).
   const canEdit = me.can.cells.edit;
   const open = (fn) => (canEdit ? fn : undefined);
   const [archived, setArchived] = useState(false);

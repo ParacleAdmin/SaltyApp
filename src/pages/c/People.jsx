@@ -22,7 +22,7 @@ export default function People() {
     <div className="page">
       <PageHeader title="구성원" />
       <Empty icon={Users} title="볼 권한이 없어요">
-        관리자가 공동체 설정의 권한에서 정한 사람에게만 열려 있는 화면이에요.
+        관리자가 권한 메뉴에서 정한 사람에게만 열려 있는 화면이에요.
       </Empty>
     </div>
   );

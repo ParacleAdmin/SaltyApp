@@ -43,7 +43,7 @@ export default function Finance() {
 
 function Ledger() {
   const { base, me } = useCommunity();
-  const canEdit = me.can.finance.edit; // 공동체 설정 > 권한
+  const canEdit = me.can.finance.edit; // 관리 > 권한
   const [month, setMonth] = useState(today().slice(0, 7));
   const { data, error, loading, reload } = useApi(`${base}/finance?month=${month}`);
   const { data: budgets } = useApi(`${base}/budgets?year=${month.slice(0, 4)}`);

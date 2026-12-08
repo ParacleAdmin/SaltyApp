@@ -27,7 +27,7 @@ export default function Settings() {
 
   return (
     <div className="page">
-      <PageHeader title="공동체 설정" sub={me.isAdmin ? '공동체 정보, 참여 방식, 사역팀·역할·단·태그, 권한을 관리해요.' : '이 공동체에서 나갈 수 있어요.'} />
+      <PageHeader title="공동체 설정" sub={me.isAdmin ? '공동체 정보, 참여 방식, 사역팀·역할·단·태그를 관리해요.' : '이 공동체에서 나갈 수 있어요.'} />
       {me.isAdmin && (
         <>
           <InfoForm community={community} onSaved={() => (reload(), refresh())} />
@@ -36,7 +36,6 @@ export default function Settings() {
           <NamesCard kind="positions" onChanged={reload} />
           <NamesCard kind="units" onChanged={reload} />
           <NamesCard kind="tags" onChanged={reload} />
-          <AccessCard key={JSON.stringify(community.access)} community={community} onSaved={reload} />
           <InviteCard community={community} onChanged={reload} />
           <UsersCard me={user} />
         </>
@@ -226,7 +225,7 @@ const LEVEL_KINDS = { position: '역할', unit: '단', tag: '태그' };
  * 권한: 단계 in order (highest first), each made of a 역할, 단 or 태그, or the 셀 리더; then for each
  * menu, down to which 단계 people may see it and edit it. Admins can always do everything.
  */
-function AccessCard({ community, onSaved }) {
+export function AccessCard({ community, onSaved }) {
   const { base, cellLabel } = useCommunity();
   const [levels, setLevels] = useState(() => community.access.levels.map((l) => ({ ...l })));
   const [menus, setMenus] = useState(() => JSON.parse(JSON.stringify(community.access.menus)));
@@ -292,7 +291,7 @@ function AccessCard({ community, onSaved }) {
 
   return (
     <div className="card">
-      <p className="card-title">권한</p>
+      <p className="card-title">단계와 메뉴</p>
       <p className="muted mt-4">
         위에 있는 단계일수록 높아요. 메뉴마다 어느 단계까지 보고 바꿀 수 있는지 정해요. 관리자는 언제나 모든 메뉴를 보고 바꿀 수 있고, 바꿀 수 있는 사람은 볼
         수도 있어요.
