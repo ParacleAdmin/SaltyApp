@@ -3130,12 +3130,17 @@ a.list-item:hover {
   display: inline-block;
   min-width: 100%;
 }
-/* The 사역팀 chart may rise over the empty part of the one above: only its boxes catch the pointer. */
-.orgchart-lift,
-.orgchart-lift .orgchart-inner {
+/* 묶음 stand where they are put; one may reach over the empty part of another, so only boxes catch the pointer. */
+.org-canvas-inner {
+  position: relative;
+  min-width: 100%;
+}
+.org-block {
+  position: absolute;
+  width: max-content;
   pointer-events: none;
 }
-.orgchart-lift .org-card {
+.org-block .org-card {
   pointer-events: auto;
 }
 .orgchart ul {

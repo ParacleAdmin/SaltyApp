@@ -26,54 +26,41 @@ export default function Org() {
   // A chart wider than the screen opens at its middle, where the top 칸 is.
   const chartRef = useRef(null);
   const ready = !!(data && cells && members && teams && (groups || !groupLabel));
-  useEffect(() => {
-    const el = chartRef.current;
-    if (ready && el) el.scrollLeft = (el.scrollWidth - el.clientWidth) / 2;
-  }, [ready]);
+  const units = data?.units || [];
+  const layout = data?.layout || { cells: null, teams: null, pos: null };
 
   /*
-   * The 사역팀 drawn on their own below the chart rise into the empty space above them, as far as the
-   * chart's boxes in the same columns allow, while the space below still clears the chart's longest
-   * column. A chart wider than the screen scrolls sideways, so then they stay below it.
+   * 묶음: each 칸 at the top with all under it, the 교구·셀 and the 사역팀 when they hang under no 칸.
+   * Each stands where the admin dragged it (layout.pos, by its top box), or else is laid out by itself
+   * (placeBlocks). The chart is measured after every render and the 묶음 placed from that.
    */
-  const teamsRef = useRef(null);
+  const [localPos, setLocalPos] = useState(null); // put at a drop, until the saved layout comes back
+  useEffect(() => setLocalPos(null), [data]);
+  const pos = localPos || layout.pos || null;
+  const [place, setPlace] = useState(null); // { at: { key: anchor }, boxes: { key: { left, top } }, width, height }
+  const geoRef = useRef({});
+  const [, setTick] = useState(0);
+  const roRef = useRef(null);
   useLayoutEffect(() => {
-    const main = chartRef.current;
-    const el = teamsRef.current;
-    if (!main || !el) return;
-    const fit = () => {
-      el.style.marginTop = '';
-      el.style.marginBottom = '';
-      const cards = (box) => [...box.querySelectorAll('.org-card')].map((c) => c.getBoundingClientRect());
-      const mine = cards(el);
-      if (!mine.length || main.scrollWidth > main.clientWidth + 1 || el.scrollWidth > el.clientWidth + 1) return;
-      const left = Math.min(...mine.map((r) => r.left)) - 24;
-      const right = Math.max(...mine.map((r) => r.right)) + 24;
-      const top = Math.min(...mine.map((r) => r.top));
-      const bottom = Math.max(...mine.map((r) => r.bottom));
-      const above = cards(main).filter((r) => r.right > left && r.left < right);
-      const mainBottom = main.getBoundingClientRect().bottom;
-      const floor = above.length ? Math.max(...above.map((r) => r.bottom)) : main.getBoundingClientRect().top;
-      const lift = top - (floor + 40);
-      if (lift <= 0) return;
-      const m0 = parseFloat(getComputedStyle(el).marginTop) || 0;
-      el.style.marginTop = `${m0 - lift}px`;
-      const short = mainBottom + 16 - (bottom - lift);
-      if (short > 0) el.style.marginBottom = `${short}px`;
-    };
-    fit();
-    const ro = new ResizeObserver(fit);
-    ro.observe(main.firstElementChild || main);
-    if (el.firstElementChild) ro.observe(el.firstElementChild);
-    window.addEventListener('resize', fit);
-    return () => {
-      ro.disconnect();
-      window.removeEventListener('resize', fit);
-    };
+    const canvas = chartRef.current;
+    if (!canvas) return;
+    if (!roRef.current) roRef.current = new ResizeObserver(() => setTick((t) => t + 1));
+    roRef.current.observe(canvas);
+    for (const b of canvas.querySelectorAll('[data-block]')) roRef.current.observe(b);
+    const geo = measureBlocks(canvas);
+    geoRef.current = geo;
+    const next = placeBlocks(geo, pos || {}, canvas.clientWidth, canEdit);
+    setPlace((cur) => (JSON.stringify(cur) === JSON.stringify(next) ? cur : next));
   });
-
-  const units = data?.units || [];
-  const layout = data?.layout || { cells: null, teams: null };
+  useEffect(() => () => roRef.current?.disconnect(), []);
+  // A chart wider than the screen opens at its middle.
+  const centered = useRef(false);
+  useEffect(() => {
+    const el = chartRef.current;
+    if (!ready || !place || !el || centered.current) return;
+    centered.current = true;
+    el.scrollLeft = (el.scrollWidth - el.clientWidth) / 2;
+  }, [ready, place]);
   const kids = useMemo(() => {
     const m = new Map();
     for (const u of units) {
@@ -127,6 +114,9 @@ export default function Org() {
     e.stopPropagation();
     const sx = e.clientX;
     const sy = e.clientY;
+    // Where on its box it was grabbed, from the middle of the box's top edge.
+    const cr = e.currentTarget.closest('.org-card')?.getBoundingClientRect();
+    const off = cr ? { x: sx - (cr.left + cr.width / 2), y: sy - cr.top } : { x: 0, y: 0 };
     let started = false;
     let target = null;
     const onMove = (ev) => {
@@ -148,14 +138,74 @@ export default function Org() {
       document.body.classList.remove('org-dragging');
       setDrag(null);
       setOver(null);
-      if (started && ev.type === 'pointerup' && target) dropOn(src, target);
+      if (started && ev.type === 'pointerup') {
+        if (target) dropOn(src, target);
+        else dropFree(src, ev.clientX, ev.clientY, off);
+      }
     };
     window.addEventListener('pointermove', onMove, { passive: false });
     window.addEventListener('pointerup', onEnd);
     window.addEventListener('pointercancel', onEnd);
   };
+  const blockKey = (src) => (src.kind === 'unit' ? `u${src.id}` : src.kind);
+  const savePos = (next) => api(`${base}/org/layout`, { method: 'PUT', body: { pos: next && Object.keys(next).length ? next : null } });
+  /*
+   * Dropped on empty space in the chart: the 묶음 stands there (a 칸, 교구·셀 or 사역팀 under another 칸
+   * comes loose first). Every 묶음 keeps where it stands now, and one dropped onto another moves down
+   * until it is clear.
+   */
+  const dropFree = async (src, cx, cy, off) => {
+    const canvas = chartRef.current;
+    const inner = canvas?.firstElementChild;
+    if (!inner || !place || src.kind === 'group') return;
+    const r = canvas.getBoundingClientRect();
+    if (cx < r.left || cx > r.right || cy < r.top || cy > r.bottom) return;
+    const key = blockKey(src);
+    const ir = inner.getBoundingClientRect();
+    const a = { x: Math.round(cx - ir.left - place.ox - off.x), y: Math.round(cy - ir.top - place.oy - off.y) };
+    const geo = geoRef.current;
+    if (geo[key]) {
+      const others = Object.keys(place.at)
+        .filter((k) => k !== key && geo[k])
+        .flatMap((k) => cardsAt(geo[k], place.at[k]));
+      a.y = Math.round(lowest(geo[key], a.x, a.y, others));
+    }
+    const next = { ...place.at, [key]: a };
+    setLocalPos(next);
+    try {
+      if (src.kind === 'unit' && unitById.get(src.id)?.parent_id) await api(`${base}/org/units/${src.id}`, { method: 'PATCH', body: { parent_id: null } });
+      if (src.kind !== 'unit' && layout[src.kind] != null) await api(`${base}/org/layout`, { method: 'PUT', body: { [src.kind]: null } });
+      await savePos(next);
+      refresh();
+    } catch (err) {
+      setLocalPos(null);
+      toast(err.message, 'error');
+    }
+  };
+  const resetPos = async () => {
+    if (
+      !(await confirmDialog('조직도를 자동 정렬할까요?', { okText: '자동 정렬', detail: '끌어서 놓은 자리가 모두 지워지고, 묶음이 처음처럼 저절로 놓여요.' }))
+    )
+      return;
+    try {
+      await savePos(null);
+      refresh();
+    } catch (err) {
+      toast(err.message, 'error');
+    }
+  };
   const dropOn = async (src, t) => {
     const top = t.key === 'top';
+    // Sent back to its own place, a 묶음 no longer keeps where it stood.
+    if (top && pos?.[blockKey(src)]) {
+      const { [blockKey(src)]: _gone, ...rest } = pos;
+      try {
+        await savePos(rest);
+      } catch (err) {
+        toast(err.message, 'error');
+        return;
+      }
+    }
     try {
       if (src.kind === 'unit') {
         let body;
@@ -308,8 +358,11 @@ export default function Org() {
       ],
     };
   };
-  // 사역팀 not put under a 칸 stand on their own below the rest, under the 셀.
-  const roots = [...(kids.get(null) || []).map(unitItem), ...(layout.cells == null ? restItems() : [])];
+  const blocks = [
+    ...(kids.get(null) || []).map(unitItem),
+    ...(layout.cells == null ? restItems() : []),
+    ...(layout.teams == null && (teams || []).length ? [teamsItem()] : []),
+  ];
 
   return (
     <div className="page page-wide" style={{ maxWidth: 1600 }}>
@@ -317,14 +370,21 @@ export default function Org() {
         title="조직도"
         sub={
           canEdit
-            ? '칸을 누르면 사람과 직책을 정해요. ⠿ 손잡이를 끌어 칸 가운데에 놓으면 그 아래로, 왼쪽·오른쪽 끝에 놓으면 옆으로 들어가요.'
+            ? '칸을 누르면 사람과 직책을 정해요. ⠿ 손잡이를 끌어 칸 가운데에 놓으면 그 아래로, 왼쪽·오른쪽 끝에 놓으면 옆으로 들어가고, 빈 곳에 놓으면 그 자리에 놓여요.'
             : '칸에 있는 사람과 직책이에요.'
         }
         actions={
           canEdit && (
-            <Button size="sm" icon={Plus} onClick={() => setEditing({ parent_id: null })}>
-              칸 만들기
-            </Button>
+            <>
+              {layout.pos && (
+                <Button size="sm" variant="secondary" onClick={resetPos}>
+                  자동 정렬
+                </Button>
+              )}
+              <Button size="sm" icon={Plus} onClick={() => setEditing({ parent_id: null })}>
+                칸 만들기
+              </Button>
+            </>
           )
         }
       />
@@ -356,18 +416,22 @@ export default function Org() {
               <span className="org-role org-role-deputy">부{cellLabel}장</span>
             </p>
           )}
-          <div className="orgchart" ref={chartRef}>
-            <div className="orgchart-inner">
-              <Chart items={roots} />
+          <div className="orgchart org-canvas" ref={chartRef}>
+            <div className="org-canvas-inner" style={{ width: place?.width, height: place?.height ?? 0 }}>
+              {blocks.map((b) => (
+                <div
+                  key={b.key}
+                  data-block={b.key}
+                  className="org-block"
+                  style={place?.boxes[b.key] ? { left: place.boxes[b.key].left, top: place.boxes[b.key].top } : { visibility: 'hidden' }}
+                >
+                  <div className="orgchart-inner">
+                    <Chart items={[b]} />
+                  </div>
+                </div>
+              ))}
             </div>
           </div>
-          {layout.teams == null && (
-            <div className="orgchart orgchart-lift mt-16" ref={teamsRef}>
-              <div className="orgchart-inner">
-                <Chart items={[teamsItem()]} />
-              </div>
-            </div>
-          )}
           {!units.length && canEdit && <p className="muted small mt-8">칸 만들기로 회장단, 총무단 같은 칸을 만들어 보세요.</p>}
           {members && cells && teams && <Unplaced members={members} cells={cells} teams={teams} groups={groupLabel ? groups || [] : []} />}
         </>
@@ -430,6 +494,88 @@ function UnitSelect({ units, value, onChange, exclude, topLabel = '맨 위' }) {
 }
 
 /** A tree drawn top-down: each item is { key, box, children }. */
+const GAP = 24; // between 묶음 side by side
+const MX = 20; // the least room beside a box of another 묶음
+const MY = 28; // and above or below it
+
+/** Each 묶음 as drawn: its size, its boxes, and its anchor (the middle of the top box's top edge). */
+function measureBlocks(canvas) {
+  const geo = {};
+  for (const b of canvas.querySelectorAll('[data-block]')) {
+    const br = b.getBoundingClientRect();
+    const cards = [...b.querySelectorAll('.org-card')].map((c) => {
+      const r = c.getBoundingClientRect();
+      return { x: r.left - br.left, y: r.top - br.top, w: r.width, h: r.height };
+    });
+    if (!cards.length) continue;
+    geo[b.dataset.block] = { w: br.width, h: br.height, ax: cards[0].x + cards[0].w / 2, ay: cards[0].y, cards };
+  }
+  return geo;
+}
+
+/** The boxes of a 묶음 standing at anchor a, as { l, t, r, b }. */
+function cardsAt(g, a) {
+  return g.cards.map((c) => {
+    const l = a.x - g.ax + c.x;
+    const t = a.y - g.ay + c.y;
+    return { l, t, r: l + c.w, b: t + c.h };
+  });
+}
+
+/** The highest anchor y, from y on, where a 묶음 at x touches none of the given boxes. */
+function lowest(g, x, y, others) {
+  const hits = (yy) => cardsAt(g, { x, y: yy }).some((c) => others.some((o) => c.l < o.r + MX && c.r > o.l - MX && c.t < o.b + MY && c.b > o.t - MY));
+  const tries = [y, ...others.map((o) => o.b + MY).filter((v) => v > y)].sort((p, q) => p - q);
+  for (const t of tries) if (!hits(t)) return t;
+  return Math.max(y, ...others.map((o) => o.b + MY));
+}
+
+/**
+ * Where each 묶음 stands. Those the admin placed stand there; the rest go side by side along the top
+ * (right of the placed ones), and the 사역팀 below them in the middle, as high as the boxes above
+ * allow. The whole is centred when narrower than the screen.
+ */
+function placeBlocks(geo, pos, width, room) {
+  const keys = Object.keys(geo);
+  const at = {};
+  const boxes = [];
+  const put = (k, a) => {
+    at[k] = { x: Math.round(a.x), y: Math.round(a.y) };
+    boxes.push(...cardsAt(geo[k], at[k]));
+  };
+  for (const k of keys) if (pos[k]) put(k, pos[k]);
+  const placed = Object.keys(at);
+  let x = placed.length ? Math.max(...placed.map((k) => at[k].x - geo[k].ax + geo[k].w)) + GAP : 0;
+  const top = placed.length ? Math.min(...placed.map((k) => at[k].y)) : 0;
+  for (const k of keys) {
+    if (at[k] || k === 'teams') continue;
+    const ax = x + geo[k].ax;
+    put(k, { x: ax, y: lowest(geo[k], ax, top, boxes) });
+    x += geo[k].w + GAP;
+  }
+  if (geo.teams && !at.teams) {
+    const ks = Object.keys(at);
+    const l = ks.length ? Math.min(...ks.map((k) => at[k].x - geo[k].ax)) : 0;
+    const r = ks.length ? Math.max(...ks.map((k) => at[k].x - geo[k].ax + geo[k].w)) : geo.teams.w;
+    const below = ks.length ? Math.max(...ks.map((k) => at[k].y + geo[k].cards[0].h)) + 40 : 0;
+    const ax = (l + r) / 2;
+    put('teams', { x: ax, y: lowest(geo.teams, ax, below, boxes) });
+  }
+  const ks = Object.keys(at);
+  if (!ks.length) return { at, boxes: {}, ox: 0, oy: 0, width, height: 0 };
+  const lefts = ks.map((k) => at[k].x - geo[k].ax);
+  const tops = ks.map((k) => at[k].y - geo[k].ay);
+  const minL = Math.min(...lefts);
+  const minT = Math.min(...tops);
+  const span = Math.max(...ks.map((k, i) => lefts[i] + geo[k].w)) - minL;
+  const ox = Math.round(-minL + Math.max(0, (width - span) / 2));
+  const oy = Math.round(-minT);
+  const out = {};
+  ks.forEach((k, i) => (out[k] = { left: Math.round(lefts[i] + ox), top: Math.round(tops[i] + oy) }));
+  const bottom = Math.max(...ks.map((k, i) => tops[i] + geo[k].h)) - minT;
+  return { at, boxes: out, ox, oy, width: Math.round(Math.max(width, span)), height: Math.round(bottom + (room ? 120 : 0)) };
+}
+
 function Chart({ items }) {
   return (
     <ul>

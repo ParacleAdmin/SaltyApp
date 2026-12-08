@@ -75,7 +75,8 @@ function reachOf(v) {
 
 /**
  * A community's 권한, checked and filled in: { menus, layout }. layout says under which 칸 the
- * 교구·셀 and the 사역팀 hang in the 조직도 (null: at the top).
+ * 교구·셀 and the 사역팀 hang in the 조직도 (null: at the top), and pos where the admin put each
+ * 묶음 standing on its own (see orgPositions; null: laid out by itself).
  */
 export function accessOf(c) {
   let raw = null;
@@ -94,7 +95,22 @@ export function accessOf(c) {
     }
   }
   const unitId = (v) => (Number.isInteger(v) && v > 0 ? v : null);
-  return { menus, layout: { cells: unitId(raw?.layout?.cells), teams: unitId(raw?.layout?.teams) } };
+  return { menus, layout: { cells: unitId(raw?.layout?.cells), teams: unitId(raw?.layout?.teams), pos: orgPositions(raw?.layout?.pos) } };
+}
+
+/**
+ * Where each 묶음 of the 조직도 stands: { key: { x, y } } with key u<칸 id>, cells or teams, and x, y
+ * the middle of its top box's top edge in pixels. Anything else is dropped; none at all is null.
+ */
+export function orgPositions(v) {
+  if (!v || typeof v !== 'object' || Array.isArray(v)) return null;
+  const out = {};
+  for (const [k, p] of Object.entries(v).slice(0, 500)) {
+    if (!/^(u\d{1,12}|cells|teams)$/.test(k) || !p || !Number.isFinite(p.x) || !Number.isFinite(p.y)) continue;
+    const near = (n) => Math.max(-100000, Math.min(100000, Math.round(n)));
+    out[k] = { x: near(p.x), y: near(p.y) };
+  }
+  return Object.keys(out).length ? out : null;
 }
 
 /** The 조직도's 칸 in tree order (parents first, siblings by sort) with their depth (top = 1). */

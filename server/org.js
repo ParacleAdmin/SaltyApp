@@ -1,6 +1,6 @@
 import { Router } from 'express';
 import { q, tx } from './db.js';
-import { accessOf, orgTree, own, requireCan } from './access.js';
+import { accessOf, orgPositions, orgTree, own, requireCan } from './access.js';
 import { fail, required, str } from './util.js';
 
 /*
@@ -208,13 +208,17 @@ orgRouter.put('/org/units/:id/members', editOrg, async (req, res) => {
   res.json({ ok: true });
 });
 
-/** Under which 칸 the 교구·셀 and the 사역팀 hang: { cells, teams } (null: at the top). */
+/**
+ * Under which 칸 the 교구·셀 and the 사역팀 hang: { cells, teams } (null: at the top), and pos, where
+ * each 묶음 stands (null: laid out by itself again).
+ */
 orgRouter.put('/org/layout', editOrg, async (req, res) => {
   const access = accessOf(req.c);
   for (const k of ['cells', 'teams']) {
     if (req.body[k] === undefined) continue;
     access.layout[k] = req.body[k] ? (await own(req, 'org_units', req.body[k])).id : null;
   }
+  if (req.body.pos !== undefined) access.layout.pos = orgPositions(req.body.pos);
   await q.run('UPDATE communities SET access = ? WHERE id = ?', JSON.stringify(access), req.c.id);
   res.json(access.layout);
 });
