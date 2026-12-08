@@ -19,6 +19,19 @@ export function TeamChips({ teams, value, onChange, disabled }) {
   );
 }
 
+/** Toggle chips for picking names from a list, such as 단 or 태그 (several allowed). */
+function NameChips({ names, value, onChange }) {
+  const toggle = (n) => onChange(value.includes(n) ? value.filter((v) => v !== n) : [...value, n]);
+  return (
+    <div className="chips wrap">
+      {names.map((n) => (
+        <button type="button" key={n} className={`chip ${value.includes(n) ? 'active' : ''}`} onClick={() => toggle(n)}>
+          {n}
+        </button>
+      ))}
+    </div>
+  );
+}
 
 export default function Members() {
   const { base, me, cellLabel, community, reload: reloadCommunity } = useCommunity();
@@ -153,8 +166,7 @@ export default function Members() {
                     )}
                   </div>
                   <div className="list-sub">
-                    {[cellOf(m), m.phone, m.birthday && `🎂 ${m.birthday.slice(-5).replace('-', '/')}`].filter(Boolean).join(' · ') ||
-                      `${cellLabel} 미배정`}
+                    {[cellOf(m), m.phone, m.birthday && `🎂 ${m.birthday.slice(-5).replace('-', '/')}`].filter(Boolean).join(' · ') || `${cellLabel} 미배정`}
                   </div>
                 </div>
                 {m.phone && (
@@ -184,7 +196,11 @@ function MemberModal({ member, cells, onClose, onSaved }) {
     cell_id: member.cell_id || '',
     memo: member.memo || '',
     team_ids: member.team_ids || [],
+    units: member.units || [],
+    tags: member.tags || [],
   });
+  const units = community.units || [];
+  const tags = community.tags || [];
   const { data: teams } = useApi(`${base}/teams`);
   // 팀장 of which teams: from the teams list until the admin changes it here.
   const [picked, setLeads] = useState(null);
@@ -209,7 +225,7 @@ function MemberModal({ member, cells, onClose, onSaved }) {
       toast(member.id ? '저장했어요' : `${form.name}님을 추가했어요`);
       onSaved();
       if (member.id) onClose();
-      else setForm({ ...form, name: '', phone: '', birthday: '', memo: '', team_ids: [] });
+      else setForm({ ...form, name: '', phone: '', birthday: '', memo: '', team_ids: [], units: [], tags: [] });
       if (!member.id) setLeads([]);
     } catch (err) {
       setError(err);
@@ -224,7 +240,13 @@ function MemberModal({ member, cells, onClose, onSaved }) {
     onClose();
   };
   const remove = async () => {
-    if (!(await confirmDialog(`${member.name}님을 명부에서 삭제할까요?`, { danger: true, okText: '삭제', detail: '출석 기록도 함께 삭제돼요. 기록을 남기려면 보관을 이용하세요.' })))
+    if (
+      !(await confirmDialog(`${member.name}님을 명부에서 삭제할까요?`, {
+        danger: true,
+        okText: '삭제',
+        detail: '출석 기록도 함께 삭제돼요. 기록을 남기려면 보관을 이용하세요.',
+      }))
+    )
       return;
     try {
       await api(`${base}/members/${member.id}`, { method: 'DELETE' });
@@ -268,6 +290,11 @@ function MemberModal({ member, cells, onClose, onSaved }) {
             ))}
           </div>
         </Field>
+        {units.length > 0 && (
+          <Field label="단" hint="여러 개를 고를 수 있어요.">
+            <NameChips names={units} value={form.units} onChange={(v) => setForm({ ...form, units: v })} />
+          </Field>
+        )}
         {teams?.length > 0 && (
           <Field label="사역팀" hint="여러 개를 고를 수 있어요.">
             <TeamChips teams={teams} value={form.team_ids} onChange={setTeams} />
@@ -287,9 +314,21 @@ function MemberModal({ member, cells, onClose, onSaved }) {
               })}
           </Field>
         )}
+        {tags.length > 0 && (
+          <Field label="태그" hint="여러 개를 붙일 수 있어요. 셀리더·팀장은 자동으로 붙어요.">
+            <NameChips names={tags} value={form.tags} onChange={(v) => setForm({ ...form, tags: v })} />
+          </Field>
+        )}
         <div className="grid-2">
           <Field label="연락처">
-            <input className="input" type="tel" inputMode="tel" value={form.phone} onChange={(e) => setForm({ ...form, phone: formatPhone(e.target.value) })} placeholder="010-0000-0000" />
+            <input
+              className="input"
+              type="tel"
+              inputMode="tel"
+              value={form.phone}
+              onChange={(e) => setForm({ ...form, phone: formatPhone(e.target.value) })}
+              placeholder="010-0000-0000"
+            />
           </Field>
           <Field label="생일" hint="2010-03-15 또는 03-15">
             <input className="input" value={form.birthday} onChange={set('birthday')} placeholder="YYYY-MM-DD" />
@@ -298,7 +337,12 @@ function MemberModal({ member, cells, onClose, onSaved }) {
         <Field label="성별">
           <div className="chips">
             {['남', '여'].map((g) => (
-              <button type="button" key={g} className={`chip ${form.gender === g ? 'active' : ''}`} onClick={() => setForm({ ...form, gender: form.gender === g ? '' : g })}>
+              <button
+                type="button"
+                key={g}
+                className={`chip ${form.gender === g ? 'active' : ''}`}
+                onClick={() => setForm({ ...form, gender: form.gender === g ? '' : g })}
+              >
                 {g}
               </button>
             ))}
@@ -338,10 +382,7 @@ function ImportModal({ onClose, onDone }) {
   const [error, setError] = useState(null);
   const fileRef = useRef(null);
 
-  const picked = useMemo(
-    () => withoutDuplicates((sheets || []).filter((s) => !off.has(s.name)).flatMap((s) => s.rows)),
-    [sheets, off],
-  );
+  const picked = useMemo(() => withoutDuplicates((sheets || []).filter((s) => !off.has(s.name)).flatMap((s) => s.rows)), [sheets, off]);
   const rows = picked.rows;
 
   const show = (next) => {
@@ -355,7 +396,8 @@ function ImportModal({ onClose, onDone }) {
     e.target.value = '';
     if (!f) return;
     setError(null);
-    if (/\.xls$/i.test(f.name)) return setError(new Error('예전 엑셀 파일(.xls)은 읽을 수 없어요. 엑셀에서 "다른 이름으로 저장 → Excel 통합 문서(.xlsx)"로 저장해 올려 주세요.'));
+    if (/\.xls$/i.test(f.name))
+      return setError(new Error('예전 엑셀 파일(.xls)은 읽을 수 없어요. 엑셀에서 "다른 이름으로 저장 → Excel 통합 문서(.xlsx)"로 저장해 올려 주세요.'));
     setFileName(f.name);
     setText('');
     if (/\.xlsx$/i.test(f.name)) {
@@ -408,16 +450,21 @@ function ImportModal({ onClose, onDone }) {
   // The 셀 as the server will name it (see importCells in server/community.js).
   const sheetsOfCell = new Map();
   for (const r of rows) if (r.cell) sheetsOfCell.set(r.cell, (sheetsOfCell.get(r.cell) || new Set()).add(r.group || ''));
-  const clashing = new Set([...sheetsOfCell.values()].filter((s) => s.size > 1).flatMap((s) => [...s]).filter(Boolean));
+  const clashing = new Set(
+    [...sheetsOfCell.values()]
+      .filter((s) => s.size > 1)
+      .flatMap((s) => [...s])
+      .filter(Boolean),
+  );
   const cellShown = (r) =>
     !r.cell ? '' : community.group_label && r.group ? `${r.group} · ${r.cell}` : clashing.has(r.group) ? `${r.group} ${r.cell}` : r.cell;
   return (
     <Modal title="명부 가져오기" onClose={onClose} wide>
       <ErrorBox error={error} />
       <p className="muted mb-12">
-        엑셀 파일(.xlsx)이나 CSV 파일을 올리거나, 엑셀에서 표를 복사해 붙여 넣으세요. <b>이름(성명), 연락처, 생년월일, 성별, {cellLabel}</b> 칸을 가져와요. 위쪽에
-        제목이나 날짜 줄이 있어도 괜찮고, 시트가 여러 개면 모두 읽어요. 없는 {josa(cellLabel, '은/는')} 새로 만들고, 이미 명부에 있는 사람은 {josa(cellLabel, '이/가')} 비어 있을 때만
-        채워요. 한 번에 1,000명까지 가능해요. 역할은 가져온 뒤 앱에서 정해 주세요.
+        엑셀 파일(.xlsx)이나 CSV 파일을 올리거나, 엑셀에서 표를 복사해 붙여 넣으세요. <b>이름(성명), 연락처, 생년월일, 성별, {cellLabel}</b> 칸을 가져와요.
+        위쪽에 제목이나 날짜 줄이 있어도 괜찮고, 시트가 여러 개면 모두 읽어요. 없는 {josa(cellLabel, '은/는')} 새로 만들고, 이미 명부에 있는 사람은{' '}
+        {josa(cellLabel, '이/가')} 비어 있을 때만 채워요. 한 번에 1,000명까지 가능해요. 역할은 가져온 뒤 앱에서 정해 주세요.
       </p>
       <input ref={fileRef} type="file" accept=".xlsx,.xls,.csv,.txt,.tsv" hidden onChange={onFile} />
       <div className="row gap-8 mb-12 wrap">
@@ -427,7 +474,12 @@ function ImportModal({ onClose, onDone }) {
         <Button
           variant="ghost"
           icon={Download}
-          onClick={() => downloadCsv('명부_양식.csv', [['이름', '연락처', '생일', '성별', cellLabel], ['홍길동', '010-1234-5678', '2010-03-15', '남', `1${cellLabel}`]])}
+          onClick={() =>
+            downloadCsv('명부_양식.csv', [
+              ['이름', '연락처', '생일', '성별', cellLabel],
+              ['홍길동', '010-1234-5678', '2010-03-15', '남', `1${cellLabel}`],
+            ])
+          }
         >
           양식 받기
         </Button>

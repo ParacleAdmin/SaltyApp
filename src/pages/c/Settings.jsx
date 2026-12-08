@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import QRCode from 'qrcode';
-import { Copy, LogOut, Plus, QrCode, RefreshCw, Tag, Users } from 'lucide-react';
+import { Copy, Hash, Layers, LogOut, Plus, QrCode, RefreshCw, Tag, Users } from 'lucide-react';
 import { useAuth } from '../../auth.jsx';
 import { useCommunity } from '../../components/CommunityLayout.jsx';
 import { api, appUrl, copyText, josa, useApi } from '../../lib.js';
@@ -15,8 +15,7 @@ export default function Settings() {
   const navigate = useNavigate();
 
   const leave = async () => {
-    if (!(await confirmDialog(`'${community.name}' 공동체에서 나갈까요?`, { danger: true, okText: '나가기', detail: '명부 기록은 공동체에 남아요.' })))
-      return;
+    if (!(await confirmDialog(`'${community.name}' 공동체에서 나갈까요?`, { danger: true, okText: '나가기', detail: '명부 기록은 공동체에 남아요.' }))) return;
     try {
       await api(`${base}/leave`, { method: 'POST' });
       await refresh();
@@ -28,13 +27,15 @@ export default function Settings() {
 
   return (
     <div className="page">
-      <PageHeader title="공동체 설정" sub={me.isAdmin ? '공동체 정보, 참여 방식, 사역팀·역할, 권한을 관리해요.' : '이 공동체에서 나갈 수 있어요.'} />
+      <PageHeader title="공동체 설정" sub={me.isAdmin ? '공동체 정보, 참여 방식, 사역팀·역할·단·태그, 권한을 관리해요.' : '이 공동체에서 나갈 수 있어요.'} />
       {me.isAdmin && (
         <>
           <InfoForm community={community} onSaved={() => (reload(), refresh())} />
           <JoinForm community={community} onSaved={reload} />
           <TeamsCard />
-          <PositionsCard onChanged={reload} />
+          <NamesCard kind="positions" onChanged={reload} />
+          <NamesCard kind="units" onChanged={reload} />
+          <NamesCard kind="tags" onChanged={reload} />
           <InviteCard community={community} onChanged={reload} />
           <UsersCard me={user} />
         </>
@@ -176,7 +177,11 @@ function JoinForm({ community, onSaved }) {
           ))}
         </div>
       </Field>
-      {pick === 'cell' && <p className="muted small mb-16">{cellLabel}마다 '참여할 때 고를 수 있게' 켜고 끌 수 있어요 ({cellLabel} 관리 → {cellLabel} 편집).</p>}
+      {pick === 'cell' && (
+        <p className="muted small mb-16">
+          {cellLabel}마다 '참여할 때 고를 수 있게' 켜고 끌 수 있어요 ({cellLabel} 관리 → {cellLabel} 편집).
+        </p>
+      )}
       <Button type="submit" loading={busy}>
         저장
       </Button>
@@ -196,12 +201,15 @@ function TeamsCard() {
           사역팀 만들기
         </Button>
       </div>
-      <p className="muted mt-4">구성원이 내 정보에서 가입 신청을 하면 팀장(팀장이 없으면 관리자)이 홈에서 승인해요. 관리자는 명부의 구성원 정보에서 바로 넣을 수도 있어요.</p>
+      <p className="muted mt-4">
+        구성원이 내 정보에서 가입 신청을 하면 팀장(팀장이 없으면 관리자)이 홈에서 승인해요. 관리자는 명부의 구성원 정보에서 바로 넣을 수도 있어요.
+      </p>
       <ErrorBox error={error} onRetry={reload} />
       <div className="row gap-8 wrap mt-12">
         {(data || []).map((t) => (
           <button key={t.id} type="button" className="tag-btn" onClick={() => setEditing(t)}>
-            <Users size={12} /> {t.name} · {t.leader_name ? `팀장 ${t.leader_name} · ` : ''}{t.member_count}명
+            <Users size={12} /> {t.name} · {t.leader_name ? `팀장 ${t.leader_name} · ` : ''}
+            {t.member_count}명
           </button>
         ))}
         {data && !data.length && <p className="muted small">아직 사역팀이 없어요. 예) 찬양팀, 미디어팀, 새가족팀</p>}
@@ -211,10 +219,35 @@ function TeamsCard() {
   );
 }
 
-/** 역할 (사역자, 교사 …) that admins give members on 명부. */
-function PositionsCard({ onChanged }) {
+/** The name lists admins keep here: 역할 (one per member), 단 and 태그 (several per member). */
+const NAME_LISTS = {
+  positions: {
+    title: '역할',
+    icon: Tag,
+    help: '명부의 구성원 정보에서 고르는 역할이에요. 이름을 바꾸면 그 역할을 가진 사람도 함께 바뀌어요.',
+    example: '예) 사역자, 교사, 임원',
+    placeholder: '예) 임원',
+  },
+  units: {
+    title: '단',
+    icon: Layers,
+    help: '회장단·총무단처럼 셀과 함께 속하는 모임이에요. 구성원 정보에서 여러 개 고를 수 있고, 구성원 페이지의 소속에 셀과 같이 보여요.',
+    example: '예) 회장단, 1교구 총무단',
+    placeholder: '예) 회장단',
+  },
+  tags: {
+    title: '태그',
+    icon: Hash,
+    help: '회장·총무·군입대처럼 사람에게 붙이는 표시예요. 구성원 정보에서 여러 개 붙일 수 있어요. 셀리더와 팀장은 셀·사역팀에 정한 대로 자동으로 붙어요.',
+    example: '예) 회장, 총무, 부셀리더, 군입대',
+    placeholder: '예) 총무',
+  },
+};
+
+function NamesCard({ kind, onChanged }) {
   const { base } = useCommunity();
-  const { data, error, reload, setData } = useApi(`${base}/positions`);
+  const cfg = NAME_LISTS[kind];
+  const { data, error, reload, setData } = useApi(`${base}/${kind}`);
   const [editing, setEditing] = useState(null);
   const saved = (list) => {
     setData(list);
@@ -223,29 +256,34 @@ function PositionsCard({ onChanged }) {
   return (
     <div className="card">
       <div className="row between">
-        <p className="card-title">역할</p>
+        <p className="card-title">{cfg.title}</p>
         <Button size="sm" variant="secondary" icon={Plus} onClick={() => setEditing({})}>
-          역할 만들기
+          {cfg.title} 만들기
         </Button>
       </div>
-      <p className="muted mt-4">명부의 구성원 정보에서 고르는 역할이에요. 이름을 바꾸면 그 역할을 가진 사람도 함께 바뀌어요.</p>
+      <p className="muted mt-4">{cfg.help}</p>
       <ErrorBox error={error} onRetry={reload} />
       <div className="row gap-8 wrap mt-12">
         {(data || []).map((p) => (
           <button key={p.name} type="button" className="tag-btn" onClick={() => setEditing(p)}>
-            <Tag size={12} /> {p.name} · {p.count}명
+            <cfg.icon size={12} /> {p.name} · {p.count}명
           </button>
         ))}
-        {data && !data.length && <p className="muted small">역할이 없어요. 예) 사역자, 교사, 임원</p>}
+        {data && !data.length && (
+          <p className="muted small">
+            {josa(cfg.title, '이/가')} 없어요. {cfg.example}
+          </p>
+        )}
       </div>
-      {editing && <PositionModal position={editing} onClose={() => setEditing(null)} onSaved={saved} />}
+      {editing && <NameModal kind={kind} item={editing} onClose={() => setEditing(null)} onSaved={saved} />}
     </div>
   );
 }
 
-function PositionModal({ position, onClose, onSaved }) {
+function NameModal({ kind, item, onClose, onSaved }) {
   const { base } = useCommunity();
-  const [name, setName] = useState(position.name || '');
+  const cfg = NAME_LISTS[kind];
+  const [name, setName] = useState(item.name || '');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState(null);
   const submit = async (e) => {
@@ -253,9 +291,9 @@ function PositionModal({ position, onClose, onSaved }) {
     setBusy(true);
     setError(null);
     try {
-      const list = position.name
-        ? await api(`${base}/positions`, { method: 'PATCH', body: { from: position.name, to: name } })
-        : await api(`${base}/positions`, { method: 'POST', body: { name } });
+      const list = item.name
+        ? await api(`${base}/${kind}`, { method: 'PATCH', body: { from: item.name, to: name } })
+        : await api(`${base}/${kind}`, { method: 'POST', body: { name } });
       toast('저장했어요');
       onSaved(list);
       onClose();
@@ -265,26 +303,26 @@ function PositionModal({ position, onClose, onSaved }) {
     }
   };
   const remove = async () => {
-    const detail = position.count ? `${position.count}명의 역할이 비워져요.` : undefined;
-    if (!(await confirmDialog(`'${position.name}' 역할을 삭제할까요?`, { danger: true, okText: '삭제', detail }))) return;
+    const detail = item.count ? (kind === 'positions' ? `${item.count}명의 역할이 비워져요.` : `${item.count}명에게서 빠져요.`) : undefined;
+    if (!(await confirmDialog(`'${item.name}' ${josa(cfg.title, '을/를')} 삭제할까요?`, { danger: true, okText: '삭제', detail }))) return;
     try {
-      onSaved(await api(`${base}/positions/${encodeURIComponent(position.name)}`, { method: 'DELETE' }));
+      onSaved(await api(`${base}/${kind}/${encodeURIComponent(item.name)}`, { method: 'DELETE' }));
       onClose();
     } catch (err) {
       setError(err);
     }
   };
   return (
-    <Modal title={position.name ? '역할 편집' : '역할 만들기'} onClose={onClose} small>
+    <Modal title={item.name ? `${cfg.title} 편집` : `${cfg.title} 만들기`} onClose={onClose} small>
       <form onSubmit={submit}>
         <ErrorBox error={error} />
         <Field label="이름" required>
-          <input className="input" value={name} onChange={(e) => setName(e.target.value)} required maxLength={20} placeholder="예) 셀리더" autoFocus />
+          <input className="input" value={name} onChange={(e) => setName(e.target.value)} required maxLength={20} placeholder={cfg.placeholder} autoFocus />
         </Field>
         <Button type="submit" block loading={busy}>
           저장
         </Button>
-        {position.name && (
+        {item.name && (
           <Button type="button" variant="danger-ghost" block className="mt-12" onClick={remove}>
             삭제
           </Button>
@@ -319,7 +357,8 @@ function TeamModal({ team, onClose, onSaved }) {
   };
   const remove = async () => {
     const detail = team.member_count ? `${team.member_count}명이 이 사역팀에서 빠져요.` : undefined;
-    if (!(await confirmDialog(`'${team.name}'${josa(team.name, '을/를').slice(team.name.length)} 삭제할까요?`, { danger: true, okText: '삭제', detail }))) return;
+    if (!(await confirmDialog(`'${team.name}'${josa(team.name, '을/를').slice(team.name.length)} 삭제할까요?`, { danger: true, okText: '삭제', detail })))
+      return;
     await api(`${base}/teams/${team.id}`, { method: 'DELETE' });
     onSaved();
     onClose();

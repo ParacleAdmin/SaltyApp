@@ -32,6 +32,8 @@ CREATE TABLE IF NOT EXISTS communities (
   group_label TEXT,
   join_pick TEXT NOT NULL DEFAULT 'none',
   positions TEXT, -- 역할 list as a JSON array; NULL = the default list
+  units TEXT, -- 단 list as a JSON array
+  tags TEXT, -- 태그 list as a JSON array
   invite_code TEXT NOT NULL UNIQUE,
   created_by INTEGER REFERENCES users(id) ON DELETE SET NULL,
   created_at TEXT NOT NULL DEFAULT (datetime('now','localtime'))
@@ -97,6 +99,19 @@ CREATE TABLE IF NOT EXISTS member_teams (
   PRIMARY KEY (member_id, team_id)
 );
 CREATE INDEX IF NOT EXISTS idx_member_teams_team ON member_teams(team_id);
+
+-- 단 (회장단, 총무단 …) and 태그 (회장, 총무, 군입대 …) of a member: names from the community's
+-- lists (communities.units / .tags), several per member.
+CREATE TABLE IF NOT EXISTS member_units (
+  member_id INTEGER NOT NULL REFERENCES members(id) ON DELETE CASCADE,
+  name TEXT NOT NULL,
+  PRIMARY KEY (member_id, name)
+);
+CREATE TABLE IF NOT EXISTS member_tags (
+  member_id INTEGER NOT NULL REFERENCES members(id) ON DELETE CASCADE,
+  name TEXT NOT NULL,
+  PRIMARY KEY (member_id, name)
+);
 
 CREATE TABLE IF NOT EXISTS memberships (
   community_id INTEGER NOT NULL REFERENCES communities(id) ON DELETE CASCADE,
@@ -296,6 +311,8 @@ const ADDED_COLUMNS = [
   ['communities', 'group_label', 'TEXT'],
   ['communities', 'join_pick', "TEXT NOT NULL DEFAULT 'none'"],
   ['communities', 'positions', 'TEXT'],
+  ['communities', 'units', 'TEXT'],
+  ['communities', 'tags', 'TEXT'],
   ['cells', 'group_id', 'INTEGER REFERENCES cell_groups(id) ON DELETE SET NULL'],
   ['cells', 'join_open', 'INTEGER NOT NULL DEFAULT 1'],
   ['members', 'req_group_id', 'INTEGER REFERENCES cell_groups(id) ON DELETE SET NULL'],
