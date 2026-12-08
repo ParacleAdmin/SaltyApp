@@ -1,5 +1,5 @@
 import { Fragment, useMemo, useState } from 'react';
-import { ChevronDown, ChevronRight, LayoutGrid, List, MapPin, Search, Tag, UserPlus, Users } from 'lucide-react';
+import { ChevronDown, ChevronRight, Layers, LayoutGrid, List, MapPin, Search, Tag, UserPlus, Users } from 'lucide-react';
 import { useCommunity } from '../../components/CommunityLayout.jsx';
 import { useApi } from '../../lib.js';
 import { Badge, Button, Empty, ErrorBox, Loading, PageHeader } from '../../components/ui.jsx';
@@ -10,8 +10,9 @@ const byName = (a, b) => a.localeCompare(b, 'ko', { numeric: true });
 const NEW_FAMILY = '새가족';
 
 /**
- * 구성원: everyone of the community in one table (이름 · 생년월일 · 교구 · 소속 · 사역팀 · 태그).
- * The list on the left picks the view: everyone, 새가족 only, or grouped by 교구 / 소속 / 역할.
+ * 구성원: everyone of the community in one table (이름 · 생년월일 · 교구 · 소속 · 셀 · 사역팀 · 태그).
+ * 소속 is the 단 (회장단, 총무단 …), kept apart from the 셀. The list on the left picks the view:
+ * everyone, 새가족 only, or grouped by 교구 / 소속 / 셀 / 역할.
  */
 /** 구성원 is for admins and 셀 리더; others opening its address see a note instead. */
 export default function People() {
@@ -37,7 +38,7 @@ function PeopleTable() {
   const [q, setQ] = useState('');
   const [team, setTeam] = useState('');
   const [expanded, setExpanded] = useState(true); // the grouped view's list on the left is open
-  const [pick, setPick] = useState(null); // the one 교구 / 소속 / 역할 picked on the left, null = all ('' is 미배정)
+  const [pick, setPick] = useState(null); // the one 교구 / 소속 / 셀 / 역할 picked on the left, null = all ('' is 미배정)
   const [closed, setClosed] = useState(() => new Set());
 
   const cellById = useMemo(() => new Map((cells || []).map((c) => [c.id, c])), [cells]);
@@ -66,24 +67,20 @@ function PeopleTable() {
   );
 
   /*
-   * Where a person sits in each grouped view: [{ key, title, rank, order }]. Someone in a 단 and a
-   * 셀 is in both groups of 소속. key '' is the "none" group (미배정, 역할 없음 …), shown last.
+   * Where a person sits in each grouped view: [{ key, title, order }]. Someone in several 단 is in
+   * each of their groups of 소속. key '' is the "none" group (미배정, 역할 없음 …), shown last.
    */
   const slotsOf = useMemo(() => {
     const unitOrder = new Map((community.units || []).map((u, i) => [u, i]));
     const positionOrder = new Map((community.positions || []).map((p, i) => [p, i]));
-    const none = (title) => ({ key: '', title, rank: 9, order: 0 });
+    const none = (title) => ({ key: '', title, order: 0 });
     return {
-      group: (m) => [m.groupName ? { key: m.groupName, title: m.groupName, rank: 0, order: 0 } : none(`${groupLabel} 없음`)],
+      group: (m) => [m.groupName ? { key: m.groupName, title: m.groupName, order: 0 } : none(`${groupLabel} 없음`)],
+      unit: (m) => (m.units.length ? m.units.map((u) => ({ key: u, title: u, order: unitOrder.get(u) ?? 99 })) : [none('소속 없음')]),
       cell: (m) => [
-        ...m.units.map((u) => ({ key: `u:${u}`, title: u, rank: 0, order: unitOrder.get(u) ?? 99 })),
-        ...(m.cell_id
-          ? [{ key: `c:${m.cell_id}`, title: groupLabel && m.groupName ? `${m.groupName} · ${m.cellName}` : m.cellName, rank: 1, order: 0 }]
-          : m.units.length
-            ? []
-            : [none('미배정')]),
+        m.cell_id ? { key: String(m.cell_id), title: groupLabel && m.groupName ? `${m.groupName} · ${m.cellName}` : m.cellName, order: 0 } : none('미배정'),
       ],
-      position: (m) => [m.position ? { key: m.position, title: m.position, rank: 0, order: positionOrder.get(m.position) ?? 99 } : none('역할 없음')],
+      position: (m) => [m.position ? { key: m.position, title: m.position, order: positionOrder.get(m.position) ?? 99 } : none('역할 없음')],
     };
   }, [community.units, community.positions, groupLabel]);
 
@@ -96,7 +93,7 @@ function PeopleTable() {
         map.get(slot.key).rows.push(m);
       }
     }
-    return [...map.values()].sort((a, b) => a.rank - b.rank || a.order - b.order || byName(a.title, b.title));
+    return [...map.values()].sort((a, b) => a.none - b.none || a.order - b.order || byName(a.title, b.title));
   };
 
   // The views on the left, with their counts.
@@ -106,12 +103,13 @@ function PeopleTable() {
       { key: 'all', label: '전체', icon: List, count: `${people.length}` },
       { key: 'new', label: NEW_FAMILY, icon: UserPlus, count: `${people.filter((m) => m.position === NEW_FAMILY).length}` },
       groupLabel && { key: 'group', label: groupLabel, icon: MapPin, count: groups('group'), grouped: true },
-      { key: 'cell', label: '소속', icon: LayoutGrid, count: groups('cell'), grouped: true },
+      { key: 'unit', label: '소속', icon: Layers, count: groups('unit'), grouped: true },
+      { key: 'cell', label: cellLabel, icon: LayoutGrid, count: groups('cell'), grouped: true },
       { key: 'position', label: '역할', icon: Tag, count: groups('position'), grouped: true },
     ].filter(Boolean);
-  }, [people, groupLabel, slotsOf]);
+  }, [people, groupLabel, cellLabel, slotsOf]);
   const current = views.find((v) => v.key === view) || views[0];
-  const pickable = !!current.grouped; // a grouped view can be narrowed to one 교구 / 소속 / 역할
+  const pickable = !!current.grouped; // a grouped view can be narrowed to one 교구 / 소속 / 셀 / 역할
 
   // The choices under the view on the left (a dropdown on phones), whatever the search.
   const choices = useMemo(() => (pickable ? groupBy(people, current.key) : []), [pickable, people, current.key, slotsOf]);
@@ -146,13 +144,14 @@ function PeopleTable() {
   const allClosed = sections?.length > 0 && sections.every((s) => closed.has(s.key));
   const toggleAll = () => setClosed(allClosed ? new Set() : new Set(sections.map((s) => s.key)));
 
-  const cols = groupLabel ? 6 : 5; // 이름 · 생년월일 · (교구) · 소속 · 사역팀 · 태그
+  const cols = groupLabel ? 7 : 6; // 이름 · 생년월일 · (교구) · 소속 · 셀 · 사역팀 · 태그
   const row = (m) => (
     <tr key={m.id}>
       <td className="sticky-col strong">{m.name}</td>
       <td className="num">{birthdayText(m.birthday) || <span className="muted">-</span>}</td>
       {groupLabel && <td>{m.groupName || <span className="muted">-</span>}</td>}
-      <td>{[...m.units, m.cellName].filter(Boolean).join(' · ') || <span className="muted">-</span>}</td>
+      <td>{m.units.join(', ') || <span className="muted">-</span>}</td>
+      <td>{m.cellName || <span className="muted">-</span>}</td>
       <td>
         {m.teamNames.length ? (
           <div className="row gap-4 wrap">
@@ -182,7 +181,7 @@ function PeopleTable() {
 
   return (
     <div className="page page-wide">
-      <PageHeader title="구성원" sub={`공동체 사람들을 한눈에 보고 ${groupLabel ? `${groupLabel}·` : ''}${cellLabel}·역할별로 묶어 봐요.`} />
+      <PageHeader title="구성원" sub={`공동체 사람들을 한눈에 보고 ${groupLabel ? `${groupLabel}·` : ''}소속·${cellLabel}·역할별로 묶어 봐요.`} />
       <div className="people-layout">
         <nav className="people-nav" aria-label="구성원 보기">
           {views.map((v) => {
@@ -244,7 +243,7 @@ function PeopleTable() {
             )}
             <div className="search">
               <Search size={17} />
-              <input className="input" value={q} onChange={(e) => setQ(e.target.value)} placeholder={`이름, ${cellLabel}, 역할, 사역팀으로 찾기`} />
+              <input className="input" value={q} onChange={(e) => setQ(e.target.value)} placeholder={`이름, 소속, ${cellLabel}, 역할, 사역팀으로 찾기`} />
             </div>
             {teams?.length > 0 && (
               <select className="select" style={{ width: 'auto' }} value={team} onChange={(e) => setTeam(e.target.value)} aria-label="사역팀으로 보기">
@@ -295,6 +294,7 @@ function PeopleTable() {
                     <th>생년월일</th>
                     {groupLabel && <th>{groupLabel}</th>}
                     <th>소속</th>
+                    <th>{cellLabel}</th>
                     <th>사역팀</th>
                     <th>태그</th>
                   </tr>
