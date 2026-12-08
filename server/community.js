@@ -563,7 +563,13 @@ communityRouter.get('/members', async (req, res) => {
   // units: the 조직도 칸 they are in (shown as 소속); org also has each 직책.
   const extra = (m) => {
     const mine = org.get(m.id) || [];
-    return { team_ids: teams.get(m.id) || [], units: mine.map((x) => x.name), org: mine, tags: tags.get(m.id) || [] };
+    return {
+      team_ids: teams.get(m.id) || [],
+      units: mine.map((x) => x.name),
+      org: mine,
+      tags: tags.get(m.id) || [],
+      deputy: m.deputy_cell_id != null && m.deputy_cell_id === m.cell_id ? 1 : 0, // 부셀장 of their 셀
+    };
   };
   const may = await myAccess(req);
   // 메모 stays with those who may edit the 명부.
@@ -982,8 +988,14 @@ communityRouter.patch('/cells/:id', requireCan('cells', 'edit'), async (req, res
 communityRouter.put('/cells/:id/members', requireCan('cells', 'edit'), async (req, res) => {
   const cell = await own(req, 'cells', req.params.id);
   const ids = (Array.isArray(req.body.member_ids) ? req.body.member_ids : []).map(Number);
+  // deputy_ids: the 부셀장, from among member_ids (left as they were when not sent).
+  const deputies = Array.isArray(req.body.deputy_ids) ? new Set(req.body.deputy_ids.map(Number).filter((id) => ids.includes(id))) : null;
   await tx(async () => {
     await q.run('UPDATE members SET cell_id = NULL WHERE cell_id = ?', cell.id);
+    if (deputies) {
+      await q.run('UPDATE members SET deputy_cell_id = NULL WHERE deputy_cell_id = ?', cell.id);
+      for (const id of deputies) await q.run('UPDATE members SET deputy_cell_id = ? WHERE id = ? AND community_id = ?', cell.id, id, req.c.id);
+    }
     for (const id of ids) {
       await q.run(
         'UPDATE members SET cell_id = ?, group_id = ?, req_group_id = NULL, req_cell_id = NULL, requested_at = NULL WHERE id = ? AND community_id = ?',

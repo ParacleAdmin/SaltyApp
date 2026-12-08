@@ -82,6 +82,9 @@ export default function Members() {
   const { data, error, loading, reload } = useApi(`${base}/members${archived ? '?archived=1' : ''}`);
   const { data: cells, reload: reloadCells } = useApi(`${base}/cells`);
   // '1교구 · 1셀' when the community has the 교구 level.
+  // 셀장·부셀장 by the name, like the 조직도 직책.
+  const leaderOf = useMemo(() => new Set((cells || []).map((c) => c.leader_member_id).filter(Boolean)), [cells]);
+  const cellRoles = (m) => [leaderOf.has(m.id) && `${cellLabel}장`, m.deputy && `부${cellLabel}장`].filter(Boolean);
   const cellNames = useMemo(() => new Map((cells || []).map((c) => [c.id, cellTitle(c, community.group_label)])), [cells, community.group_label]);
   const cellOf = (m) => cellNames.get(m.cell_id) || m.cell_name;
   const { data: teams } = useApi(`${base}/teams`);
@@ -206,7 +209,7 @@ export default function Members() {
                 <div className="grow">
                   <div className="list-title">
                     {m.name}
-                    {titlesOf(m).map((t) => (
+                    {[...cellRoles(m), ...titlesOf(m)].map((t) => (
                       <Badge key={t} tone="blue">
                         {t}
                       </Badge>
@@ -437,7 +440,7 @@ function MemberModal({ member, cells, onClose, onSaved }) {
           </Field>
         )}
         {tags.length > 0 && (
-          <Field label="태그" hint="여러 개를 붙일 수 있어요. 셀리더·팀장은 자동으로 붙어요.">
+          <Field label="태그" hint={`여러 개를 붙일 수 있어요. ${cellLabel}장·부${cellLabel}장·팀장과 조직도 직책은 자동으로 붙어요.`}>
             <NameChips names={tags} value={form.tags} onChange={(v) => setForm({ ...form, tags: v })} />
           </Field>
         )}

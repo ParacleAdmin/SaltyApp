@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Archive, ArchiveRestore, LayoutGrid, MapPin, Plus, Search, Users, X } from 'lucide-react';
+import { Archive, ArchiveRestore, LayoutGrid, MapPin, Plus, Search, Users } from 'lucide-react';
 import { useCommunity } from '../../components/CommunityLayout.jsx';
 import JoinRequests from '../../components/JoinRequests.jsx';
 import { api, cellTitle, josa, useApi } from '../../lib.js';
@@ -11,6 +11,8 @@ export default function Cells() {
   // Without 편집 권한 the page only shows (조직도 > 메뉴 권한).
   const canEdit = me.can.cells.edit;
   const open = (fn) => (canEdit ? fn : undefined);
+  // 부셀장 names of a 셀
+  const deputiesOf = (c) => (members || []).filter((m) => m.cell_id === c.id && m.deputy).map((m) => m.name);
   const [archived, setArchived] = useState(false);
   const { data, error, loading, reload } = useApi(`${base}/cells${archived ? '?archived=1' : ''}`);
   const { data: members, reload: reloadMembers } = useApi(`${base}/members`);
@@ -40,7 +42,7 @@ export default function Cells() {
     <div className="page">
       <PageHeader
         title={`${cellLabel} 관리`}
-        sub={`${cellLabel}을 만들고 리더와 구성원을 정해요. 리더는 자기 ${cellLabel}의 출석을 체크할 수 있어요.`}
+        sub={`${cellLabel}을 만들고 구성원과 ${cellLabel}장·부${cellLabel}장을 정해요. ${cellLabel}장은 자기 ${cellLabel}의 출석을 체크할 수 있어요.`}
         actions={
           canEdit && (
             <Button size="sm" icon={Plus} onClick={() => setEditing({})}>
@@ -117,7 +119,10 @@ export default function Cells() {
                   <Users size={12} /> {c.member_count}명
                 </Badge>
               </div>
-              <p className="muted mt-4">리더 · {c.leader_name || '미지정'}</p>
+              <p className="muted mt-4">
+                {cellLabel}장 · {c.leader_name || '미지정'}
+                {deputiesOf(c).length > 0 && ` · 부${cellLabel}장 ${deputiesOf(c).join(', ')}`}
+              </p>
               {community.join_pick === 'cell' && !c.join_open && <p className="muted small mt-4">참여할 때 고를 수 없음</p>}
               <p className="small mt-8" style={{ color: 'var(--text-2)' }}>
                 {(members || [])
@@ -178,17 +183,39 @@ export function CellModal({ cell, members, groups, cells, onClose, onSaved }) {
   const [leader, setLeader] = useState(cell.leader_member_id || '');
   const [groupId, setGroupId] = useState(cell.group_id || '');
   const [joinOpen, setJoinOpen] = useState(cell.join_open !== 0);
-  const [picked, setPicked] = useState(() => new Set(members.filter((m) => cell.id && m.cell_id === cell.id).map((m) => m.id)));
+  // The 셀원, with the 셀장 among them when they are in no 셀 yet.
+  const [picked, setPicked] = useState(
+    () => new Set(members.filter((m) => (cell.id && m.cell_id === cell.id) || (m.id === cell.leader_member_id && !m.cell_id)).map((m) => m.id)),
+  );
+  const [deputies, setDeputies] = useState(() => new Set(members.filter((m) => cell.id && m.cell_id === cell.id && m.deputy).map((m) => m.id)));
   const [q, setQ] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState(null);
+  // The 셀원 as the window opened stay on top (셀장, 부셀장, then the rest), so rows do not jump while picking.
+  const [rank] = useState(() => {
+    const r = new Map();
+    for (const id of picked) r.set(id, id === cell.leader_member_id ? 0 : deputies.has(id) ? 1 : 2);
+    return r;
+  });
 
-  const togglePick = (id) =>
+  const roleOf = (id) => (String(leader) === String(id) ? 'leader' : deputies.has(id) ? 'deputy' : '');
+  const setRole = (id, role) => {
+    if (role === 'leader') setLeader(id);
+    else if (String(leader) === String(id)) setLeader('');
+    setDeputies((d) => {
+      const n = new Set(d);
+      role === 'deputy' ? n.add(id) : n.delete(id);
+      return n;
+    });
+  };
+  const togglePick = (id) => {
+    if (picked.has(id)) setRole(id, '');
     setPicked((s) => {
       const n = new Set(s);
       n.has(id) ? n.delete(id) : n.add(id);
       return n;
     });
+  };
 
   const submit = async (e) => {
     e.preventDefault();
@@ -200,7 +227,10 @@ export function CellModal({ cell, members, groups, cells, onClose, onSaved }) {
       if (community.group_label) body.group_id = groupId || null;
       if (id) await api(`${base}/cells/${id}`, { method: 'PATCH', body });
       else id = (await api(`${base}/cells`, { method: 'POST', body })).id;
-      await api(`${base}/cells/${id}/members`, { method: 'PUT', body: { member_ids: [...picked] } });
+      await api(`${base}/cells/${id}/members`, {
+        method: 'PUT',
+        body: { member_ids: [...picked], deputy_ids: [...deputies].filter((d) => picked.has(d)) },
+      });
       toast('저장했어요');
       onSaved();
       onClose();
@@ -235,33 +265,17 @@ export function CellModal({ cell, members, groups, cells, onClose, onSaved }) {
   const filtered = members.filter((m) => matches(m, q, placeOf));
   const lockedOut = (m) =>
     !picked.has(m.id) && (m.cell_id ? m.cell_id !== cell.id : !!(community.group_label && m.group_id && String(m.group_id) !== String(groupId)));
+  const rankOf = (m) => (rank.has(m.id) ? rank.get(m.id) : lockedOut(m) ? 4 : 3);
+  // A 셀장 from before who is in another 셀: shown apart until changed.
+  const outsideLeader = leader && !picked.has(Number(leader)) ? members.find((m) => String(m.id) === String(leader)) : null;
 
   return (
     <Modal title={cell.id ? `${cellLabel} 편집` : `${cellLabel} 만들기`} onClose={onClose}>
       <form onSubmit={submit}>
         <ErrorBox error={error} />
-        <div className="grid-2">
-          <Field label="이름" required>
-            <input
-              className="input"
-              value={name}
-              onChange={(e) => setName(e.target.value)}
-              required
-              maxLength={30}
-              placeholder={`예) 1${cellLabel}`}
-              autoFocus
-            />
-          </Field>
-          <Field label="리더 (교사)">
-            <MemberPicker
-              members={members}
-              value={leader}
-              onChange={setLeader}
-              first={(m) => picked.has(m.id)}
-              placeOf={(m) => (picked.has(m.id) ? `이 ${cellLabel}` : placeOf(m))}
-            />
-          </Field>
-        </div>
+        <Field label="이름" required>
+          <input className="input" value={name} onChange={(e) => setName(e.target.value)} required maxLength={30} placeholder={`예) 1${cellLabel}`} autoFocus />
+        </Field>
         {community.group_label && (
           <Field label={community.group_label}>
             <select className="select" value={groupId} onChange={(e) => setGroupId(e.target.value)}>
@@ -278,13 +292,24 @@ export function CellModal({ cell, members, groups, cells, onClose, onSaved }) {
           <input type="checkbox" checked={joinOpen} onChange={(e) => setJoinOpen(e.target.checked)} />
           <span className="grow">
             참여할 때 고를 수 있게
-            <span className="muted small"> · 초대 코드로 들어오는 사람에게 리더 이름으로 보여요</span>
+            <span className="muted small"> · 초대 코드로 들어오는 사람에게 {cellLabel}장 이름으로 보여요</span>
           </span>
         </label>
         <Field
           label={`구성원 선택 · ${picked.size}명`}
-          hint={`이미 다른 곳에 정해진 사람은 고를 수 없어요. 그곳에서 먼저 빼 주면 미지정이 되고, 그다음 여기서 고를 수 있어요.`}
+          hint={`고른 ${cellLabel}원 옆에서 ${cellLabel}장·부${cellLabel}장을 정해요. 이미 다른 곳에 정해진 사람은 고를 수 없어요. 그곳에서 먼저 빼 주면 미지정이 되고, 그다음 여기서 고를 수 있어요.`}
         >
+          {outsideLeader && (
+            <div className="pick-item mb-12" style={{ border: '1px solid var(--line)', borderRadius: 12 }}>
+              <span className="grow">
+                {cellLabel}장 · {outsideLeader.name}
+                {placeOf(outsideLeader) && <span className="muted small"> ({placeOf(outsideLeader)})</span>}
+              </span>
+              <Button type="button" size="sm" variant="ghost" onClick={() => setLeader('')}>
+                {cellLabel}장에서 빼기
+              </Button>
+            </div>
+          )}
           <div className="search mb-12">
             <Search size={16} />
             <input className="input input-sm" style={{ paddingLeft: 34 }} value={q} onChange={(e) => setQ(e.target.value)} placeholder="이름이나 소속 검색" />
@@ -292,13 +317,27 @@ export function CellModal({ cell, members, groups, cells, onClose, onSaved }) {
           <SelectAll list={filtered} picked={picked} setPicked={setPicked} lockedOut={lockedOut} />
           <div className="pick-list">
             {[...filtered]
-              .sort((a, b) => lockedOut(a) - lockedOut(b))
+              .sort((a, b) => rankOf(a) - rankOf(b))
               .map((m) => (
-                <label key={m.id} className="pick-item" style={lockedOut(m) ? { opacity: 0.5, cursor: 'not-allowed' } : undefined}>
-                  <input type="checkbox" checked={picked.has(m.id)} disabled={lockedOut(m)} onChange={() => togglePick(m.id)} />
-                  <span className="grow">{m.name}</span>
-                  {m.cell_id !== cell.id && placeOf(m) && <span className="muted small">{placeOf(m)}</span>}
-                </label>
+                <div key={m.id} className="pick-item" style={lockedOut(m) ? { opacity: 0.5 } : undefined}>
+                  <label className="row gap-8 grow" style={{ alignItems: 'center', cursor: lockedOut(m) ? 'not-allowed' : 'pointer' }}>
+                    <input type="checkbox" checked={picked.has(m.id)} disabled={lockedOut(m)} onChange={() => togglePick(m.id)} />
+                    <span className="grow">{m.name}</span>
+                    {!picked.has(m.id) && m.cell_id !== cell.id && placeOf(m) && <span className="muted small">{placeOf(m)}</span>}
+                  </label>
+                  {picked.has(m.id) && (
+                    <select
+                      className={`select role-select ${roleOf(m.id) ? 'on' : ''}`}
+                      value={roleOf(m.id)}
+                      onChange={(e) => setRole(m.id, e.target.value)}
+                      aria-label={`${m.name} 직책`}
+                    >
+                      <option value="">{cellLabel}원</option>
+                      <option value="leader">{cellLabel}장</option>
+                      <option value="deputy">부{cellLabel}장</option>
+                    </select>
+                  )}
+                </div>
               ))}
             {!filtered.length && (
               <p className="muted small" style={{ padding: 12 }}>
@@ -322,97 +361,6 @@ export function CellModal({ cell, members, groups, cells, onClose, onSaved }) {
         )}
       </form>
     </Modal>
-  );
-}
-
-/**
- * A person picked by typing: the name box shows suggestions as you type (those first() first, such
- * as this 셀's own people); arrows and Enter pick, the X clears to 미지정.
- */
-function MemberPicker({ members, value, onChange, first, placeOf, placeholder = '이름을 입력해 고르기 (미지정)' }) {
-  const chosen = members.find((m) => String(m.id) === String(value));
-  const [text, setText] = useState(chosen?.name || '');
-  const [open, setOpen] = useState(false);
-  const [at, setAt] = useState(0);
-  const t = text.trim();
-  const typing = t && t !== chosen?.name;
-  const list = members
-    .filter((m) => !typing || m.name.includes(t) || (m.position || '').includes(t))
-    .sort((a, b) => first(b) - first(a))
-    .slice(0, 30);
-  const pick = (m) => {
-    onChange(m ? m.id : '');
-    setText(m ? m.name : '');
-    setOpen(false);
-  };
-  const onKey = (e) => {
-    if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
-      e.preventDefault();
-      setOpen(true);
-      setAt((i) => Math.max(0, Math.min(list.length - 1, i + (e.key === 'ArrowDown' ? 1 : -1))));
-    } else if (e.key === 'Enter' && open && list[at]) {
-      e.preventDefault();
-      pick(list[at]);
-    } else if (e.key === 'Escape' && open) {
-      e.stopPropagation();
-      setOpen(false);
-    }
-  };
-  return (
-    <div className="combo">
-      <input
-        className="input"
-        value={text}
-        placeholder={placeholder}
-        onChange={(e) => {
-          setText(e.target.value);
-          setOpen(true);
-          setAt(0);
-          if (!e.target.value.trim()) onChange('');
-        }}
-        onFocus={() => setOpen(true)}
-        onBlur={() => {
-          setOpen(false);
-          setText(chosen?.name || '');
-        }}
-        onKeyDown={onKey}
-        role="combobox"
-        aria-expanded={open}
-        autoComplete="off"
-      />
-      {chosen && (
-        <button type="button" className="icon-btn combo-clear" aria-label="미지정으로" onMouseDown={(e) => e.preventDefault()} onClick={() => pick(null)}>
-          <X size={15} />
-        </button>
-      )}
-      {open && (
-        <div className="combo-list" role="listbox">
-          {list.map((m, i) => (
-            <button
-              key={m.id}
-              type="button"
-              role="option"
-              aria-selected={String(m.id) === String(value)}
-              className={`combo-item ${i === at ? 'active' : ''}`}
-              onMouseDown={(e) => e.preventDefault()}
-              onMouseEnter={() => setAt(i)}
-              onClick={() => pick(m)}
-            >
-              <span className="grow">
-                {m.name}
-                {m.position && <span className="muted small"> · {m.position}</span>}
-              </span>
-              {placeOf(m) && <span className="muted small">{placeOf(m)}</span>}
-            </button>
-          ))}
-          {!list.length && (
-            <p className="muted small" style={{ padding: '10px 12px' }}>
-              찾는 사람이 없어요.
-            </p>
-          )}
-        </div>
-      )}
-    </div>
   );
 }
 

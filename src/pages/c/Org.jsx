@@ -21,7 +21,7 @@ export default function Org() {
   const { data: groups } = useApi(canSee && groupLabel ? `${base}/groups` : null);
   const { data: teams } = useApi(canSee ? `${base}/teams` : null);
   const [editing, setEditing] = useState(null);
-  const [editingCell, setEditingCell] = useState(null); // 셀 opened from the chart (리더, 구성원 …)
+  const [editingCell, setEditingCell] = useState(null); // 셀 opened from the chart (셀장·부셀장, 구성원 …)
   // A chart wider than the screen opens at its middle, where the top 칸 is.
   const chartRef = useRef(null);
   const ready = !!(data && cells && members && teams && (groups || !groupLabel));
@@ -492,19 +492,34 @@ function LooseBox({ title, people }) {
 }
 
 function CellBox({ cell, members, onOpen }) {
-  const people = members.filter((m) => m.cell_id === cell.id && m.id !== cell.leader_member_id);
+  const { cellLabel } = useCommunity();
+  // 부셀장 first (marked), then the rest of the 셀원; the 셀장 is on the line above.
+  const people = members.filter((m) => m.cell_id === cell.id && m.id !== cell.leader_member_id).sort((a, b) => (b.deputy || 0) - (a.deputy || 0));
   return (
     <div
       className={`org-card org-auto org-leaf ${onOpen ? 'org-clickable' : ''}`}
       role={onOpen ? 'button' : undefined}
       tabIndex={onOpen ? 0 : undefined}
-      title={onOpen ? '눌러서 리더·구성원 정하기' : undefined}
+      title={onOpen ? `눌러서 구성원과 ${cellLabel}장·부${cellLabel}장 정하기` : undefined}
       onClick={onOpen || undefined}
       onKeyDown={(e) => onOpen && e.key === 'Enter' && onOpen()}
     >
       <p className="org-card-title">{cell.name}</p>
-      <p className="muted small">리더 {cell.leader_name || '미지정'}</p>
-      <div className="org-people">{people.length ? people.map((m) => <span key={m.id}>{m.name}</span>) : <span className="muted">구성원 없음</span>}</div>
+      <p className="muted small">
+        {cellLabel}장 {cell.leader_name || '미지정'}
+      </p>
+      <div className="org-people">
+        {people.length ? (
+          people.map((m) => (
+            <span key={m.id}>
+              {m.deputy ? <b>부{cellLabel}장 </b> : null}
+              {m.name}
+            </span>
+          ))
+        ) : (
+          <span className="muted">구성원 없음</span>
+        )}
+      </div>
     </div>
   );
 }

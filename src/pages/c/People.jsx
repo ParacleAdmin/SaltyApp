@@ -51,9 +51,10 @@ function PeopleTable() {
         .map((m) => {
           const cell = cellById.get(m.cell_id);
           const units = m.units || [];
-          // 태그: 셀리더 and 팀장 from who leads a 셀 or a 사역팀, 직책 from the 조직도, then the ones an admin gave.
+          // 태그: 셀장·부셀장 and 팀장 from 셀 관리 and 사역팀, 직책 from the 조직도, then the ones an admin gave.
           const auto = [
-            cell && cell.leader_member_id === m.id && `${cellLabel}리더`,
+            cell && cell.leader_member_id === m.id && `${cellLabel}장`,
+            m.deputy && `부${cellLabel}장`,
             teamLeaders.has(m.id) && '팀장',
             ...(m.org || []).map((x) => x.title),
           ].filter(Boolean);
