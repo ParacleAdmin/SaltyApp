@@ -23,6 +23,9 @@ export default function Cells() {
           .filter((g) => g.people.length || !g.cell_count)
       : [];
 
+  // People in no 셀 (and, with 교구, in no 교구 either).
+  const unassigned = !archived ? (members || []).filter((m) => !m.cell_id && !(groupLabel && m.group_id)) : [];
+
   const refresh = () => {
     reload();
     reloadMembers();
@@ -77,7 +80,7 @@ export default function Cells() {
       <ErrorBox error={error} onRetry={reload} />
       {loading && !data ? (
         <Loading />
-      ) : !data?.length && !groupCards.length ? (
+      ) : !data?.length && !groupCards.length && !unassigned.length ? (
         <Empty
           icon={LayoutGrid}
           title={archived ? `보관된 ${cellLabel}이 없어요` : `아직 ${cellLabel}이 없어요`}
@@ -132,6 +135,20 @@ export default function Cells() {
               </p>
             </button>
           ))}
+          {unassigned.length > 0 && (
+            <div className="card" style={{ border: '1px dashed var(--line)', background: 'var(--bg-2, transparent)' }}>
+              <div className="row between">
+                <p className="card-title">미지정</p>
+                <Badge>
+                  <Users size={12} /> {unassigned.length}명
+                </Badge>
+              </div>
+              <p className="muted mt-4">{groupLabel ? `${groupLabel}도 ${cellLabel}도` : josa(cellLabel, '이/가')} 정해지지 않은 사람</p>
+              <p className="small mt-8" style={{ color: 'var(--text-2)' }}>
+                {unassigned.map((m) => m.name).join(', ')}
+              </p>
+            </div>
+          )}
         </div>
       )}
       {editing && (
@@ -193,6 +210,18 @@ function CellModal({ cell, members, groups, cells, onClose, onSaved }) {
   };
 
   const filtered = members.filter((m) => !q || m.name.includes(q.trim()));
+  // Someone already in another 셀, or in another 교구 without a 셀, has to be taken out of there first.
+  const placeOf = (m) =>
+    m.cell_id
+      ? cellTitle(
+          cells.find((c) => c.id === m.cell_id),
+          community.group_label,
+        ) || m.cell_name
+      : community.group_label && m.group_name
+        ? `${m.group_name} · ${cellLabel} 없음`
+        : '';
+  const lockedOut = (m) =>
+    !picked.has(m.id) && (m.cell_id ? m.cell_id !== cell.id : !!(community.group_label && m.group_id && String(m.group_id) !== String(groupId)));
 
   return (
     <Modal title={cell.id ? `${cellLabel} 편집` : `${cellLabel} 만들기`} onClose={onClose}>
@@ -241,26 +270,24 @@ function CellModal({ cell, members, groups, cells, onClose, onSaved }) {
             <span className="muted small"> · 초대 코드로 들어오는 사람에게 리더 이름으로 보여요</span>
           </span>
         </label>
-        <Field label={`구성원 선택 · ${picked.size}명`} hint={`다른 ${cellLabel}에 있던 구성원을 고르면 이 ${cellLabel}으로 옮겨져요.`}>
+        <Field
+          label={`구성원 선택 · ${picked.size}명`}
+          hint={`이미 다른 곳에 정해진 사람은 고를 수 없어요. 그곳에서 먼저 빼 주면 미지정이 되고, 그다음 여기서 고를 수 있어요.`}
+        >
           <div className="search mb-12">
             <Search size={16} />
             <input className="input input-sm" style={{ paddingLeft: 34 }} value={q} onChange={(e) => setQ(e.target.value)} placeholder="이름 검색" />
           </div>
           <div className="pick-list">
-            {filtered.map((m) => (
-              <label key={m.id} className="pick-item">
-                <input type="checkbox" checked={picked.has(m.id)} onChange={() => togglePick(m.id)} />
-                <span className="grow">{m.name}</span>
-                {m.cell_name && m.cell_id !== cell.id && (
-                  <span className="muted small">
-                    {cellTitle(
-                      cells.find((c) => c.id === m.cell_id),
-                      community.group_label,
-                    ) || m.cell_name}
-                  </span>
-                )}
-              </label>
-            ))}
+            {[...filtered]
+              .sort((a, b) => lockedOut(a) - lockedOut(b))
+              .map((m) => (
+                <label key={m.id} className="pick-item" style={lockedOut(m) ? { opacity: 0.5, cursor: 'not-allowed' } : undefined}>
+                  <input type="checkbox" checked={picked.has(m.id)} disabled={lockedOut(m)} onChange={() => togglePick(m.id)} />
+                  <span className="grow">{m.name}</span>
+                  {m.cell_id !== cell.id && placeOf(m) && <span className="muted small">{placeOf(m)}</span>}
+                </label>
+              ))}
             {!filtered.length && (
               <p className="muted small" style={{ padding: 12 }}>
                 명부에 구성원이 없어요.
@@ -292,9 +319,6 @@ function GroupModal({ group, members, cells, onClose, onSaved }) {
   const [name, setName] = useState(group.name || '');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState(null);
-  // People in this 교구 without a 셀. Those in one of its 셀 are not listed (picking them would take them out of it).
-  const ownCells = new Set(cells.filter((c) => group.id && c.group_id === group.id).map((c) => c.id));
-  const choosable = members.filter((m) => !ownCells.has(m.cell_id));
   const [picked, setPicked] = useState(() => new Set(members.filter((m) => group.id && !m.cell_id && m.group_id === group.id).map((m) => m.id)));
   const [q, setQ] = useState('');
   const togglePick = (id) =>
@@ -303,7 +327,9 @@ function GroupModal({ group, members, cells, onClose, onSaved }) {
       n.has(id) ? n.delete(id) : n.add(id);
       return n;
     });
-  const filtered = choosable.filter((m) => !q || m.name.includes(q.trim()));
+  const filtered = members.filter((m) => !q || m.name.includes(q.trim()));
+  // Only people placed nowhere can be picked: someone in a 셀 or in another 교구 has to be taken out of there first.
+  const lockedOut = (m) => !picked.has(m.id) && !!(m.cell_id || (m.group_id && m.group_id !== group.id));
   const placeOf = (m) =>
     m.cell_id
       ? cellTitle(
@@ -352,20 +378,22 @@ function GroupModal({ group, members, cells, onClose, onSaved }) {
         </Field>
         <Field
           label={`${josa(cellLabel, '이/가')} 없이 바로 속한 사람 · ${picked.size}명`}
-          hint={`${cellLabel}에 있던 사람을 고르면 그 ${cellLabel}에서 빠지고 이 ${josa(label, '으로/로')} 옮겨져요. ${cellLabel}에 넣으려면 ${cellLabel} 편집에서 골라 주세요.`}
+          hint={`이미 다른 곳에 정해진 사람은 고를 수 없어요. 그곳에서 먼저 빼 주면 미지정이 되고, 그다음 여기서 고를 수 있어요. ${cellLabel}에 넣으려면 ${cellLabel} 편집에서 골라 주세요.`}
         >
           <div className="search mb-12">
             <Search size={16} />
             <input className="input input-sm" style={{ paddingLeft: 34 }} value={q} onChange={(e) => setQ(e.target.value)} placeholder="이름 검색" />
           </div>
           <div className="pick-list">
-            {filtered.map((m) => (
-              <label key={m.id} className="pick-item">
-                <input type="checkbox" checked={picked.has(m.id)} onChange={() => togglePick(m.id)} />
-                <span className="grow">{m.name}</span>
-                {!picked.has(m.id) && placeOf(m) && <span className="muted small">{placeOf(m)}</span>}
-              </label>
-            ))}
+            {[...filtered]
+              .sort((a, b) => lockedOut(a) - lockedOut(b))
+              .map((m) => (
+                <label key={m.id} className="pick-item" style={lockedOut(m) ? { opacity: 0.5, cursor: 'not-allowed' } : undefined}>
+                  <input type="checkbox" checked={picked.has(m.id)} disabled={lockedOut(m)} onChange={() => togglePick(m.id)} />
+                  <span className="grow">{m.name}</span>
+                  {!picked.has(m.id) && placeOf(m) && <span className="muted small">{placeOf(m)}</span>}
+                </label>
+              ))}
             {!filtered.length && (
               <p className="muted small" style={{ padding: 12 }}>
                 고를 수 있는 사람이 없어요.
