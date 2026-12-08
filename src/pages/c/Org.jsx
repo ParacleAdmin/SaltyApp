@@ -201,15 +201,6 @@ export default function Org() {
       </span>
     );
 
-  const setLayout = async (k, v) => {
-    try {
-      await api(`${base}/org/layout`, { method: 'PUT', body: { [k]: v ? Number(v) : null } });
-      reload();
-    } catch (e) {
-      toast(e.message, 'error');
-    }
-  };
-
   if (!canSee)
     return (
       <div className="page">
@@ -354,18 +345,6 @@ export default function Org() {
         }
       />
       <ErrorBox error={error} onRetry={reload} />
-      {canEdit && (
-        <div className="card mb-12">
-          <div className="grid-2">
-            <Field label={groupLabel ? `칸에 연결하지 않은 ${groupLabel}·${cellLabel}을 놓을 곳` : `${cellLabel}을 놓을 곳`}>
-              <UnitSelect units={units} value={layout.cells} onChange={(v) => setLayout('cells', v)} />
-            </Field>
-            <Field label="사역팀을 놓을 곳">
-              <UnitSelect units={units} value={layout.teams} onChange={(v) => setLayout('teams', v)} topLabel="맨 아래 (셀 밑)" />
-            </Field>
-          </div>
-        </div>
-      )}
       {loading && !data ? (
         <Loading />
       ) : (
