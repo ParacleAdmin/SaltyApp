@@ -102,9 +102,25 @@ export function IconButton({ icon: Icon, label, className = '', size = 20, ...re
   );
 }
 
+/**
+ * A click on a field's empty space or its title would otherwise "click" the first control
+ * inside: fine for a text box (it gets the focus), wrong for a row of buttons or checkboxes,
+ * where it picked the first one.
+ */
+function onFieldClick(e) {
+  if (e.target.closest('button, input, select, textarea, a, label') !== e.currentTarget) return;
+  const control = e.currentTarget.control;
+  const typing =
+    control &&
+    (control.tagName === 'TEXTAREA' ||
+      control.tagName === 'SELECT' ||
+      (control.tagName === 'INPUT' && !['checkbox', 'radio', 'button', 'submit'].includes(control.type)));
+  if (!typing) e.preventDefault();
+}
+
 export function Field({ label, hint, error, children, required }) {
   return (
-    <label className="field">
+    <label className="field" onClick={onFieldClick}>
       {label && (
         <span className="field-label">
           {label}
@@ -210,13 +226,7 @@ export function Segmented({ value, onChange, options }) {
   return (
     <div className="segmented" role="tablist">
       {options.map((o) => (
-        <button
-          key={o.value}
-          role="tab"
-          aria-selected={value === o.value}
-          className={value === o.value ? 'active' : ''}
-          onClick={() => onChange(o.value)}
-        >
+        <button key={o.value} role="tab" aria-selected={value === o.value} className={value === o.value ? 'active' : ''} onClick={() => onChange(o.value)}>
           {o.label}
         </button>
       ))}
