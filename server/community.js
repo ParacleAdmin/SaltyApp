@@ -484,7 +484,7 @@ communityRouter.patch('/users/:uid', requireAdmin, async (req, res) => {
       if (mid) {
         const m = await own(req, 'members', mid);
         if (m.user_id && m.user_id !== uid) fail(400, '이미 다른 계정과 연결된 명부예요.');
-        await q.run('UPDATE members SET user_id = ? WHERE id = ?', uid, mid);
+        await q.run('UPDATE members SET user_id = ?, name = (SELECT name FROM users WHERE id = ?) WHERE id = ?', uid, uid, mid);
       }
       await q.run('UPDATE memberships SET member_id = ? WHERE community_id = ? AND user_id = ?', mid, req.c.id, uid);
     });
@@ -860,6 +860,8 @@ communityRouter.patch('/members/:id', requireAdmin, async (req, res) => {
     return res.json(await q.get('SELECT * FROM members WHERE id = ?', cur.id));
   }
   const m = await memberInput(req, req.body);
+  // Someone linked to an app account keeps the account's name: they change it themselves in 내 정보.
+  if (cur.user_id) m.name = (await q.get('SELECT name FROM users WHERE id = ?', cur.user_id))?.name || cur.name;
   // One transaction: a bad list leaves the member as it was.
   await tx(async () => {
     await q.run(

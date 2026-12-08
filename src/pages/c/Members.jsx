@@ -288,8 +288,16 @@ function MemberModal({ member, cells, onClose, onSaved }) {
         <ErrorBox error={error} />
         {groupLabel ? (
           <>
-            <Field label="이름" required>
-              <input className="input" value={form.name} onChange={set('name')} required autoFocus maxLength={40} />
+            <Field label="이름" required hint={member.user_id ? '앱에 연결된 사람은 본인이 내 정보에서 이름을 바꿔요.' : undefined}>
+              <input
+                className="input"
+                value={form.name}
+                onChange={set('name')}
+                required
+                autoFocus={!member.user_id}
+                maxLength={40}
+                readOnly={!!member.user_id}
+              />
             </Field>
             <div className="grid-2">
               <Field label={groupLabel}>
@@ -316,8 +324,16 @@ function MemberModal({ member, cells, onClose, onSaved }) {
           </>
         ) : (
           <div className="grid-2">
-            <Field label="이름" required>
-              <input className="input" value={form.name} onChange={set('name')} required autoFocus maxLength={40} />
+            <Field label="이름" required hint={member.user_id ? '앱에 연결된 사람은 본인이 내 정보에서 이름을 바꿔요.' : undefined}>
+              <input
+                className="input"
+                value={form.name}
+                onChange={set('name')}
+                required
+                autoFocus={!member.user_id}
+                maxLength={40}
+                readOnly={!!member.user_id}
+              />
             </Field>
             <Field label={cellLabel}>
               <select className="select" value={form.cell_id} onChange={set('cell_id')}>
@@ -549,8 +565,8 @@ function ImportModal({ onClose, onDone }) {
           {cellLabel}, 단(소속), 사역팀, 태그(역할)
         </b>{' '}
         칸을 가져와요. 위쪽에 제목이나 날짜 줄이 있어도 괜찮고, 시트가 여러 개면 모두 읽어요. 없는 {cellLabel}·단·사역팀·태그는 새로 만들어요. 이미 명부에 있는
-        사람은 새로 넣지 않고 합쳐요: {josa(cellLabel, '과/와')} 단은 파일대로 바꾸고, 사역팀·태그는 더하고, 연락처·생일·성별은 비어 있을 때만 채워요. 한 번에 1,000명까지
-        가능해요.
+        사람은 새로 넣지 않고 합쳐요: {josa(cellLabel, '과/와')} 단은 파일대로 바꾸고, 사역팀·태그는 더하고, 연락처·생일·성별은 비어 있을 때만 채워요. 한 번에
+        1,000명까지 가능해요.
       </p>
       <input ref={fileRef} type="file" accept=".xlsx,.xls,.csv,.txt,.tsv" hidden onChange={onFile} />
       <div className="row gap-8 mb-12 wrap">

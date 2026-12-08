@@ -3113,3 +3113,10 @@ a.list-item:hover {
     display: none !important;
   }
 }
+
+/* A box shown but not editable here (such as the name of someone linked to an app account). */
+.input[readonly] {
+  background: var(--bg);
+  color: var(--text-2);
+  cursor: not-allowed;
+}
