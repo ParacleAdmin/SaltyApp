@@ -99,7 +99,7 @@ export function accessOf(c) {
 
 /** The 조직도's 칸 in tree order (parents first, siblings by sort) with their depth (top = 1). */
 export async function orgTree(cid) {
-  const rows = await q.all('SELECT id, parent_id, name, sort FROM org_units WHERE community_id = ? ORDER BY sort, id', cid);
+  const rows = await q.all('SELECT id, parent_id, group_id, name, sort FROM org_units WHERE community_id = ? ORDER BY sort, id', cid);
   const ids = new Set(rows.map((r) => r.id));
   const kids = new Map();
   for (const r of rows) {

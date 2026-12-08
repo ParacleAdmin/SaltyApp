@@ -96,6 +96,13 @@ async function parentFor(req, v, selfId) {
   return parent.id;
 }
 
+/** The 교구 whose 셀 hang under a 칸 (one 칸 per 교구: another 칸 that had it lets it go). */
+async function linkGroup(req, unitId, v) {
+  const groupId = v ? (await own(req, 'cell_groups', v)).id : null;
+  if (groupId) await q.run('UPDATE org_units SET group_id = NULL WHERE community_id = ? AND group_id = ? AND id <> ?', req.c.id, groupId, unitId);
+  await q.run('UPDATE org_units SET group_id = ? WHERE id = ?', groupId, unitId);
+}
+
 async function nextSort(req, parentId) {
   const r = await q.get(
     'SELECT MAX(sort) s FROM org_units WHERE community_id = ? AND ' + (parentId ? 'parent_id = ?' : 'parent_id IS NULL'),
@@ -119,10 +126,11 @@ orgRouter.post('/org/units', editOrg, async (req, res) => {
     name,
     await nextSort(req, parentId),
   );
+  if (req.body.group_id) await linkGroup(req, id, req.body.group_id);
   res.status(201).json({ id });
 });
 
-/** { name?, parent_id?, move?: -1 | 1 (up or down among its siblings) } */
+/** { name?, parent_id?, group_id? (교구 whose 셀 hang under it), move?: -1 | 1 (up or down among its siblings) } */
 orgRouter.patch('/org/units/:id', editOrg, async (req, res) => {
   const u = await own(req, 'org_units', req.params.id);
   await tx(async () => {
@@ -131,6 +139,7 @@ orgRouter.patch('/org/units/:id', editOrg, async (req, res) => {
       const parentId = await parentFor(req, req.body.parent_id, u.id);
       if (parentId !== u.parent_id) await q.run('UPDATE org_units SET parent_id = ?, sort = ? WHERE id = ?', parentId, await nextSort(req, parentId), u.id);
     }
+    if (req.body.group_id !== undefined) await linkGroup(req, u.id, req.body.group_id);
     if (req.body.move === 1 || req.body.move === -1) {
       const me = (await orgTree(req.c.id)).find((x) => x.id === u.id);
       const siblings = (await orgTree(req.c.id)).filter((x) => x.parent_id === me.parent_id);

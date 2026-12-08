@@ -1,8 +1,8 @@
-import { useMemo, useState } from 'react';
-import { ArrowDown, ArrowUp, Network, Pencil, Plus, Search } from 'lucide-react';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { ArrowLeft, ArrowRight, Network, Pencil, Plus, Search } from 'lucide-react';
 import { useCommunity } from '../../components/CommunityLayout.jsx';
 import { api, josa, useApi } from '../../lib.js';
-import { Badge, Button, Empty, ErrorBox, Field, Loading, Modal, PageHeader, confirmDialog, toast } from '../../components/ui.jsx';
+import { Button, Empty, ErrorBox, Field, Loading, Modal, PageHeader, confirmDialog, toast } from '../../components/ui.jsx';
 
 /**
  * 조직도: 칸 (사역자, 회장단, 총무단 …) in a tree with their people and 직책. The 교구·셀 and the 사역팀
@@ -20,6 +20,13 @@ export default function Org() {
   const { data: groups } = useApi(canSee && groupLabel ? `${base}/groups` : null);
   const { data: teams } = useApi(canSee ? `${base}/teams` : null);
   const [editing, setEditing] = useState(null);
+  // A chart wider than the screen opens at its middle, where the top 칸 is.
+  const chartRef = useRef(null);
+  const ready = !!(data && cells && members);
+  useEffect(() => {
+    const el = chartRef.current;
+    if (ready && el) el.scrollLeft = (el.scrollWidth - el.clientWidth) / 2;
+  }, [ready]);
 
   const units = data?.units || [];
   const layout = data?.layout || { cells: null, teams: null };
@@ -63,56 +70,82 @@ export default function Org() {
       </div>
     );
 
-  const cellsBranch = <CellsBranch cells={cells || []} groups={groups || []} members={members || []} groupLabel={groupLabel} cellLabel={cellLabel} />;
-  const teamsBranch = <TeamsBranch teams={teams || []} members={members || []} />;
-  const siblingsOf = (u) => kids.get(u.parent_id) || [];
-
-  const node = (u) => {
-    const sib = siblingsOf(u);
+  const groupById = new Map((groups || []).map((g) => [g.id, g]));
+  const linked = new Set(units.map((u) => u.group_id).filter(Boolean));
+  const cellItem = (c) => ({ key: `c${c.id}`, box: <CellBox cell={c} members={members || []} />, children: [] });
+  const cellsOf = (gid) => (cells || []).filter((c) => (gid === null ? !c.group_id : c.group_id === gid));
+  // 교구·셀 not held by a 칸, under one box where the admin put them.
+  const restItems = () => {
+    const parts = groupLabel
+      ? [
+          ...(groups || [])
+            .filter((g) => !linked.has(g.id))
+            .map((g) => ({
+              key: `g${g.id}`,
+              box: <AutoBox title={g.name} sub={`${cellLabel} ${cellsOf(g.id).length}개`} />,
+              children: cellsOf(g.id).map(cellItem),
+            })),
+          ...cellsOf(null).map(cellItem),
+        ]
+      : (cells || []).map(cellItem);
+    if (!parts.length) return [];
+    return [
+      { key: 'cells', box: <AutoBox title={`${groupLabel ? `${groupLabel}·` : ''}${cellLabel}`} sub={`${cellLabel} 관리에 있는 그대로`} />, children: parts },
+    ];
+  };
+  const teamsItem = () => ({
+    key: 'teams',
+    box: <AutoBox title="사역팀" sub={`${(teams || []).length}개 팀`} />,
+    children: (teams || []).map((t) => ({ key: `t${t.id}`, box: <TeamBox team={t} members={members || []} />, children: [] })),
+  });
+  const unitItem = (u) => {
+    const sib = kids.get(u.parent_id) || [];
     const i = sib.indexOf(u);
-    return (
-      <div key={u.id} className="org-node">
-        <div className="org-box">
-          <div className="row between gap-8">
-            <p className="card-title">
-              {u.name} <Badge>{u.depth}단계</Badge>
-            </p>
-            {canEdit && (
-              <div className="row gap-4">
-                <button type="button" className="icon-btn" aria-label="위로" disabled={i === 0} onClick={() => move(u, -1)}>
-                  <ArrowUp size={15} />
-                </button>
-                <button type="button" className="icon-btn" aria-label="아래로" disabled={i === sib.length - 1} onClick={() => move(u, 1)}>
-                  <ArrowDown size={15} />
-                </button>
-                <button type="button" className="icon-btn" aria-label="아래 칸 만들기" onClick={() => setEditing({ parent_id: u.id })}>
-                  <Plus size={15} />
-                </button>
-                <button type="button" className="icon-btn" aria-label="편집" onClick={() => setEditing(u)}>
-                  <Pencil size={15} />
-                </button>
-              </div>
-            )}
-          </div>
-          <div className="row gap-6 wrap mt-8">
+    const group = u.group_id ? groupById.get(u.group_id) : null;
+    return {
+      key: `u${u.id}`,
+      box: (
+        <div className="org-card">
+          <p className="org-card-title">{u.name}</p>
+          <p className="muted small">
+            {u.depth}단계{group ? ` · ${group.name}` : ''}
+          </p>
+          <div className="org-people">
             {u.people.map((p) => (
-              <span key={p.member_id} className="org-person">
-                {p.title && <b>{p.title}</b>} {p.name}
+              <span key={p.member_id}>
+                {p.title && <b>{p.title} </b>}
+                {p.name}
               </span>
             ))}
-            {!u.people.length && <span className="muted small">아직 사람이 없어요</span>}
+            {!u.people.length && <span className="muted">사람 없음</span>}
           </div>
+          {canEdit && (
+            <div className="org-tools">
+              <button type="button" className="icon-btn" aria-label="왼쪽으로" disabled={i === 0} onClick={() => move(u, -1)}>
+                <ArrowLeft size={14} />
+              </button>
+              <button type="button" className="icon-btn" aria-label="아래 칸 만들기" onClick={() => setEditing({ parent_id: u.id })}>
+                <Plus size={14} />
+              </button>
+              <button type="button" className="icon-btn" aria-label="편집" onClick={() => setEditing(u)}>
+                <Pencil size={14} />
+              </button>
+              <button type="button" className="icon-btn" aria-label="오른쪽으로" disabled={i === sib.length - 1} onClick={() => move(u, 1)}>
+                <ArrowRight size={14} />
+              </button>
+            </div>
+          )}
         </div>
-        {(kids.get(u.id)?.length > 0 || layout.cells === u.id || layout.teams === u.id) && (
-          <div className="org-children">
-            {(kids.get(u.id) || []).map(node)}
-            {layout.cells === u.id && cellsBranch}
-            {layout.teams === u.id && teamsBranch}
-          </div>
-        )}
-      </div>
-    );
+      ),
+      children: [
+        ...(kids.get(u.id) || []).map(unitItem),
+        ...(group ? cellsOf(group.id).map(cellItem) : []),
+        ...(layout.cells === u.id ? restItems() : []),
+        ...(layout.teams === u.id ? [teamsItem()] : []),
+      ],
+    };
   };
+  const roots = [...(kids.get(null) || []).map(unitItem), ...(layout.cells == null ? restItems() : []), ...(layout.teams == null ? [teamsItem()] : [])];
 
   return (
     <div className="page">
@@ -131,7 +164,7 @@ export default function Org() {
       {canEdit && (
         <div className="card mb-12">
           <div className="grid-2">
-            <Field label={`${groupLabel ? `${groupLabel}·` : ''}${cellLabel}을 놓을 곳`}>
+            <Field label={groupLabel ? `칸에 연결하지 않은 ${groupLabel}·${cellLabel}을 놓을 곳` : `${cellLabel}을 놓을 곳`}>
               <UnitSelect units={units} value={layout.cells} onChange={(v) => setLayout('cells', v)} />
             </Field>
             <Field label="사역팀을 놓을 곳">
@@ -143,15 +176,26 @@ export default function Org() {
       {loading && !data ? (
         <Loading />
       ) : (
-        <div className="org-tree">
-          {(kids.get(null) || []).map(node)}
-          {layout.cells == null && cellsBranch}
-          {layout.teams == null && teamsBranch}
-          {!units.length && canEdit && <p className="muted small mt-8">칸 만들기로 사역자, 회장단, 총무단 같은 칸을 만들어 보세요.</p>}
-        </div>
+        <>
+          <div className="orgchart" ref={chartRef}>
+            <div className="orgchart-inner">
+              <Chart items={roots} />
+            </div>
+          </div>
+          {!units.length && canEdit && <p className="muted small mt-8">칸 만들기로 회장단, 총무단 같은 칸을 만들어 보세요.</p>}
+        </>
       )}
       {me.isAdmin && <AccessCard key={JSON.stringify(community.access?.menus)} units={units} />}
-      {editing && <UnitModal unit={editing} units={units} members={members || []} onClose={() => setEditing(null)} onSaved={refresh} />}
+      {editing && (
+        <UnitModal
+          unit={editing}
+          units={units}
+          members={members || []}
+          groups={groupLabel ? groups || [] : []}
+          onClose={() => setEditing(null)}
+          onSaved={refresh}
+        />
+      )}
     </div>
   );
 }
@@ -173,89 +217,57 @@ function UnitSelect({ units, value, onChange, exclude, topLabel = '맨 위' }) {
   );
 }
 
-function CellsBranch({ cells, groups, members, groupLabel, cellLabel }) {
-  const namesIn = (cell) =>
-    members
-      .filter((m) => m.cell_id === cell.id && m.id !== cell.leader_member_id)
-      .map((m) => m.name)
-      .join(', ');
-  const cellBox = (c) => (
-    <div key={c.id} className="org-node">
-      <div className="org-box org-auto">
-        <p className="card-title">
-          {c.name} <span className="muted small">· 리더 {c.leader_name || '미지정'}</span>
-        </p>
-        <p className="small mt-4" style={{ color: 'var(--text-2)' }}>
-          {namesIn(c) || '구성원 없음'}
-        </p>
-      </div>
-    </div>
-  );
-  const sections = groupLabel
-    ? [
-        ...groups.map((g) => ({ key: g.id, title: g.name, cells: cells.filter((c) => c.group_id === g.id) })),
-        { key: 'none', title: `${groupLabel} 없음`, cells: cells.filter((c) => !c.group_id) },
-      ].filter((s) => s.cells.length)
-    : null;
+/** A tree drawn top-down: each item is { key, box, children }. */
+function Chart({ items }) {
   return (
-    <div className="org-node">
-      <div className="org-box org-auto">
-        <p className="card-title">
-          {groupLabel ? `${groupLabel}·` : ''}
-          {cellLabel}
-        </p>
-        <p className="muted small mt-4">{cellLabel} 관리에 있는 그대로 보여요.</p>
-      </div>
-      <div className="org-children">
-        {sections
-          ? sections.map((s) => (
-              <div key={s.key} className="org-node">
-                <div className="org-box org-auto">
-                  <p className="card-title">{s.title}</p>
-                </div>
-                <div className="org-children">{s.cells.map(cellBox)}</div>
-              </div>
-            ))
-          : cells.map(cellBox)}
-        {!cells.length && <p className="muted small">아직 {josa(cellLabel, '이/가')} 없어요.</p>}
-      </div>
+    <ul>
+      {items.map((it) => (
+        <li key={it.key}>
+          {it.box}
+          {it.children.length > 0 && <Chart items={it.children} />}
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+function AutoBox({ title, sub }) {
+  return (
+    <div className="org-card org-auto">
+      <p className="org-card-title">{title}</p>
+      {sub && <p className="muted small">{sub}</p>}
     </div>
   );
 }
 
-function TeamsBranch({ teams, members }) {
+function CellBox({ cell, members }) {
+  const people = members.filter((m) => m.cell_id === cell.id && m.id !== cell.leader_member_id);
   return (
-    <div className="org-node">
-      <div className="org-box org-auto">
-        <p className="card-title">사역팀</p>
-        <p className="muted small mt-4">공동체 설정의 사역팀에 있는 그대로 보여요.</p>
-      </div>
-      <div className="org-children">
-        {teams.map((t) => (
-          <div key={t.id} className="org-node">
-            <div className="org-box org-auto">
-              <p className="card-title">
-                {t.name} <span className="muted small">· 팀장 {t.leader_name || '미지정'}</span>
-              </p>
-              <p className="small mt-4" style={{ color: 'var(--text-2)' }}>
-                {members
-                  .filter((m) => (m.team_ids || []).includes(t.id) && m.id !== t.leader_member_id)
-                  .map((m) => m.name)
-                  .join(', ') || '팀원 없음'}
-              </p>
-            </div>
-          </div>
-        ))}
-        {!teams.length && <p className="muted small">아직 사역팀이 없어요.</p>}
-      </div>
+    <div className="org-card org-auto org-leaf">
+      <p className="org-card-title">{cell.name}</p>
+      <p className="muted small">리더 {cell.leader_name || '미지정'}</p>
+      <div className="org-people">{people.map((m) => m.name).join(', ') || <span className="muted">구성원 없음</span>}</div>
     </div>
   );
 }
 
-function UnitModal({ unit, units, members, onClose, onSaved }) {
+function TeamBox({ team, members }) {
+  const people = members.filter((m) => (m.team_ids || []).includes(team.id) && m.id !== team.leader_member_id);
+  return (
+    <div className="org-card org-auto org-leaf">
+      <p className="org-card-title">{team.name}</p>
+      <p className="muted small">팀장 {team.leader_name || '미지정'}</p>
+      <div className="org-people">{people.map((m) => m.name).join(', ') || <span className="muted">팀원 없음</span>}</div>
+    </div>
+  );
+}
+
+function UnitModal({ unit, units, members, groups, onClose, onSaved }) {
   const { base } = useCommunity();
   const [name, setName] = useState(unit.name || '');
   const [parentId, setParentId] = useState(unit.parent_id ?? '');
+  const [groupId, setGroupId] = useState(unit.group_id ?? '');
+  const { community, cellLabel } = useCommunity();
   // member_id → 직책 ('' for none)
   const [picked, setPicked] = useState(() => new Map((unit.people || []).map((p) => [p.member_id, p.title || ''])));
   const [q, setQ] = useState('');
@@ -285,8 +297,9 @@ function UnitModal({ unit, units, members, onClose, onSaved }) {
     try {
       let id = unit.id;
       const parent_id = parentId ? Number(parentId) : null;
-      if (id) await api(`${base}/org/units/${id}`, { method: 'PATCH', body: { name, parent_id } });
-      else id = (await api(`${base}/org/units`, { method: 'POST', body: { name, parent_id } })).id;
+      const body = { name, parent_id, ...(groups.length ? { group_id: groupId ? Number(groupId) : null } : {}) };
+      if (id) await api(`${base}/org/units/${id}`, { method: 'PATCH', body });
+      else id = (await api(`${base}/org/units`, { method: 'POST', body })).id;
       await api(`${base}/org/units/${id}/members`, {
         method: 'PUT',
         body: { members: [...picked].map(([member_id, title]) => ({ member_id, title: title.trim() || null })) },
@@ -329,6 +342,25 @@ function UnitModal({ unit, units, members, onClose, onSaved }) {
             <UnitSelect units={units} value={parentId} onChange={setParentId} exclude={under} />
           </Field>
         </div>
+        {groups.length > 0 && (
+          <Field
+            label={`연결할 ${community.group_label}`}
+            hint={`고른 ${community.group_label}의 ${josa(cellLabel, '이/가')} 이 칸 아래에 보여요. 예) 1교구 총무단 → 1교구`}
+          >
+            <select className="select" value={groupId} onChange={(e) => setGroupId(e.target.value)}>
+              <option value="">연결 안 함</option>
+              {groups.map((g) => {
+                const holder = units.find((u) => u.group_id === g.id && u.id !== unit.id);
+                return (
+                  <option key={g.id} value={g.id}>
+                    {g.name}
+                    {holder ? ` (지금 ${holder.name}에 연결됨)` : ''}
+                  </option>
+                );
+              })}
+            </select>
+          </Field>
+        )}
         <Field label={`사람 · ${picked.size}명`} hint="고른 사람 옆에 직책(예: 회장, 총무)을 쓰면 태그로도 보여요. 비워 두면 직책 없이 들어가요.">
           <div className="search mb-12">
             <Search size={16} />

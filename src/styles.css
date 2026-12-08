@@ -3121,51 +3121,124 @@ a.list-item:hover {
   cursor: not-allowed;
 }
 
-/* 조직도: 칸 as boxes, the ones under a 칸 indented on a line. */
-.org-tree {
+/* 조직도: drawn top-down, each 칸 joined to the ones under it by lines; wide charts scroll sideways. */
+.orgchart {
+  overflow-x: auto;
+  padding: 4px 0 16px;
+}
+.orgchart-inner {
+  display: inline-block;
+  min-width: 100%;
+}
+.orgchart ul {
+  display: flex;
+  justify-content: center;
+  position: relative;
+  margin: 0;
+  padding: 20px 0 0;
+  list-style: none;
+}
+.orgchart-inner > ul {
+  padding-top: 0;
+  gap: 16px;
+}
+.orgchart li {
+  position: relative;
   display: flex;
   flex-direction: column;
-  gap: 10px;
+  align-items: center;
+  padding: 20px 6px 0;
 }
-.org-node {
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
+.orgchart-inner > ul > li {
+  padding-top: 0;
 }
-.org-box {
-  background: var(--surface);
-  border: 1px solid var(--line);
-  border-radius: 14px;
-  padding: 12px 14px;
+.orgchart li::before,
+.orgchart li::after {
+  content: '';
+  position: absolute;
+  top: 0;
+  right: 50%;
+  width: 50%;
+  height: 20px;
+  border-top: 2px solid var(--line);
 }
-.org-box.org-auto {
-  border-style: dashed;
-  background: transparent;
-}
-.org-children {
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-  margin-left: 14px;
-  padding-left: 14px;
+.orgchart li::after {
+  right: auto;
+  left: 50%;
   border-left: 2px solid var(--line);
 }
-.org-person {
-  display: inline-flex;
-  gap: 4px;
-  align-items: center;
-  padding: 3px 10px;
-  border-radius: 999px;
-  background: var(--bg);
-  font-size: 13px;
+.orgchart li:only-child {
+  padding-top: 0;
 }
-.org-person b {
+.orgchart li:only-child::before,
+.orgchart li:only-child::after,
+.orgchart-inner > ul > li::before,
+.orgchart-inner > ul > li::after {
+  display: none;
+}
+.orgchart li:first-child::before,
+.orgchart li:last-child::after {
+  border: 0 none;
+}
+.orgchart li:last-child::before {
+  border-right: 2px solid var(--line);
+  border-radius: 0 8px 0 0;
+}
+.orgchart li:first-child::after {
+  border-radius: 8px 0 0 0;
+}
+.orgchart ul ul::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  left: 50%;
+  height: 20px;
+  border-left: 2px solid var(--line);
+}
+.org-card {
+  min-width: 130px;
+  max-width: 200px;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--surface);
+  text-align: center;
+  box-shadow: var(--shadow);
+}
+.org-card.org-auto {
+  border-style: dashed;
+  box-shadow: none;
+}
+.org-card.org-leaf {
+  min-width: 110px;
+  max-width: 160px;
+}
+.org-card-title {
+  font-weight: 700;
+  font-size: 15px;
+}
+.org-people {
+  margin-top: 6px;
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--text-2);
+  display: flex;
+  flex-direction: column;
+}
+.org-leaf .org-people {
+  display: block;
+}
+.org-people b {
   color: var(--primary);
   font-weight: 600;
 }
-@media (max-width: 640px) {
-  .org-children {
-    margin-left: 6px;
-    padding-left: 10px;
-  }
+.org-tools {
+  display: flex;
+  justify-content: center;
+  gap: 2px;
+  margin-top: 6px;
+}
+.org-tools .icon-btn {
+  width: 28px;
+  height: 28px;
 }

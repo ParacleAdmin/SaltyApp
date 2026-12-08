@@ -121,6 +121,7 @@ CREATE TABLE IF NOT EXISTS org_units (
   id INTEGER PRIMARY KEY,
   community_id INTEGER NOT NULL REFERENCES communities(id) ON DELETE CASCADE,
   parent_id INTEGER REFERENCES org_units(id) ON DELETE SET NULL,
+  group_id INTEGER REFERENCES cell_groups(id) ON DELETE SET NULL, -- the 교구 whose 셀 hang under this 칸
   name TEXT NOT NULL,
   sort INTEGER NOT NULL DEFAULT 0,
   created_at TEXT NOT NULL DEFAULT (datetime('now','localtime'))
@@ -334,6 +335,7 @@ const ADDED_COLUMNS = [
   ['members', 'group_id', 'INTEGER REFERENCES cell_groups(id) ON DELETE SET NULL'],
   ['communities', 'tags', 'TEXT'],
   ['communities', 'access', 'TEXT'],
+  ['org_units', 'group_id', 'INTEGER REFERENCES cell_groups(id) ON DELETE SET NULL'],
   ['cells', 'group_id', 'INTEGER REFERENCES cell_groups(id) ON DELETE SET NULL'],
   ['cells', 'join_open', 'INTEGER NOT NULL DEFAULT 1'],
   ['members', 'req_group_id', 'INTEGER REFERENCES cell_groups(id) ON DELETE SET NULL'],
