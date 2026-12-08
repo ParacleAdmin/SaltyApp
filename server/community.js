@@ -210,7 +210,7 @@ communityRouter.get('/', async (req, res) => {
     req.c.id,
     req.c.id,
   );
-  const c = { ...req.c };
+  const c = { ...req.c, positions: positionsOf(req.c) };
   if (!req.isAdmin) delete c.invite_code;
   // The 교구/셀 I asked for when joining, until a leader or admin approves it.
   const m = req.myMember;
@@ -257,6 +257,75 @@ communityRouter.patch('/', requireAdmin, async (req, res) => {
     req.c.id,
   );
   res.json(await q.get('SELECT * FROM communities WHERE id = ?', req.c.id));
+});
+
+/* ---------- 역할: the roles members get on 명부 (사역자, 교사 …), set by admins ---------- */
+
+const DEFAULT_POSITIONS = ['사역자', '교사', '임원', '리더', '청년', '학생', '어린이', '새가족'];
+
+/** The community's 역할 list. */
+export function positionsOf(c) {
+  try {
+    const list = JSON.parse(c.positions || 'null');
+    if (Array.isArray(list)) return list;
+  } catch {
+    // a broken value falls back to the default list
+  }
+  return [...DEFAULT_POSITIONS];
+}
+
+async function savePositions(req, list) {
+  await q.run('UPDATE communities SET positions = ? WHERE id = ?', JSON.stringify(list), req.c.id);
+  req.c.positions = JSON.stringify(list);
+}
+
+/** The 역할 list with how many members have each. */
+async function positionList(req) {
+  const counts = await q.all(
+    'SELECT position, COUNT(*) AS n FROM members WHERE community_id = ? AND archived = 0 AND position IS NOT NULL GROUP BY position',
+    req.c.id,
+  );
+  const n = new Map(counts.map((r) => [r.position, r.n]));
+  return positionsOf(req.c).map((name) => ({ name, count: n.get(name) || 0 }));
+}
+
+communityRouter.get('/positions', async (req, res) => {
+  res.json(await positionList(req));
+});
+
+communityRouter.post('/positions', requireAdmin, async (req, res) => {
+  const name = required(req.body.name, '역할 이름', 20);
+  const list = positionsOf(req.c);
+  if (list.includes(name)) fail(400, '같은 이름의 역할이 있어요.');
+  if (list.length >= 30) fail(400, '역할은 30개까지 만들 수 있어요.');
+  await savePositions(req, [...list, name]);
+  res.status(201).json(await positionList(req));
+});
+
+/** Renames a 역할; members who had it get the new name. */
+communityRouter.patch('/positions', requireAdmin, async (req, res) => {
+  const from = str(req.body.from, 20);
+  const to = required(req.body.to, '역할 이름', 20);
+  const list = positionsOf(req.c);
+  if (!list.includes(from)) fail(404, '역할을 찾을 수 없어요.');
+  if (to !== from && list.includes(to)) fail(400, '같은 이름의 역할이 있어요.');
+  await tx(async () => {
+    await savePositions(req, list.map((p) => (p === from ? to : p)));
+    await q.run('UPDATE members SET position = ? WHERE community_id = ? AND position = ?', to, req.c.id, from);
+  });
+  res.json(await positionList(req));
+});
+
+/** Deletes a 역할; members who had it are left without one. */
+communityRouter.delete('/positions/:name', requireAdmin, async (req, res) => {
+  const name = req.params.name;
+  const list = positionsOf(req.c);
+  if (!list.includes(name)) fail(404, '역할을 찾을 수 없어요.');
+  await tx(async () => {
+    await savePositions(req, list.filter((p) => p !== name));
+    await q.run('UPDATE members SET position = NULL WHERE community_id = ? AND position = ?', req.c.id, name);
+  });
+  res.json(await positionList(req));
 });
 
 communityRouter.post('/invite-code', requireAdmin, async (req, res) => {

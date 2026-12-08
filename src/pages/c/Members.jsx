@@ -19,7 +19,6 @@ export function TeamChips({ teams, value, onChange, disabled }) {
   );
 }
 
-const POSITIONS = ['사역자', '교사', '임원', '리더', '청년', '학생', '어린이', '새가족'];
 
 export default function Members() {
   const { base, me, cellLabel, community, reload: reloadCommunity } = useCommunity();
@@ -257,7 +256,7 @@ function MemberModal({ member, cells, onClose, onSaved }) {
         </div>
         <Field label="역할">
           <div className="chips wrap">
-            {POSITIONS.map((p) => (
+            {[...new Set([...(community.positions || []), ...(member.position ? [member.position] : [])])].map((p) => (
               <button
                 type="button"
                 key={p}

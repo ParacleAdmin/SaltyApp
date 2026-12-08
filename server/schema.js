@@ -31,6 +31,7 @@ CREATE TABLE IF NOT EXISTS communities (
   cell_label TEXT NOT NULL DEFAULT '셀',
   group_label TEXT,
   join_pick TEXT NOT NULL DEFAULT 'none',
+  positions TEXT, -- 역할 list as a JSON array; NULL = the default list
   invite_code TEXT NOT NULL UNIQUE,
   created_by INTEGER REFERENCES users(id) ON DELETE SET NULL,
   created_at TEXT NOT NULL DEFAULT (datetime('now','localtime'))
@@ -294,6 +295,7 @@ const ADDED_COLUMNS = [
   ['services', 'repeat_id', 'INTEGER REFERENCES service_repeats(id) ON DELETE SET NULL'],
   ['communities', 'group_label', 'TEXT'],
   ['communities', 'join_pick', "TEXT NOT NULL DEFAULT 'none'"],
+  ['communities', 'positions', 'TEXT'],
   ['cells', 'group_id', 'INTEGER REFERENCES cell_groups(id) ON DELETE SET NULL'],
   ['cells', 'join_open', 'INTEGER NOT NULL DEFAULT 1'],
   ['members', 'req_group_id', 'INTEGER REFERENCES cell_groups(id) ON DELETE SET NULL'],

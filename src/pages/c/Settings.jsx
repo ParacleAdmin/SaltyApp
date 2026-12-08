@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import QRCode from 'qrcode';
-import { Copy, LogOut, Plus, QrCode, RefreshCw, Users } from 'lucide-react';
+import { Copy, LogOut, Plus, QrCode, RefreshCw, Tag, Users } from 'lucide-react';
 import { useAuth } from '../../auth.jsx';
 import { useCommunity } from '../../components/CommunityLayout.jsx';
 import { api, appUrl, copyText, josa, useApi } from '../../lib.js';
@@ -34,6 +34,7 @@ export default function Settings() {
           <InfoForm community={community} onSaved={() => (reload(), refresh())} />
           <JoinForm community={community} onSaved={reload} />
           <TeamsCard />
+          <PositionsCard onChanged={reload} />
           <InviteCard community={community} onChanged={reload} />
           <UsersCard me={user} />
         </>
@@ -207,6 +208,89 @@ function TeamsCard() {
       </div>
       {editing && <TeamModal team={editing} onClose={() => setEditing(null)} onSaved={reload} />}
     </div>
+  );
+}
+
+/** 역할 (사역자, 교사 …) that admins give members on 명부. */
+function PositionsCard({ onChanged }) {
+  const { base } = useCommunity();
+  const { data, error, reload, setData } = useApi(`${base}/positions`);
+  const [editing, setEditing] = useState(null);
+  const saved = (list) => {
+    setData(list);
+    onChanged();
+  };
+  return (
+    <div className="card">
+      <div className="row between">
+        <p className="card-title">역할</p>
+        <Button size="sm" variant="secondary" icon={Plus} onClick={() => setEditing({})}>
+          역할 만들기
+        </Button>
+      </div>
+      <p className="muted mt-4">명부의 구성원 정보에서 고르는 역할이에요. 이름을 바꾸면 그 역할을 가진 사람도 함께 바뀌어요.</p>
+      <ErrorBox error={error} onRetry={reload} />
+      <div className="row gap-8 wrap mt-12">
+        {(data || []).map((p) => (
+          <button key={p.name} type="button" className="badge" style={{ cursor: 'pointer', padding: '6px 12px', border: 'none' }} onClick={() => setEditing(p)}>
+            <Tag size={12} /> {p.name} · {p.count}명
+          </button>
+        ))}
+        {data && !data.length && <p className="muted small">역할이 없어요. 예) 사역자, 교사, 임원</p>}
+      </div>
+      {editing && <PositionModal position={editing} onClose={() => setEditing(null)} onSaved={saved} />}
+    </div>
+  );
+}
+
+function PositionModal({ position, onClose, onSaved }) {
+  const { base } = useCommunity();
+  const [name, setName] = useState(position.name || '');
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState(null);
+  const submit = async (e) => {
+    e.preventDefault();
+    setBusy(true);
+    setError(null);
+    try {
+      const list = position.name
+        ? await api(`${base}/positions`, { method: 'PATCH', body: { from: position.name, to: name } })
+        : await api(`${base}/positions`, { method: 'POST', body: { name } });
+      toast('저장했어요');
+      onSaved(list);
+      onClose();
+    } catch (err) {
+      setError(err);
+      setBusy(false);
+    }
+  };
+  const remove = async () => {
+    const detail = position.count ? `${position.count}명의 역할이 비워져요.` : undefined;
+    if (!(await confirmDialog(`'${position.name}' 역할을 삭제할까요?`, { danger: true, okText: '삭제', detail }))) return;
+    try {
+      onSaved(await api(`${base}/positions/${encodeURIComponent(position.name)}`, { method: 'DELETE' }));
+      onClose();
+    } catch (err) {
+      setError(err);
+    }
+  };
+  return (
+    <Modal title={position.name ? '역할 편집' : '역할 만들기'} onClose={onClose} small>
+      <form onSubmit={submit}>
+        <ErrorBox error={error} />
+        <Field label="이름" required>
+          <input className="input" value={name} onChange={(e) => setName(e.target.value)} required maxLength={20} placeholder="예) 셀리더" autoFocus />
+        </Field>
+        <Button type="submit" block loading={busy}>
+          저장
+        </Button>
+        {position.name && (
+          <Button type="button" variant="danger-ghost" block className="mt-12" onClick={remove}>
+            삭제
+          </Button>
+        )}
+      </form>
+    </Modal>
   );
 }
 
