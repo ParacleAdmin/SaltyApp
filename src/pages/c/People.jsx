@@ -56,7 +56,7 @@ function PeopleTable() {
           return {
             ...m,
             units,
-            groupName: cell?.group_name || '',
+            groupName: cell?.group_name || m.group_name || '',
             cellName: cell?.name || m.cell_name || '',
             teamNames: (m.team_ids || []).map((id) => teamById.get(id)).filter(Boolean),
             allTags: [...new Set([...auto, ...(m.tags || [])])],

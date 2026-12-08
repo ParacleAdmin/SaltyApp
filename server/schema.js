@@ -69,6 +69,7 @@ CREATE TABLE IF NOT EXISTS members (
   gender TEXT,
   position TEXT,
   cell_id INTEGER REFERENCES cells(id) ON DELETE SET NULL,
+  group_id INTEGER REFERENCES cell_groups(id) ON DELETE SET NULL, -- 교구 when there is no 셀 (else the 셀's)
   memo TEXT,
   user_id INTEGER REFERENCES users(id) ON DELETE SET NULL,
   req_group_id INTEGER REFERENCES cell_groups(id) ON DELETE SET NULL,
@@ -312,6 +313,7 @@ const ADDED_COLUMNS = [
   ['communities', 'join_pick', "TEXT NOT NULL DEFAULT 'none'"],
   ['communities', 'positions', 'TEXT'],
   ['communities', 'units', 'TEXT'],
+  ['members', 'group_id', 'INTEGER REFERENCES cell_groups(id) ON DELETE SET NULL'],
   ['communities', 'tags', 'TEXT'],
   ['cells', 'group_id', 'INTEGER REFERENCES cell_groups(id) ON DELETE SET NULL'],
   ['cells', 'join_open', 'INTEGER NOT NULL DEFAULT 1'],

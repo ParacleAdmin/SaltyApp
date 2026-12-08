@@ -216,20 +216,21 @@ function MemberModal({ member, cells, onClose, onSaved }) {
   const [error, setError] = useState(null);
   const set = (k) => (e) => setForm({ ...form, [k]: e.target.value });
 
-  // 교구 then 셀: the 교구 list comes from the cells ('none' = cells without a 교구).
+  // 교구 then 셀 ('none' = cells without a 교구). The 교구 is saved even with no 셀 picked.
   const groupLabel = community.group_label;
+  const { data: groupList } = useApi(groupLabel ? `${base}/groups` : null);
   const groups = useMemo(() => {
-    const byId = new Map();
-    for (const c of cells) if (c.group_id && !byId.has(c.group_id)) byId.set(c.group_id, { id: String(c.group_id), name: c.group_name || '' });
-    const list = [...byId.values()].sort((a, b) => a.name.localeCompare(b.name, 'ko', { numeric: true }));
+    const list = (groupList || []).map((g) => ({ id: String(g.id), name: g.name }));
+    // A 교구 that is only known from the cells (the list is still loading) is shown too.
+    for (const c of cells) if (c.group_id && !list.some((g) => g.id === String(c.group_id))) list.push({ id: String(c.group_id), name: c.group_name || '' });
     if (cells.some((c) => !c.group_id)) list.push({ id: 'none', name: `${groupLabel} 없음` });
     return list;
-  }, [cells, groupLabel]);
+  }, [groupList, cells, groupLabel]);
   const groupOfCell = (id) => {
     const c = cells.find((x) => String(x.id) === String(id));
     return c ? (c.group_id ? String(c.group_id) : 'none') : '';
   };
-  const [groupId, setGroupId] = useState(() => groupOfCell(member.cell_id));
+  const [groupId, setGroupId] = useState(() => (member.cell_id ? groupOfCell(member.cell_id) : member.group_id ? String(member.group_id) : ''));
   const cellsOfGroup = groupId ? cells.filter((c) => (c.group_id ? String(c.group_id) : 'none') === groupId) : cells;
   const pickGroup = (id) => {
     setGroupId(id);
@@ -242,7 +243,8 @@ function MemberModal({ member, cells, onClose, onSaved }) {
     setBusy(true);
     setError(null);
     try {
-      const body = teams ? { ...form, leader_team_ids: leads } : form;
+      const group_id = groupId && groupId !== 'none' ? groupId : null; // with a 셀, the server takes the 셀's
+      const body = teams ? { ...form, group_id, leader_team_ids: leads } : { ...form, group_id };
       if (member.id) await api(`${base}/members/${member.id}`, { method: 'PATCH', body });
       else await api(`${base}/members`, { method: 'POST', body });
       toast(member.id ? '저장했어요' : `${form.name}님을 추가했어요`);
@@ -292,7 +294,7 @@ function MemberModal({ member, cells, onClose, onSaved }) {
             <div className="grid-2">
               <Field label={groupLabel}>
                 <select className="select" value={groupId} onChange={(e) => pickGroup(e.target.value)}>
-                  <option value="">전체</option>
+                  <option value="">선택 안 함</option>
                   {groups.map((g) => (
                     <option key={g.id} value={g.id}>
                       {g.name}

@@ -504,10 +504,17 @@ communityRouter.delete('/users/:uid', requireAdmin, async (req, res) => {
 
 /* ---------- roster (members) ---------- */
 
+/**
+ * A member's 교구 is the 셀's when they have a 셀; without one it is members.group_id, so
+ * someone in a 교구 but not yet in a 셀 keeps their 교구. With a 셀, group_id is kept equal to
+ * the 셀's, so the 교구 stays if the 셀 is later taken away.
+ */
 async function memberInput(req, body) {
   let cellId = body.cell_id ? Number(body.cell_id) : null;
-  if (cellId) await own(req, 'cells', cellId);
+  const cell = cellId ? await own(req, 'cells', cellId) : null;
+  const groupId = cell ? cell.group_id : body.group_id ? (await own(req, 'cell_groups', body.group_id)).id : null;
   return {
+    group_id: groupId,
     name: required(body.name, '이름', 40),
     phone: str(body.phone, 30),
     birthday: normBirthday(body.birthday),
@@ -520,12 +527,16 @@ async function memberInput(req, body) {
 
 communityRouter.get('/members', async (req, res) => {
   const archived = req.isAdmin && req.query.archived === '1' ? 1 : 0;
-  const rows = await q.all(
-    `SELECT m.*, c.name AS cell_name FROM members m LEFT JOIN cells c ON c.id = m.cell_id
-     WHERE m.community_id = ? AND m.archived = ? ORDER BY m.name`,
-    req.c.id,
-    archived,
-  );
+  const rows = (
+    await q.all(
+      `SELECT m.*, c.name AS cell_name, c.group_id AS cell_group_id, g.name AS group_name
+       FROM members m LEFT JOIN cells c ON c.id = m.cell_id
+       LEFT JOIN cell_groups g ON g.id = CASE WHEN m.cell_id IS NULL THEN m.group_id ELSE c.group_id END
+       WHERE m.community_id = ? AND m.archived = ? ORDER BY m.name`,
+      req.c.id,
+      archived,
+    )
+  ).map(({ cell_group_id, ...m }) => ({ ...m, group_id: m.cell_id ? cell_group_id : m.group_id })); // the 교구: the 셀's, else their own
   const teams = await teamIdsByMember(req.c.id);
   const units = await namesByMember(req, 'units');
   const tags = await namesByMember(req, 'tags');
@@ -541,6 +552,8 @@ communityRouter.get('/members', async (req, res) => {
         position: m.position,
         cell_id: m.cell_id,
         cell_name: m.cell_name,
+        group_id: m.group_id,
+        group_name: m.group_name,
         birthday: m.birthday ? m.birthday.slice(-5) : null,
         user_id: m.user_id ? 1 : null,
         phone: mine ? m.phone : null,
@@ -564,7 +577,7 @@ communityRouter.post('/members', requireAdmin, async (req, res) => {
   // One transaction: a bad list leaves no half-saved member behind.
   const id = await tx(async () => {
     const { id } = await q.run(
-      'INSERT INTO members (community_id, name, phone, birthday, gender, position, cell_id, memo) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
+      'INSERT INTO members (community_id, name, phone, birthday, gender, position, cell_id, group_id, memo) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)',
       req.c.id,
       m.name,
       m.phone,
@@ -572,6 +585,7 @@ communityRouter.post('/members', requireAdmin, async (req, res) => {
       m.gender,
       m.position,
       m.cell_id,
+      m.group_id,
       m.memo,
     );
     await setMemberLists(req, id);
@@ -606,13 +620,22 @@ async function importCells(req, rows) {
       .filter(Boolean),
   );
   const groups = new Map((await q.all('SELECT id, name FROM cell_groups WHERE community_id = ? AND archived = 0', req.c.id)).map((g) => [g.name, g.id]));
-  const cells = new Map(
-    (await q.all('SELECT id, name, group_id FROM cells WHERE community_id = ? AND archived = 0', req.c.id)).map((c) => [
-      `${useGroups ? (c.group_id ?? '') : ''}|${c.name}`,
-      c.id,
-    ]),
-  );
+  const allCells = await q.all('SELECT id, name, group_id FROM cells WHERE community_id = ? AND archived = 0', req.c.id);
+  const cells = new Map(allCells.map((c) => [`${useGroups ? (c.group_id ?? '') : ''}|${c.name}`, c.id]));
+  const groupOfCell = new Map(allCells.map((c) => [c.id, c.group_id ?? null]));
   const nextSort = async (table) => ((await q.get(`SELECT MAX(sort) s FROM ${table} WHERE community_id = ?`, req.c.id)).s ?? 0) + 1;
+
+  /** The row's 교구 id (made when missing), or null when the 교구 level is off or the row has none. */
+  const groupOf = async (r) => {
+    const sheet = str(r.group, 30);
+    if (!useGroups || !sheet) return null;
+    if (!groups.has(sheet)) {
+      const { id } = await q.run('INSERT INTO cell_groups (community_id, name, sort) VALUES (?, ?, ?)', req.c.id, sheet, await nextSort('cell_groups'));
+      groups.set(sheet, id);
+      cellOf.createdGroups++;
+    }
+    return groups.get(sheet);
+  };
 
   const cellOf = async (r) => {
     let name = str(r.cell, 30);
@@ -620,12 +643,7 @@ async function importCells(req, rows) {
     const sheet = str(r.group, 30);
     let groupId = null;
     if (useGroups && sheet) {
-      if (!groups.has(sheet)) {
-        const { id } = await q.run('INSERT INTO cell_groups (community_id, name, sort) VALUES (?, ?, ?)', req.c.id, sheet, await nextSort('cell_groups'));
-        groups.set(sheet, id);
-        cellOf.createdGroups++;
-      }
-      groupId = groups.get(sheet);
+      groupId = await groupOf(r);
     } else if (sheet && clashing.has(sheet)) {
       name = `${sheet} ${name}`.slice(0, 30);
     }
@@ -639,12 +657,15 @@ async function importCells(req, rows) {
         await nextSort('cells'),
       );
       cells.set(k, id);
+      groupOfCell.set(id, groupId);
       cellOf.created++;
     }
     return cells.get(k);
   };
   cellOf.created = 0;
   cellOf.createdGroups = 0;
+  cellOf.groupOf = groupOf;
+  cellOf.groupOfCell = (id) => groupOfCell.get(id) ?? null;
   return cellOf;
 }
 
@@ -701,7 +722,7 @@ communityRouter.post('/members/import', requireAdmin, async (req, res) => {
   const run = async () => {
     const key = (name, phone) => (digits(phone) ? `${name}|${digits(phone)}` : null);
     // Archived people are not matched: someone back in this year's file is added again.
-    const roster = await q.all('SELECT id, name, phone, birthday, gender, cell_id FROM members WHERE community_id = ? AND archived = 0', req.c.id);
+    const roster = await q.all('SELECT id, name, phone, birthday, gender, cell_id, group_id FROM members WHERE community_id = ? AND archived = 0', req.c.id);
     const known = new Map(roster.map((m) => [key(m.name, m.phone), m]).filter(([k]) => k));
     const byName = new Map();
     for (const m of roster) byName.set(m.name, byName.has(m.name) ? null : m); // null: more than one
@@ -745,6 +766,8 @@ communityRouter.post('/members/import', requireAdmin, async (req, res) => {
       const phone = str(r.phone, 30);
       const k = key(name, phone);
       const cellId = await cellOf(r);
+      // The 교구: the file's 셀's, else the file's 교구 column (for someone without a 셀).
+      const groupId = cellId ? cellOf.groupOfCell(cellId) : await cellOf.groupOf(r);
       let m = k && known.get(k);
       if (!m && byName.has(name)) {
         const same = byName.get(name);
@@ -758,21 +781,30 @@ communityRouter.post('/members/import', requireAdmin, async (req, res) => {
       if (m) {
         if (seen.has(m.id)) continue;
         seen.add(m.id);
-        const cur = { phone: m.phone || null, birthday: m.birthday || null, gender: m.gender || null, cell_id: m.cell_id || null };
+        const cur = {
+          phone: m.phone || null,
+          birthday: m.birthday || null,
+          gender: m.gender || null,
+          cell_id: m.cell_id || null,
+          group_id: m.group_id || null,
+        };
         const fill = {
           phone: cur.phone || phone,
           birthday: cur.birthday || normBirthday(r.birthday),
           gender: cur.gender || normGender(r.gender),
           cell_id: cellId || cur.cell_id,
+          // The file's 셀 brings its 교구; without one, the file's 교구 is taken when they have no 셀 either.
+          group_id: cellId || !cur.cell_id ? groupId || cur.group_id : cur.group_id,
         };
         let changed = Object.keys(fill).some((f) => fill[f] !== cur[f]);
         if (changed) {
           await q.run(
-            'UPDATE members SET phone = ?, birthday = ?, gender = ?, cell_id = ? WHERE id = ?',
+            'UPDATE members SET phone = ?, birthday = ?, gender = ?, cell_id = ?, group_id = ? WHERE id = ?',
             fill.phone,
             fill.birthday,
             fill.gender,
             fill.cell_id,
+            fill.group_id,
             m.id,
           );
           if (fill.cell_id !== cur.cell_id) {
@@ -786,13 +818,14 @@ communityRouter.post('/members/import', requireAdmin, async (req, res) => {
         continue;
       }
       const { id } = await q.run(
-        'INSERT INTO members (community_id, name, phone, birthday, gender, cell_id) VALUES (?, ?, ?, ?, ?, ?)',
+        'INSERT INTO members (community_id, name, phone, birthday, gender, cell_id, group_id) VALUES (?, ?, ?, ?, ?, ?, ?)',
         req.c.id,
         name,
         phone,
         normBirthday(r.birthday),
         normGender(r.gender),
         cellId,
+        groupId,
       );
       await addNames(id, r);
       if (k) known.set(k, { id, name, phone, cell_id: cellId });
@@ -822,13 +855,14 @@ communityRouter.patch('/members/:id', requireAdmin, async (req, res) => {
   // One transaction: a bad list leaves the member as it was.
   await tx(async () => {
     await q.run(
-      'UPDATE members SET name = ?, phone = ?, birthday = ?, gender = ?, position = ?, cell_id = ?, memo = ? WHERE id = ?',
+      'UPDATE members SET name = ?, phone = ?, birthday = ?, gender = ?, position = ?, cell_id = ?, group_id = ?, memo = ? WHERE id = ?',
       m.name,
       m.phone,
       m.birthday,
       m.gender,
       m.position,
       m.cell_id,
+      m.group_id,
       m.memo,
       cur.id,
     );
@@ -912,8 +946,9 @@ communityRouter.put('/cells/:id/members', requireAdmin, async (req, res) => {
     await q.run('UPDATE members SET cell_id = NULL WHERE cell_id = ?', cell.id);
     for (const id of ids) {
       await q.run(
-        'UPDATE members SET cell_id = ?, req_group_id = NULL, req_cell_id = NULL, requested_at = NULL WHERE id = ? AND community_id = ?',
+        'UPDATE members SET cell_id = ?, group_id = ?, req_group_id = NULL, req_cell_id = NULL, requested_at = NULL WHERE id = ? AND community_id = ?',
         cell.id,
+        cell.group_id,
         id,
         req.c.id,
       );
@@ -1219,7 +1254,12 @@ communityRouter.post('/join-requests/:mid/approve', requireStaff, async (req, re
   if (!cellId) fail(400, `배정할 ${josa(req.c.cell_label || '셀', '을/를')} 골라 주세요.`);
   const cell = await own(req, 'cells', cellId);
   if (cell.archived) fail(400, `보관된 ${req.c.cell_label || '셀'}에는 배정할 수 없어요.`);
-  await q.run('UPDATE members SET cell_id = ?, req_group_id = NULL, req_cell_id = NULL, requested_at = NULL WHERE id = ?', cell.id, m.id);
+  await q.run(
+    'UPDATE members SET cell_id = ?, group_id = ?, req_group_id = NULL, req_cell_id = NULL, requested_at = NULL WHERE id = ?',
+    cell.id,
+    cell.group_id,
+    m.id,
+  );
   res.json({ ok: true });
 });
 
