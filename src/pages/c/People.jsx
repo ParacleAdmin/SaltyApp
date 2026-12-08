@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { Fragment, useMemo, useState } from 'react';
 import { ChevronDown, ChevronRight, LayoutGrid, List, MapPin, Search, Tag, UserPlus, Users } from 'lucide-react';
 import { useCommunity } from '../../components/CommunityLayout.jsx';
 import { useApi } from '../../lib.js';
@@ -22,6 +22,7 @@ export default function People() {
   const [view, setView] = useState('all');
   const [q, setQ] = useState('');
   const [team, setTeam] = useState('');
+  const [expanded, setExpanded] = useState(true); // the grouped view's list on the left is open
   const [pick, setPick] = useState(null); // the one 교구 / 소속 picked from the dropdown, null = all ('' is 미배정)
   const [closed, setClosed] = useState(() => new Set());
 
@@ -56,7 +57,7 @@ export default function People() {
     ].filter(Boolean);
   }, [people, groupLabel]);
   const current = views.find((v) => v.key === view) || views[0];
-  const pickable = current.key === 'group' || current.key === 'cell'; // 교구 / 소속 can be narrowed to one
+  const pickable = !!current.grouped; // a grouped view can be narrowed to one 교구 / 소속 / 역할
 
   // Grouped views: how a person is grouped, and the group's title.
   const grouping = useMemo(() => {
@@ -88,7 +89,7 @@ export default function People() {
     return [...map.values()].sort((a, b) => a.none - b.none || (current.key === 'position' ? order(a) - order(b) : 0) || byName(a.title, b.title));
   };
 
-  // The dropdown's choices: every 교구 / 소속, whatever the search.
+  // The choices under the view on the left (a dropdown on phones), whatever the search.
   const choices = useMemo(() => (pickable ? groupBy(people) : []), [pickable, people, grouping]);
   const picked = pickable && pick !== null && choices.some((c) => c.key === pick) ? pick : null;
 
@@ -144,29 +145,50 @@ export default function People() {
       <PageHeader title="구성원" sub={`공동체 사람들을 한눈에 보고 ${groupLabel ? `${groupLabel}·` : ''}${cellLabel}·역할별로 묶어 봐요.`} />
       <div className="people-layout">
         <nav className="people-nav" aria-label="구성원 보기">
-          {views.map((v) => (
-            <button
-              key={v.key}
-              type="button"
-              className={`people-nav-item ${current.key === v.key ? 'active' : ''}`}
-              onClick={() => {
-                setView(v.key);
-                setPick(null);
-              }}
-            >
-              <v.icon size={17} />
-              <span className="grow">{v.label}</span>
-              <span className="people-nav-count">{v.count}</span>
-              {v.grouped && <ChevronRight size={15} className="people-nav-arrow" />}
-            </button>
-          ))}
+          {views.map((v) => {
+            const isOpen = v.grouped && current.key === v.key && expanded;
+            return (
+              <Fragment key={v.key}>
+                <button
+                  type="button"
+                  className={`people-nav-item ${current.key === v.key ? 'active' : ''}`}
+                  aria-expanded={v.grouped ? isOpen : undefined}
+                  onClick={() => {
+                    if (current.key === v.key && v.grouped) return setExpanded((e) => !e);
+                    setView(v.key);
+                    setPick(null);
+                    setExpanded(true);
+                  }}
+                >
+                  <v.icon size={17} />
+                  <span className="grow">{v.label}</span>
+                  <span className="people-nav-count">{v.count}</span>
+                  {v.grouped && (isOpen ? <ChevronDown size={15} className="people-nav-arrow" /> : <ChevronRight size={15} className="people-nav-arrow" />)}
+                </button>
+                {isOpen && (
+                  <div className="people-subnav">
+                    <button type="button" className={`people-subnav-item ${picked === null ? 'active' : ''}`} onClick={() => setPick(null)}>
+                      <span className="grow">전체</span>
+                      <span className="people-nav-count">{people.length}</span>
+                    </button>
+                    {choices.map((c) => (
+                      <button key={c.key} type="button" className={`people-subnav-item ${picked === c.key ? 'active' : ''}`} onClick={() => setPick(c.key)}>
+                        <span className={`grow ${c.none ? 'muted' : ''}`}>{c.title}</span>
+                        <span className="people-nav-count">{c.rows.length}</span>
+                      </button>
+                    ))}
+                  </div>
+                )}
+              </Fragment>
+            );
+          })}
         </nav>
 
         <div className="people-main">
           <div className="toolbar">
             {pickable && (
               <select
-                className="select"
+                className="select people-pick"
                 style={{ width: 'auto' }}
                 value={picked === null ? '*' : `k:${picked}`}
                 onChange={(e) => setPick(e.target.value === '*' ? null : e.target.value.slice(2))}
@@ -198,7 +220,9 @@ export default function People() {
 
           <div className="row between mb-12">
             <div>
-              <h2 className="people-title">{current.grouped ? `${current.label}별` : current.label}</h2>
+              <h2 className="people-title">
+                {picked !== null ? choices.find((c) => c.key === picked).title : current.grouped ? `${current.label}별` : current.label}
+              </h2>
               {members && (
                 <p className="muted small">
                   {rows.length}명{sections ? ` · ${current.label} ${sections.filter((s) => !s.none).length}개` : ''}

@@ -29,8 +29,7 @@
   --shadow: 0 1px 2px rgba(16, 24, 40, 0.04), 0 1px 8px rgba(16, 24, 40, 0.04);
   --shadow-lg: 0 12px 40px rgba(16, 24, 40, 0.16);
   --tabbar-h: 64px;
-  --font: 'Pretendard Variable', Pretendard, -apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', 'Malgun Gothic',
-    'Noto Sans KR', system-ui, sans-serif;
+  --font: 'Pretendard Variable', Pretendard, -apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', 'Malgun Gothic', 'Noto Sans KR', system-ui, sans-serif;
 }
 
 * {
@@ -212,7 +211,10 @@ img {
   font-weight: 600;
   font-size: 15px;
   white-space: nowrap;
-  transition: background 0.15s, border-color 0.15s, opacity 0.15s;
+  transition:
+    background 0.15s,
+    border-color 0.15s,
+    opacity 0.15s;
 }
 .btn:disabled {
   opacity: 0.5;
@@ -330,7 +332,9 @@ img {
   height: 46px;
   font-size: 15px;
   outline: none;
-  transition: border-color 0.15s, box-shadow 0.15s;
+  transition:
+    border-color 0.15s,
+    box-shadow 0.15s;
 }
 .textarea {
   padding: 12px 14px;
@@ -1480,7 +1484,9 @@ a.list-item:hover {
   border-radius: 16px;
   padding: 18px;
   width: 100%;
-  transition: border-color 0.15s, background 0.15s;
+  transition:
+    border-color 0.15s,
+    background 0.15s;
 }
 .choice:hover {
   border-color: #c9d6f0;
@@ -1760,7 +1766,10 @@ a.list-item:hover {
   user-select: none;
   -webkit-user-select: none;
   -webkit-touch-callout: none;
-  transition: transform 0.08s, background 0.15s, border-color 0.15s;
+  transition:
+    transform 0.08s,
+    background 0.15s,
+    border-color 0.15s;
   touch-action: manipulation;
 }
 .name-card:active {
@@ -3025,6 +3034,54 @@ a.list-item:hover {
   .people-nav-arrow {
     display: block;
     color: var(--text-3);
+  }
+  .people-nav-item.active .people-nav-arrow {
+    color: var(--primary);
+  }
+  .people-nav {
+    max-height: calc(100vh - 48px);
+    overflow-y: auto;
+  }
+  /* The 교구 / 소속 / 역할 list opens under its view here, so the dropdown is for phones only. */
+  .people-pick {
+    display: none;
+  }
+}
+.people-subnav {
+  display: none;
+}
+@media (min-width: 900px) {
+  .people-subnav {
+    display: flex;
+    flex-direction: column;
+    gap: 1px;
+    margin: 2px 0 6px 21px;
+    padding-left: 10px;
+    border-left: 1px solid var(--line);
+  }
+  .people-subnav-item {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    border: none;
+    background: none;
+    border-radius: 8px;
+    padding: 7px 10px;
+    font-size: 14px;
+    color: var(--text-2);
+    text-align: left;
+    cursor: pointer;
+  }
+  .people-subnav-item:hover {
+    background: var(--line-2);
+  }
+  .people-subnav-item.active {
+    color: var(--primary);
+    font-weight: 700;
+    background: var(--primary-weak);
+  }
+  .people-subnav-item.active .people-nav-count {
+    color: var(--primary);
   }
 }
 .people-title {
