@@ -648,43 +648,141 @@ async function importCells(req, rows) {
   return cellOf;
 }
 
+/** A row's list of names (단, 사역팀, 태그): strings, trimmed, no repeats. */
+const namesOfRow = (v, max = 20) => [...new Set((Array.isArray(v) ? v : []).map((n) => str(n, max)).filter(Boolean))];
+
+/**
+ * Adds the names the rows use that the community's 단 / 태그 list lacks. → the names added.
+ */
+async function addMissingNames(req, kind, rows) {
+  const list = namesOf(req.c, kind);
+  const added = [...new Set(rows.flatMap((r) => namesOfRow(r[kind])))].filter((n) => !list.includes(n));
+  if (!added.length) return [];
+  const { topic, max } = NAME_LISTS[kind];
+  if (list.length + added.length > max) fail(400, `${topic} ${max}개까지 만들 수 있어요. 파일에 새로운 ${NAME_LISTS[kind].label} ${added.length}개가 있어요.`);
+  await saveNames(req, kind, [...list, ...added]);
+  return added;
+}
+
+/** The 사역팀 the rows use, made when missing. → { idOf: name → id, added: [name] } */
+async function importTeams(req, rows) {
+  const idOf = new Map((await q.all('SELECT id, name FROM teams WHERE community_id = ?', req.c.id)).map((t) => [t.name, t.id]));
+  const added = [];
+  let sort = (await q.get('SELECT MAX(sort) s FROM teams WHERE community_id = ?', req.c.id)).s ?? 0;
+  for (const name of new Set(rows.flatMap((r) => namesOfRow(r.teams, 30)))) {
+    if (idOf.has(name)) continue;
+    const { id } = await q.run('INSERT INTO teams (community_id, name, sort) VALUES (?, ?, ?)', req.c.id, name, ++sort);
+    idOf.set(name, id);
+    added.push(name);
+  }
+  return { idOf, added };
+}
+
+/** Thrown inside the transaction of a preview so that nothing it did is kept. */
+class Preview extends Error {
+  constructor(result) {
+    super('preview');
+    this.result = result;
+  }
+}
+
 communityRouter.post('/members/import', requireAdmin, async (req, res) => {
   const rows = Array.isArray(req.body.rows) ? req.body.rows : [];
   if (!rows.length) fail(400, '가져올 명단이 없어요.');
   if (rows.length > 1000) fail(400, '한 번에 1,000명까지 가져올 수 있어요.');
-  // 이름, 연락처, 생일, 성별 and 셀; 역할 is set in the app afterwards.
-  // Someone already in the roster is not added again: same name and phone, or, for a row
-  // without a phone, the same name. (Two rows of one file with the same name and no phone
-  // can be two people, so they are both kept.) Such a person without a 셀 gets the file's 셀.
-  const result = await tx(async () => {
+  // 이름, 연락처, 생일, 성별, 셀 (in its 교구), 단, 사역팀 and 태그; 역할 is set in the app.
+  // Someone already in the roster is not added again: same name and phone, or, when the row
+  // or the roster has no phone, the same name. Their info is merged: the file's 셀 replaces
+  // theirs, 단 · 사역팀 · 태그 are added, and 연락처 · 생일 · 성별 are only filled when empty,
+  // so what the roster already has (birthdays …) stays. Two rows of one file with the same
+  // name and no phone can be two people: both are added when the roster has no one of that
+  // name, and both are left out (listed in `unclear`) when it has. So is a name that more
+  // than one person in the roster has. preview: true reports all this and keeps nothing.
+  const run = async () => {
     const key = (name, phone) => (digits(phone) ? `${name}|${digits(phone)}` : null);
     // Archived people are not matched: someone back in this year's file is added again.
-    const roster = await q.all('SELECT id, name, phone, cell_id FROM members WHERE community_id = ? AND archived = 0', req.c.id);
+    const roster = await q.all('SELECT id, name, phone, birthday, gender, cell_id FROM members WHERE community_id = ? AND archived = 0', req.c.id);
     const known = new Map(roster.map((m) => [key(m.name, m.phone), m]).filter(([k]) => k));
     const byName = new Map();
     for (const m of roster) byName.set(m.name, byName.has(m.name) ? null : m); // null: more than one
+    const noPhoneRows = new Map();
+    for (const r of rows) {
+      const name = str(r.name, 40);
+      if (name && !digits(r.phone)) noPhoneRows.set(name, (noPhoneRows.get(name) || 0) + 1);
+    }
     const cellOf = await importCells(req, rows);
-    let created = 0;
-    let skipped = 0;
-    let existing = 0;
-    let cellsFilled = 0;
+    const newUnits = await addMissingNames(req, 'units', rows);
+    const newTags = await addMissingNames(req, 'tags', rows);
+    const teams = await importTeams(req, rows);
+    const out = { created: 0, updated: 0, unchanged: 0, skipped: 0, cellsChanged: 0, birthdaysFilled: 0, noCell: 0, unclear: [] };
+    const seen = new Set(); // roster people already merged from an earlier row
+
+    const addNames = async (memberId, r) => {
+      let n = 0;
+      for (const name of namesOfRow(r.units))
+        n += (await q.run('INSERT INTO member_units (member_id, name) VALUES (?, ?) ON CONFLICT DO NOTHING', memberId, name)).changes;
+      for (const name of namesOfRow(r.tags))
+        n += (await q.run('INSERT INTO member_tags (member_id, name) VALUES (?, ?) ON CONFLICT DO NOTHING', memberId, name)).changes;
+      for (const name of namesOfRow(r.teams, 30)) {
+        n += (
+          await q.run(
+            `INSERT INTO member_teams (member_id, team_id, pending) VALUES (?, ?, 0)
+             ON CONFLICT (member_id, team_id) DO UPDATE SET pending = 0, requested_at = NULL WHERE member_teams.pending = 1`,
+            memberId,
+            teams.idOf.get(name),
+          )
+        ).changes;
+      }
+      return n;
+    };
+
     for (const r of rows) {
       const name = str(r.name, 40);
       if (!name) {
-        skipped++;
+        out.skipped++;
         continue;
       }
       const phone = str(r.phone, 30);
       const k = key(name, phone);
       const cellId = await cellOf(r);
-      if (k ? known.has(k) : byName.has(name)) {
-        existing++;
-        const m = k ? known.get(k) : byName.get(name);
-        if (m && cellId && !m.cell_id) {
-          await q.run('UPDATE members SET cell_id = ?, req_group_id = NULL, req_cell_id = NULL, requested_at = NULL WHERE id = ?', cellId, m.id);
-          m.cell_id = cellId;
-          cellsFilled++;
+      let m = k && known.get(k);
+      if (!m && byName.has(name)) {
+        const same = byName.get(name);
+        if (!same || (!k && noPhoneRows.get(name) > 1)) {
+          // More than one person of that name, in the roster or in the file: left for the admin.
+          if (!out.unclear.includes(name)) out.unclear.push(name);
+          continue;
         }
+        if (!k || !digits(same.phone)) m = same; // a phone on only one side still matches by name
+      }
+      if (m) {
+        if (seen.has(m.id)) continue;
+        seen.add(m.id);
+        const cur = { phone: m.phone || null, birthday: m.birthday || null, gender: m.gender || null, cell_id: m.cell_id || null };
+        const fill = {
+          phone: cur.phone || phone,
+          birthday: cur.birthday || normBirthday(r.birthday),
+          gender: cur.gender || normGender(r.gender),
+          cell_id: cellId || cur.cell_id,
+        };
+        let changed = Object.keys(fill).some((f) => fill[f] !== cur[f]);
+        if (changed) {
+          await q.run(
+            'UPDATE members SET phone = ?, birthday = ?, gender = ?, cell_id = ? WHERE id = ?',
+            fill.phone,
+            fill.birthday,
+            fill.gender,
+            fill.cell_id,
+            m.id,
+          );
+          if (fill.cell_id !== cur.cell_id) {
+            out.cellsChanged++;
+            await settleRequest(m.id);
+          }
+          if (fill.birthday !== cur.birthday) out.birthdaysFilled++;
+        }
+        if ((await addNames(m.id, r)) > 0) changed = true;
+        changed ? out.updated++ : out.unchanged++;
         continue;
       }
       const { id } = await q.run(
@@ -696,12 +794,22 @@ communityRouter.post('/members/import', requireAdmin, async (req, res) => {
         normGender(r.gender),
         cellId,
       );
+      await addNames(id, r);
       if (k) known.set(k, { id, name, phone, cell_id: cellId });
-      created++;
+      out.created++;
+      if (!cellId) out.noCell++;
     }
-    return { created, skipped, existing, cellsFilled, newCells: cellOf.created, newGroups: cellOf.createdGroups };
-  });
-  res.status(201).json(result);
+    return { ...out, newCells: cellOf.created, newGroups: cellOf.createdGroups, newUnits, newTags, newTeams: teams.added };
+  };
+  if (!req.body.preview) return res.status(201).json(await tx(run));
+  try {
+    await tx(async () => {
+      throw new Preview(await run());
+    });
+  } catch (e) {
+    if (e instanceof Preview) return res.json(e.result);
+    throw e;
+  }
 });
 
 communityRouter.patch('/members/:id', requireAdmin, async (req, res) => {

@@ -1,4 +1,4 @@
-import { useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Archive, ArchiveRestore, Download, Phone, Search, Smartphone, Upload, UserPlus, Users } from 'lucide-react';
 import { useCommunity } from '../../components/CommunityLayout.jsx';
 import { api, cellTitle, downloadCsv, formatPhone, josa, useApi } from '../../lib.js';
@@ -385,9 +385,33 @@ function ImportModal({ onClose, onDone }) {
   const picked = useMemo(() => withoutDuplicates((sheets || []).filter((s) => !off.has(s.name)).flatMap((s) => s.rows)), [sheets, off]);
   const rows = picked.rows;
 
+  // What the import will do, worked out by the server without keeping anything.
+  const [preview, setPreview] = useState(null);
+  useEffect(() => {
+    setPreview(null);
+    if (!rows.length) return;
+    let live = true;
+    const t = setTimeout(() => {
+      api(`${base}/members/import`, { method: 'POST', body: { rows, preview: true } })
+        .then((r) => live && setPreview(r))
+        .catch((e) => live && setPreview({ error: e }));
+    }, 300);
+    return () => {
+      live = false;
+      clearTimeout(t);
+    };
+  }, [rows, base]);
+
   const show = (next) => {
     setError(null);
-    setOff(new Set());
+    // A sheet whose people are all on an earlier sheet (an example or a summary) starts left out.
+    const earlier = new Set();
+    const repeats = new Set();
+    for (const s of next) {
+      if (s.name && s.rows.length && s.rows.every((r) => earlier.has(r.name))) repeats.add(s.name);
+      for (const r of s.rows) earlier.add(r.name);
+    }
+    setOff(repeats);
     setSheets(next.some((s) => s.rows.length) ? next : null);
   };
 
@@ -432,12 +456,8 @@ function ImportModal({ onClose, onDone }) {
     setError(null);
     try {
       const r = await api(`${base}/members/import`, { method: 'POST', body: { rows } });
-      const notes = [
-        r.newCells && `${cellLabel} ${r.newCells}개 생성`,
-        r.cellsFilled && `이미 있던 ${r.cellsFilled}명 ${cellLabel} 배정`,
-        r.existing && `이미 명부에 있는 ${r.existing}명은 추가 안 함`,
-      ].filter(Boolean);
-      toast(`${r.created}명을 가져왔어요${notes.length ? ` · ${notes.join(' · ')}` : ''}`);
+      const notes = [r.updated && `이미 있던 ${r.updated}명 정보 합침`, r.unclear.length && `이름이 겹친 ${r.unclear.length}명은 건너뜀`].filter(Boolean);
+      toast(`${r.created}명을 새로 넣었어요${notes.length ? ` · ${notes.join(' · ')}` : ''}`);
       onDone();
       onClose();
     } catch (err) {
@@ -456,15 +476,26 @@ function ImportModal({ onClose, onDone }) {
       .flatMap((s) => [...s])
       .filter(Boolean),
   );
+  // 단 · 사역팀 · 태그 columns, shown when the file has them.
+  const extra = [
+    { key: 'units', label: '단' },
+    { key: 'teams', label: '사역팀' },
+    { key: 'tags', label: '태그' },
+  ].filter((c) => rows.some((r) => r[c.key]?.length));
   const cellShown = (r) =>
     !r.cell ? '' : community.group_label && r.group ? `${r.group} · ${r.cell}` : clashing.has(r.group) ? `${r.group} ${r.cell}` : r.cell;
   return (
     <Modal title="명부 가져오기" onClose={onClose} wide>
       <ErrorBox error={error} />
       <p className="muted mb-12">
-        엑셀 파일(.xlsx)이나 CSV 파일을 올리거나, 엑셀에서 표를 복사해 붙여 넣으세요. <b>이름(성명), 연락처, 생년월일, 성별, {cellLabel}</b> 칸을 가져와요.
-        위쪽에 제목이나 날짜 줄이 있어도 괜찮고, 시트가 여러 개면 모두 읽어요. 없는 {josa(cellLabel, '은/는')} 새로 만들고, 이미 명부에 있는 사람은{' '}
-        {josa(cellLabel, '이/가')} 비어 있을 때만 채워요. 한 번에 1,000명까지 가능해요. 역할은 가져온 뒤 앱에서 정해 주세요.
+        엑셀 파일(.xlsx)이나 CSV 파일을 올리거나, 엑셀에서 표를 복사해 붙여 넣으세요.{' '}
+        <b>
+          이름(성명), 연락처, 생년월일, 성별, {community.group_label ? `${community.group_label}, ` : ''}
+          {cellLabel}, 단(소속), 사역팀, 태그(역할)
+        </b>{' '}
+        칸을 가져와요. 위쪽에 제목이나 날짜 줄이 있어도 괜찮고, 시트가 여러 개면 모두 읽어요. 없는 {cellLabel}·단·사역팀·태그는 새로 만들어요. 이미 명부에 있는
+        사람은 새로 넣지 않고 합쳐요: {josa(cellLabel, '은/는')} 파일대로 바꾸고, 단·사역팀·태그는 더하고, 연락처·생일·성별은 비어 있을 때만 채워요. 한 번에
+        1,000명까지 가능해요.
       </p>
       <input ref={fileRef} type="file" accept=".xlsx,.xls,.csv,.txt,.tsv" hidden onChange={onFile} />
       <div className="row gap-8 mb-12 wrap">
@@ -522,6 +553,9 @@ function ImportModal({ onClose, onDone }) {
                   <th>생일</th>
                   <th>성별</th>
                   <th>{cellLabel}</th>
+                  {extra.map((c) => (
+                    <th key={c.key}>{c.label}</th>
+                  ))}
                 </tr>
               </thead>
               <tbody>
@@ -532,6 +566,9 @@ function ImportModal({ onClose, onDone }) {
                     <td>{r.birthday}</td>
                     <td>{r.gender}</td>
                     <td>{cellShown(r)}</td>
+                    {extra.map((c) => (
+                      <td key={c.key}>{(r[c.key] || []).join(', ')}</td>
+                    ))}
                   </tr>
                 ))}
               </tbody>
@@ -539,11 +576,55 @@ function ImportModal({ onClose, onDone }) {
           </div>
           {rows.length > 100 && <p className="muted small mt-4">외 {rows.length - 100}명</p>}
           {picked.duplicates > 0 && <p className="muted small mt-4">같은 이름·연락처로 두 번 나온 {picked.duplicates}명은 한 번만 넣어요.</p>}
-          <Button block size="lg" className="mt-16" loading={busy} disabled={!rows.length} onClick={submit}>
-            {rows.length}명 가져오기
+          <ImportPreview preview={preview} cellLabel={cellLabel} groupLabel={community.group_label} />
+          <Button block size="lg" className="mt-16" loading={busy || (!!rows.length && !preview)} disabled={!rows.length || !!preview?.error} onClick={submit}>
+            가져오기
           </Button>
         </>
       )}
     </Modal>
+  );
+}
+
+/** What an import will do, from the server's preview: who is added, merged or left out, and what gets made. */
+function ImportPreview({ preview, cellLabel, groupLabel }) {
+  if (!preview) return <p className="muted small mt-12">무엇이 바뀌는지 확인하는 중…</p>;
+  if (preview.error) return <ErrorBox error={preview.error} />;
+  const p = preview;
+  const made = [
+    [groupLabel, p.newGroups],
+    [cellLabel, p.newCells],
+    ['단', p.newUnits.length, p.newUnits],
+    ['사역팀', p.newTeams.length, p.newTeams],
+    ['태그', p.newTags.length, p.newTags],
+  ].filter(([label, n]) => label && n);
+  return (
+    <div className="card card-notice mt-12">
+      <p className="card-title">가져오면 이렇게 돼요</p>
+      <ul className="small mt-8" style={{ paddingLeft: 18, lineHeight: 1.8 }}>
+        <li>
+          새로 넣을 사람 <b>{p.created}명</b>
+          {p.noCell > 0 && ` · 그중 ${p.noCell}명은 ${josa(cellLabel, '이/가')} 없어 미배정이 돼요`}
+        </li>
+        <li>
+          이미 명부에 있어 합칠 사람 <b>{p.updated}명</b>
+          {p.cellsChanged > 0 && ` · 그중 ${p.cellsChanged}명은 ${josa(cellLabel, '이/가')} 바뀌어요`}
+          {p.unchanged > 0 && ` · 바뀔 게 없는 ${p.unchanged}명`}
+        </li>
+        <li>이미 있던 생일·연락처는 그대로 두고, 비어 있는 것만 채워요{p.birthdaysFilled > 0 && ` (생일 ${p.birthdaysFilled}명 채움)`}.</li>
+        {made.map(([label, n, names]) => (
+          <li key={label}>
+            새로 만들 {label} {n}개{names ? `: ${names.join(', ')}` : ''}
+          </li>
+        ))}
+      </ul>
+      {p.unclear.length > 0 && (
+        <p className="small mt-8">
+          <b>같은 이름이 둘 이상이라 건너뛸 {p.unclear.length}명:</b> {p.unclear.join(', ')}
+          <br />
+          <span className="muted">누구인지 알 수 없어서 넣지 않아요. 가져온 뒤 명부에서 직접 정해 주세요.</span>
+        </p>
+      )}
+    </div>
   );
 }
