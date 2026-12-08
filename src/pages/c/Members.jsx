@@ -214,6 +214,27 @@ function MemberModal({ member, cells, onClose, onSaved }) {
   const [error, setError] = useState(null);
   const set = (k) => (e) => setForm({ ...form, [k]: e.target.value });
 
+  // 교구 then 셀: the 교구 list comes from the cells ('none' = cells without a 교구).
+  const groupLabel = community.group_label;
+  const groups = useMemo(() => {
+    const byId = new Map();
+    for (const c of cells) if (c.group_id && !byId.has(c.group_id)) byId.set(c.group_id, { id: String(c.group_id), name: c.group_name || '' });
+    const list = [...byId.values()].sort((a, b) => a.name.localeCompare(b.name, 'ko', { numeric: true }));
+    if (cells.some((c) => !c.group_id)) list.push({ id: 'none', name: `${groupLabel} 없음` });
+    return list;
+  }, [cells, groupLabel]);
+  const groupOfCell = (id) => {
+    const c = cells.find((x) => String(x.id) === String(id));
+    return c ? (c.group_id ? String(c.group_id) : 'none') : '';
+  };
+  const [groupId, setGroupId] = useState(() => groupOfCell(member.cell_id));
+  const cellsOfGroup = groupId ? cells.filter((c) => (c.group_id ? String(c.group_id) : 'none') === groupId) : cells;
+  const pickGroup = (id) => {
+    setGroupId(id);
+    // A 셀 of another 교구 is let go.
+    if (id && form.cell_id && groupOfCell(form.cell_id) !== id) setForm({ ...form, cell_id: '' });
+  };
+
   const submit = async (e) => {
     e.preventDefault();
     setBusy(true);
@@ -261,21 +282,51 @@ function MemberModal({ member, cells, onClose, onSaved }) {
     <Modal title={member.id ? '구성원 정보' : '구성원 추가'} onClose={onClose}>
       <form onSubmit={submit}>
         <ErrorBox error={error} />
-        <div className="grid-2">
-          <Field label="이름" required>
-            <input className="input" value={form.name} onChange={set('name')} required autoFocus maxLength={40} />
-          </Field>
-          <Field label={cellLabel}>
-            <select className="select" value={form.cell_id} onChange={set('cell_id')}>
-              <option value="">미배정</option>
-              {cells.map((c) => (
-                <option key={c.id} value={c.id}>
-                  {cellTitle(c, community.group_label)}
-                </option>
-              ))}
-            </select>
-          </Field>
-        </div>
+        {groupLabel ? (
+          <>
+            <Field label="이름" required>
+              <input className="input" value={form.name} onChange={set('name')} required autoFocus maxLength={40} />
+            </Field>
+            <div className="grid-2">
+              <Field label={groupLabel}>
+                <select className="select" value={groupId} onChange={(e) => pickGroup(e.target.value)}>
+                  <option value="">전체</option>
+                  {groups.map((g) => (
+                    <option key={g.id} value={g.id}>
+                      {g.name}
+                    </option>
+                  ))}
+                </select>
+              </Field>
+              <Field label={cellLabel}>
+                <select className="select" value={form.cell_id} onChange={set('cell_id')}>
+                  <option value="">미배정</option>
+                  {cellsOfGroup.map((c) => (
+                    <option key={c.id} value={c.id}>
+                      {groupId ? c.name : cellTitle(c, groupLabel)}
+                    </option>
+                  ))}
+                </select>
+              </Field>
+            </div>
+          </>
+        ) : (
+          <div className="grid-2">
+            <Field label="이름" required>
+              <input className="input" value={form.name} onChange={set('name')} required autoFocus maxLength={40} />
+            </Field>
+            <Field label={cellLabel}>
+              <select className="select" value={form.cell_id} onChange={set('cell_id')}>
+                <option value="">미배정</option>
+                {cells.map((c) => (
+                  <option key={c.id} value={c.id}>
+                    {c.name}
+                  </option>
+                ))}
+              </select>
+            </Field>
+          </div>
+        )}
         <Field label="역할">
           <div className="chips wrap">
             {[...new Set([...(community.positions || []), ...(member.position ? [member.position] : [])])].map((p) => (
