@@ -5,6 +5,7 @@ import { communityRouter, publicCommunityRouter } from './community.js';
 import { attendanceRouter, checkinRouter } from './attendance.js';
 import { contentRouter, publicBulletinRouter } from './content.js';
 import { financeRouter } from './finance.js';
+import { orgRouter } from './org.js';
 import { operatorRouter, withOperator } from './operator.js';
 import { HttpError } from './util.js';
 
@@ -35,6 +36,7 @@ export function createApi() {
   scoped.use(attendanceRouter);
   scoped.use(contentRouter);
   scoped.use(financeRouter);
+  scoped.use(orgRouter);
   api.use('/c/:cid', scoped);
 
   api.use((_req, _res, next) => next(new HttpError(404, '요청한 주소를 찾을 수 없어요.')));

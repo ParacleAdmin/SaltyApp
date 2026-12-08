@@ -28,7 +28,7 @@ import Members from './pages/c/Members.jsx';
 import Cells from './pages/c/Cells.jsx';
 import Finance from './pages/c/Finance.jsx';
 import Settings from './pages/c/Settings.jsx';
-import Access from './pages/c/Access.jsx';
+import Org from './pages/c/Org.jsx';
 import More from './pages/c/More.jsx';
 
 function Root() {
@@ -118,7 +118,8 @@ export default function App() {
         <Route path="members" element={<Members />} />
         <Route path="cells" element={<Cells />} />
         <Route path="finance" element={<Finance />} />
-        <Route path="access" element={<Access />} />
+        <Route path="org" element={<Org />} />
+        <Route path="access" element={<Org />} />
         <Route path="settings" element={<Settings />} />
         <Route path="more" element={<More />} />
       </Route>

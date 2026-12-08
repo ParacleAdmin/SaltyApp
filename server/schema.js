@@ -115,6 +115,23 @@ CREATE TABLE IF NOT EXISTS member_tags (
   PRIMARY KEY (member_id, name)
 );
 
+-- 조직도: 칸 (사역자, 회장단, 총무단 …) in a tree, and who is in each with their 직책 (회장,
+-- 총무 …), which shows as a tag. The old 단 list (communities.units / member_units) moved here.
+CREATE TABLE IF NOT EXISTS org_units (
+  id INTEGER PRIMARY KEY,
+  community_id INTEGER NOT NULL REFERENCES communities(id) ON DELETE CASCADE,
+  parent_id INTEGER REFERENCES org_units(id) ON DELETE SET NULL,
+  name TEXT NOT NULL,
+  sort INTEGER NOT NULL DEFAULT 0,
+  created_at TEXT NOT NULL DEFAULT (datetime('now','localtime'))
+);
+CREATE TABLE IF NOT EXISTS org_members (
+  unit_id INTEGER NOT NULL REFERENCES org_units(id) ON DELETE CASCADE,
+  member_id INTEGER NOT NULL REFERENCES members(id) ON DELETE CASCADE,
+  title TEXT,
+  PRIMARY KEY (unit_id, member_id)
+);
+
 CREATE TABLE IF NOT EXISTS memberships (
   community_id INTEGER NOT NULL REFERENCES communities(id) ON DELETE CASCADE,
   user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
@@ -332,6 +349,25 @@ export async function migrate(q) {
     }
   }
   await q.run('CREATE UNIQUE INDEX IF NOT EXISTS idx_users_username ON users(username)');
+  // 단 became the 조직도: each community's 단 turn into top 칸, keeping who was in them.
+  for (const c of await q.all("SELECT id, units FROM communities WHERE units IS NOT NULL AND units <> '[]'")) {
+    let names = [];
+    try {
+      names = JSON.parse(c.units) || [];
+    } catch {
+      names = [];
+    }
+    for (const [i, name] of names.entries()) {
+      const { id } = await q.run('INSERT INTO org_units (community_id, name, sort) VALUES (?, ?, ?)', c.id, name, i);
+      await q.run(
+        'INSERT INTO org_members (unit_id, member_id) SELECT ?, mu.member_id FROM member_units mu JOIN members m ON m.id = mu.member_id WHERE m.community_id = ? AND mu.name = ?',
+        id,
+        c.id,
+        name,
+      );
+    }
+    await q.run('UPDATE communities SET units = NULL WHERE id = ?', c.id);
+  }
   await q.run('CREATE UNIQUE INDEX IF NOT EXISTS idx_services_repeat ON services(repeat_id, date)');
   // Demo data seeded before usernames existed.
   for (const a of DEMO_ACCOUNTS) {

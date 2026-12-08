@@ -1,7 +1,8 @@
 import { Router } from 'express';
 import { q, tx } from './db.js';
 import { requireAuth } from './auth.js';
-import { accessOf, MENUS, myAccess, own, requireAdmin, requireCan, requireStaff } from './access.js';
+import { accessOf, MENUS, myAccess, orgTree, own, requireAdmin, requireCan, requireStaff } from './access.js';
+import { importOrgUnits, orgByMember, setMemberOrg } from './org.js';
 import { fail, int, josa, localStamp, randomCode, required, str } from './util.js';
 
 const KINDS = ['교육부', '중고등부', '청년부', '장년부', '찬양팀', '기타'];
@@ -189,7 +190,10 @@ communityRouter.get('/', async (req, res) => {
     req.c.id,
     req.c.id,
   );
-  const c = { ...req.c, positions: positionsOf(req.c), units: namesOf(req.c, 'units'), tags: namesOf(req.c, 'tags') };
+  const c = { ...req.c, positions: positionsOf(req.c), tags: namesOf(req.c, 'tags') };
+  // The 조직도 칸 in tree order: units (names) for 소속, org_units for pickers.
+  c.org_units = (await orgTree(req.c.id)).map(({ id, name, depth }) => ({ id, name, depth }));
+  c.units = c.org_units.map((u) => u.name);
   if (!req.isAdmin) delete c.invite_code;
   if (req.isAdmin) c.access = accessOf(req.c);
   else delete c.access;
@@ -275,40 +279,16 @@ communityRouter.get('/positions', async (req, res) => {
   res.json(await positionList(req));
 });
 
-/**
- * 권한 (see accessOf): { levels: [{id?, kind, name}], menus: {members: {view, edit}, …} }.
- * A 단계 without an id gets one; a menu pointing at a 단계 that is gone becomes 관리자만.
- */
-/** A 권한 단계 made of a renamed 역할, 단 or 태그 follows the new name. */
-async function renameLevel(req, kind, from, to) {
-  if (!req.c.access) return;
-  const access = accessOf(req.c);
-  if (!access.levels.some((l) => l.kind === kind && l.name === from)) return;
-  for (const l of access.levels) if (l.kind === kind && l.name === from) l.name = to;
-  req.c.access = JSON.stringify(access);
-  await q.run('UPDATE communities SET access = ? WHERE id = ?', req.c.access, req.c.id);
-}
-
+/** 권한 (see accessOf): { menus: { members: { view, edit }, … } }. The 조직도 layout is kept. */
 communityRouter.put('/access', requireAdmin, async (req, res) => {
   const body = req.body || {};
-  const levels = (Array.isArray(body.levels) ? body.levels : []).slice(0, 12).map((l) => {
-    const kind = ['position', 'unit', 'tag', 'leader'].includes(l?.kind) ? l.kind : fail(400, '단계를 다시 골라 주세요.');
-    const name = kind === 'leader' ? '' : str(l.name, 30) || fail(400, '단계에 들어갈 이름을 골라 주세요.');
-    const id = typeof l.id === 'string' && /^[a-z0-9]{1,12}$/.test(l.id) ? l.id : randomCode(8).toLowerCase();
-    return { id, kind, name };
-  });
-  const seen = new Set();
-  for (const l of levels) {
-    const k = l.kind + ':' + l.name;
-    if (seen.has(k)) fail(400, '같은 단계가 두 번 있어요.');
-    seen.add(k);
-  }
+  const cur = accessOf(req.c);
   const menus = {};
   for (const [menu, actions] of Object.entries(MENUS)) {
     menus[menu] = {};
     for (const action of actions) menus[menu][action] = body.menus?.[menu]?.[action];
   }
-  const access = JSON.stringify(accessOf({ access: JSON.stringify({ levels, menus }) }));
+  const access = JSON.stringify(accessOf({ access: JSON.stringify({ menus, layout: cur.layout }) }));
   await q.run('UPDATE communities SET access = ? WHERE id = ?', access, req.c.id);
   res.json(JSON.parse(access));
 });
@@ -335,7 +315,6 @@ communityRouter.patch('/positions', requireAdmin, async (req, res) => {
       list.map((p) => (p === from ? to : p)),
     );
     await q.run('UPDATE members SET position = ? WHERE community_id = ? AND position = ?', to, req.c.id, from);
-    await renameLevel(req, 'position', from, to);
   });
   res.json(await positionList(req));
 });
@@ -356,14 +335,13 @@ communityRouter.delete('/positions/:name', requireAdmin, async (req, res) => {
 });
 
 /*
- * ---------- 단 (회장단, 총무단 …) and 태그 (회장, 총무, 군입대 …) ----------
- * Lists of names an admin keeps in 공동체 설정 (communities.units / .tags, JSON arrays). A member
- * can have several of each (member_units / member_tags). 단 sit next to the 셀 as a 소속.
+ * ---------- 태그 (회장, 총무, 군입대 …) ----------
+ * A list of names an admin keeps in 공동체 설정 (communities.tags, a JSON array). A member can have
+ * several (member_tags). (단 became the 조직도: see org.js. A 조직도 직책 also shows as a tag.)
  * (셀리더 and 팀장 are not 태그 here: the app shows them from who leads a 셀 or a 사역팀.)
  */
 
 const NAME_LISTS = {
-  units: { column: 'units', table: 'member_units', label: '단', obj: '단을', subj: '단이', topic: '단은', max: 30, single: true },
   tags: { column: 'tags', table: 'member_tags', label: '태그', obj: '태그를', subj: '태그가', topic: '태그는', max: 50 },
 };
 
@@ -455,7 +433,6 @@ for (const kind of Object.keys(NAME_LISTS)) {
         list.map((n) => (n === from ? to : n)),
       );
       await q.run(`UPDATE ${table} SET name = ? WHERE name = ? AND ${ofCommunity}`, to, from, req.c.id);
-      await renameLevel(req, kind === 'units' ? 'unit' : 'tag', from, to);
     });
     res.json(await nameList(req, kind));
   });
@@ -581,9 +558,13 @@ communityRouter.get('/members', async (req, res) => {
     )
   ).map(({ cell_group_id, ...m }) => ({ ...m, group_id: m.cell_id ? cell_group_id : m.group_id })); // the 교구: the 셀's, else their own
   const teams = await teamIdsByMember(req.c.id);
-  const units = await namesByMember(req, 'units');
+  const org = await orgByMember(req.c.id);
   const tags = await namesByMember(req, 'tags');
-  const extra = (m) => ({ team_ids: teams.get(m.id) || [], units: units.get(m.id) || [], tags: tags.get(m.id) || [] });
+  // units: the 조직도 칸 they are in (shown as 소속); org also has each 직책.
+  const extra = (m) => {
+    const mine = org.get(m.id) || [];
+    return { team_ids: teams.get(m.id) || [], units: mine.map((x) => x.name), org: mine, tags: tags.get(m.id) || [] };
+  };
   const may = await myAccess(req);
   // 메모 stays with those who may edit the 명부.
   if (may.members.full) return res.json(rows.map((m) => ({ ...m, ...extra(m), memo: may.members.edit ? m.memo : null })));
@@ -613,7 +594,7 @@ communityRouter.get('/members', async (req, res) => {
 async function setMemberLists(req, id) {
   if (req.body.team_ids !== undefined) await setMemberTeams(req.c.id, id, req.body.team_ids);
   if (req.body.leader_team_ids !== undefined) await setMemberLeads(req.c.id, id, req.body.leader_team_ids);
-  if (req.body.units !== undefined) await setMemberNames(req, 'units', id, req.body.units);
+  if (req.body.org !== undefined) await setMemberOrg(req, id, req.body.org);
   if (req.body.tags !== undefined) await setMemberNames(req, 'tags', id, req.body.tags);
 }
 
@@ -777,7 +758,11 @@ communityRouter.post('/members/import', requireCan('members', 'edit'), async (re
       if (name && !digits(r.phone)) noPhoneRows.set(name, (noPhoneRows.get(name) || 0) + 1);
     }
     const cellOf = await importCells(req, rows);
-    const newUnits = await addMissingNames(req, 'units', rows);
+    const units = await importOrgUnits(
+      req,
+      rows.flatMap((r) => namesOfRow(r.units)),
+    );
+    const newUnits = units.added;
     const newTags = await addMissingNames(req, 'tags', rows);
     const teams = await importTeams(req, rows);
     const out = { created: 0, updated: 0, unchanged: 0, skipped: 0, cellsChanged: 0, birthdaysFilled: 0, noCell: 0, unclear: [] };
@@ -785,16 +770,9 @@ communityRouter.post('/members/import', requireCan('members', 'edit'), async (re
 
     const addNames = async (memberId, r) => {
       let n = 0;
-      // One 단 a person: the file's (its first, if it names several) takes the place of the one before.
-      const unit = namesOfRow(r.units)[0];
-      if (unit) {
-        const had = await q.all('SELECT name FROM member_units WHERE member_id = ?', memberId);
-        if (had.length !== 1 || had[0].name !== unit) {
-          await q.run('DELETE FROM member_units WHERE member_id = ?', memberId);
-          await q.run('INSERT INTO member_units (member_id, name) VALUES (?, ?)', memberId, unit);
-          n++;
-        }
-      }
+      // 단(소속): the person is put in those 조직도 칸 (the 칸 they are already in stay).
+      for (const name of namesOfRow(r.units))
+        n += (await q.run('INSERT INTO org_members (unit_id, member_id) VALUES (?, ?) ON CONFLICT DO NOTHING', units.idOf.get(name), memberId)).changes;
       for (const name of namesOfRow(r.tags))
         n += (await q.run('INSERT INTO member_tags (member_id, name) VALUES (?, ?) ON CONFLICT DO NOTHING', memberId, name)).changes;
       for (const name of namesOfRow(r.teams, 30)) {

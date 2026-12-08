@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import QRCode from 'qrcode';
-import { ArrowDown, ArrowUp, Copy, Hash, Layers, LogOut, Plus, QrCode, RefreshCw, Tag, Users, X } from 'lucide-react';
+import { Copy, Hash, LogOut, Plus, QrCode, RefreshCw, Tag, Users } from 'lucide-react';
 import { useAuth } from '../../auth.jsx';
 import { useCommunity } from '../../components/CommunityLayout.jsx';
 import { api, appUrl, copyText, josa, useApi } from '../../lib.js';
@@ -27,14 +27,13 @@ export default function Settings() {
 
   return (
     <div className="page">
-      <PageHeader title="공동체 설정" sub={me.isAdmin ? '공동체 정보, 참여 방식, 사역팀·역할·단·태그를 관리해요.' : '이 공동체에서 나갈 수 있어요.'} />
+      <PageHeader title="공동체 설정" sub={me.isAdmin ? '공동체 정보, 참여 방식, 사역팀·역할·태그를 관리해요.' : '이 공동체에서 나갈 수 있어요.'} />
       {me.isAdmin && (
         <>
           <InfoForm community={community} onSaved={() => (reload(), refresh())} />
           <JoinForm community={community} onSaved={reload} />
           <TeamsCard />
           <NamesCard kind="positions" onChanged={reload} />
-          <NamesCard kind="units" onChanged={reload} />
           <NamesCard kind="tags" onChanged={reload} />
           <InviteCard community={community} onChanged={reload} />
           <UsersCard me={user} />
@@ -219,153 +218,6 @@ function TeamsCard() {
   );
 }
 
-const LEVEL_KINDS = { position: '역할', unit: '단', tag: '태그' };
-
-/**
- * 권한: 단계 in order (highest first), each made of a 역할, 단 or 태그, or the 셀 리더; then for each
- * menu, down to which 단계 people may see it and edit it. Admins can always do everything.
- */
-export function AccessCard({ community, onSaved }) {
-  const { base, cellLabel } = useCommunity();
-  const [levels, setLevels] = useState(() => community.access.levels.map((l) => ({ ...l })));
-  const [menus, setMenus] = useState(() => JSON.parse(JSON.stringify(community.access.menus)));
-  const [adding, setAdding] = useState('');
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState(null);
-
-  const nameOf = (l) => (l.kind === 'leader' ? `${cellLabel}리더` : l.name);
-  const kindOf = (l) => (l.kind === 'leader' ? `${cellLabel}의 리더` : LEVEL_KINDS[l.kind]);
-  const has = (kind, name) => levels.some((l) => l.kind === kind && (kind === 'leader' || l.name === name));
-  const choices = [
-    ...(!has('leader') ? [{ value: 'leader:', label: `${cellLabel}리더 (${cellLabel}의 리더)` }] : []),
-    ...[
-      ['position', community.positions],
-      ['unit', community.units],
-      ['tag', community.tags],
-    ].flatMap(([kind, names]) => (names || []).filter((n) => !has(kind, n)).map((n) => ({ value: `${kind}:${n}`, label: `${n} (${LEVEL_KINDS[kind]})` }))),
-  ];
-  const add = () => {
-    if (!adding) return;
-    const [kind, ...rest] = adding.split(':');
-    setLevels([...levels, { id: Math.random().toString(36).slice(2, 10), kind, name: rest.join(':') }]);
-    setAdding('');
-  };
-  const move = (i, d) => {
-    const next = [...levels];
-    [next[i], next[i + d]] = [next[i + d], next[i]];
-    setLevels(next);
-  };
-  const remove = (i) => {
-    const gone = levels[i].id;
-    setLevels(levels.filter((_, j) => j !== i));
-    setMenus(
-      Object.fromEntries(Object.entries(menus).map(([k, a]) => [k, Object.fromEntries(Object.entries(a).map(([x, v]) => [x, v === gone ? 'admin' : v]))])),
-    );
-  };
-  const setMenu = (menu, action, v) => setMenus({ ...menus, [menu]: { ...menus[menu], [action]: v } });
-
-  const rows = [
-    { key: 'members', label: '명부', actions: ['view', 'edit'] },
-    { key: 'people', label: '구성원', actions: ['view'] },
-    { key: 'cells', label: `${cellLabel} 관리`, actions: ['view', 'edit'] },
-    { key: 'finance', label: '재정', actions: ['view', 'edit'] },
-  ];
-  const optionsFor = (menu, action) => [
-    { value: 'admin', label: '관리자만' },
-    ...levels.map((l, i) => ({ value: l.id, label: i === 0 ? `${nameOf(l)}까지` : `${nameOf(levels[0])} ~ ${nameOf(l)}까지` })),
-    ...(action === 'view' ? [{ value: 'all', label: menu === 'members' ? '모든 구성원 (간단한 정보만)' : '모든 구성원' }] : []),
-  ];
-
-  const save = async () => {
-    setBusy(true);
-    setError(null);
-    try {
-      await api(`${base}/access`, { method: 'PUT', body: { levels, menus } });
-      toast('저장했어요');
-      onSaved();
-    } catch (err) {
-      setError(err);
-      setBusy(false);
-    }
-  };
-
-  return (
-    <div className="card">
-      <p className="card-title">단계와 메뉴</p>
-      <p className="muted mt-4">
-        위에 있는 단계일수록 높아요. 메뉴마다 어느 단계까지 보고 바꿀 수 있는지 정해요. 관리자는 언제나 모든 메뉴를 보고 바꿀 수 있고, 바꿀 수 있는 사람은 볼
-        수도 있어요.
-      </p>
-      <ErrorBox error={error} />
-      <p className="small mt-12" style={{ fontWeight: 600 }}>
-        단계
-      </p>
-      <div className="pick-list mt-8">
-        {levels.map((l, i) => (
-          <div key={l.id} className="pick-item">
-            <span className="muted small" style={{ width: 18 }}>
-              {i + 1}
-            </span>
-            <span className="grow">
-              {nameOf(l)} <span className="muted small">· {kindOf(l)}</span>
-            </span>
-            <button type="button" className="icon-btn" aria-label="위로" disabled={i === 0} onClick={() => move(i, -1)}>
-              <ArrowUp size={15} />
-            </button>
-            <button type="button" className="icon-btn" aria-label="아래로" disabled={i === levels.length - 1} onClick={() => move(i, 1)}>
-              <ArrowDown size={15} />
-            </button>
-            <button type="button" className="icon-btn" aria-label="빼기" onClick={() => remove(i)}>
-              <X size={15} />
-            </button>
-          </div>
-        ))}
-        {!levels.length && (
-          <p className="muted small" style={{ padding: 12 }}>
-            아직 단계가 없어요. 아래에서 역할·단·태그를 골라 넣어 주세요.
-          </p>
-        )}
-      </div>
-      <div className="row gap-8 mt-8">
-        <select className="select grow" value={adding} onChange={(e) => setAdding(e.target.value)}>
-          <option value="">단계 고르기 (역할·단·태그)</option>
-          {choices.map((c) => (
-            <option key={c.value} value={c.value}>
-              {c.label}
-            </option>
-          ))}
-        </select>
-        <Button type="button" size="sm" variant="secondary" icon={Plus} onClick={add} disabled={!adding}>
-          넣기
-        </Button>
-      </div>
-      <p className="small mt-16" style={{ fontWeight: 600 }}>
-        메뉴
-      </p>
-      {rows.map((r) => (
-        <div key={r.key} className="row gap-8 mt-8 wrap" style={{ alignItems: 'center' }}>
-          <span style={{ width: 72, fontWeight: 600 }}>{r.label}</span>
-          {r.actions.map((a) => (
-            <label key={a} className="row gap-8 grow" style={{ alignItems: 'center', minWidth: 200 }}>
-              <span className="muted small">{a === 'view' ? '보기' : '편집'}</span>
-              <select className="select grow" value={menus[r.key][a]} onChange={(e) => setMenu(r.key, a, e.target.value)}>
-                {optionsFor(r.key, a).map((o) => (
-                  <option key={o.value} value={o.value}>
-                    {o.label}
-                  </option>
-                ))}
-              </select>
-            </label>
-          ))}
-        </div>
-      ))}
-      <Button className="mt-16" onClick={save} loading={busy}>
-        저장
-      </Button>
-    </div>
-  );
-}
-
 /** The name lists admins keep here: 역할 (one per member), 단 and 태그 (several per member). */
 const NAME_LISTS = {
   positions: {
@@ -375,17 +227,10 @@ const NAME_LISTS = {
     example: '예) 사역자, 교사, 임원',
     placeholder: '예) 임원',
   },
-  units: {
-    title: '단',
-    icon: Layers,
-    help: '회장단·총무단처럼 셀과 함께 속하는 모임이에요. 구성원 정보에서 하나만 고를 수 있고, 구성원 페이지의 소속에 셀과 같이 보여요.',
-    example: '예) 회장단, 1교구 총무단',
-    placeholder: '예) 회장단',
-  },
   tags: {
     title: '태그',
     icon: Hash,
-    help: '회장·총무·군입대처럼 사람에게 붙이는 표시예요. 구성원 정보에서 여러 개 붙일 수 있어요. 셀리더와 팀장은 셀·사역팀에 정한 대로 자동으로 붙어요.',
+    help: '회장·총무·군입대처럼 사람에게 붙이는 표시예요. 구성원 정보에서 여러 개 붙일 수 있어요. 셀리더와 팀장은 셀·사역팀에 정한 대로, 회장·총무 같은 직책은 조직도에 정한 대로 자동으로 붙어요.',
     example: '예) 회장, 총무, 부셀리더, 군입대',
     placeholder: '예) 총무',
   },

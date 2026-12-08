@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Archive, ArchiveRestore, Download, Phone, Search, Smartphone, Upload, UserPlus, Users } from 'lucide-react';
+import { Archive, ArchiveRestore, Download, Phone, Search, Smartphone, Upload, UserPlus, Users, X } from 'lucide-react';
 import { useCommunity } from '../../components/CommunityLayout.jsx';
 import { api, cellTitle, downloadCsv, formatPhone, josa, useApi } from '../../lib.js';
 import { sheetsOfExcel, sheetsOfText, withoutDuplicates } from '../../rosterImport.js';
@@ -29,6 +29,46 @@ function NameChips({ names, value, onChange, single }) {
           {n}
         </button>
       ))}
+    </div>
+  );
+}
+
+/** The 조직도 칸 a member is in, each with an optional 직책: [{ unit_id, title }]. */
+function OrgRows({ units, value, onChange }) {
+  const set = (i, patch) => onChange(value.map((x, j) => (j === i ? { ...x, ...patch } : x)));
+  const free = units.filter((u) => !value.some((x) => x.unit_id === u.id));
+  return (
+    <div style={{ display: 'flex', flexDirection: 'column', gap: 8, alignItems: 'flex-start' }}>
+      {value.map((x, i) => (
+        <div key={x.unit_id} className="row gap-8" style={{ width: '100%' }}>
+          <select className="select grow" value={x.unit_id} onChange={(e) => set(i, { unit_id: Number(e.target.value) })}>
+            {units
+              .filter((u) => u.id === x.unit_id || free.includes(u))
+              .map((u) => (
+                <option key={u.id} value={u.id}>
+                  {'\u00a0\u00a0'.repeat(u.depth - 1)}
+                  {u.name}
+                </option>
+              ))}
+          </select>
+          <input
+            className="input"
+            style={{ width: 120 }}
+            value={x.title}
+            onChange={(e) => set(i, { title: e.target.value })}
+            maxLength={20}
+            placeholder="직책 (선택)"
+          />
+          <button type="button" className="icon-btn" aria-label="빼기" onClick={() => onChange(value.filter((_, j) => j !== i))}>
+            <X size={16} />
+          </button>
+        </div>
+      ))}
+      {free.length > 0 && (
+        <button type="button" className="chip" onClick={() => onChange([...value, { unit_id: free[0].id, title: '' }])}>
+          + 칸 넣기
+        </button>
+      )}
     </div>
   );
 }
@@ -198,10 +238,10 @@ function MemberModal({ member, cells, onClose, onSaved }) {
     cell_id: member.cell_id || '',
     memo: member.memo || '',
     team_ids: member.team_ids || [],
-    units: member.units || [],
+    org: (member.org || []).map((x) => ({ unit_id: x.unit_id, title: x.title || '' })),
     tags: member.tags || [],
   });
-  const units = community.units || [];
+  const orgUnits = community.org_units || [];
   const tags = community.tags || [];
   const { data: teams } = useApi(`${base}/teams`);
   // 팀장 of which teams: from the teams list until the admin changes it here.
@@ -250,7 +290,7 @@ function MemberModal({ member, cells, onClose, onSaved }) {
       toast(member.id ? '저장했어요' : `${form.name}님을 추가했어요`);
       onSaved();
       if (member.id) onClose();
-      else setForm({ ...form, name: '', phone: '', birthday: '', memo: '', team_ids: [], units: [], tags: [] });
+      else setForm({ ...form, name: '', phone: '', birthday: '', memo: '', team_ids: [], org: [], tags: [] });
       if (!member.id) setLeads([]);
     } catch (err) {
       setError(err);
@@ -361,9 +401,9 @@ function MemberModal({ member, cells, onClose, onSaved }) {
             ))}
           </div>
         </Field>
-        {units.length > 0 && (
-          <Field label="단" hint="하나만 고를 수 있어요. 다시 누르면 풀려요.">
-            <NameChips single names={units} value={form.units} onChange={(v) => setForm({ ...form, units: v })} />
+        {orgUnits.length > 0 && (
+          <Field label="조직도" hint="들어갈 칸과 직책(예: 회장, 총무)을 골라요. 직책은 태그로도 보여요.">
+            <OrgRows units={orgUnits} value={form.org} onChange={(org) => setForm({ ...form, org })} />
           </Field>
         )}
         {teams?.length > 0 && (
@@ -549,7 +589,7 @@ function ImportModal({ onClose, onDone }) {
   );
   // 단 · 사역팀 · 태그 columns, shown when the file has them.
   const extra = [
-    { key: 'units', label: '단' },
+    { key: 'units', label: '단(조직도)' },
     { key: 'teams', label: '사역팀' },
     { key: 'tags', label: '태그' },
   ].filter((c) => rows.some((r) => r[c.key]?.length));
@@ -565,8 +605,8 @@ function ImportModal({ onClose, onDone }) {
           {cellLabel}, 단(소속), 사역팀, 태그(역할)
         </b>{' '}
         칸을 가져와요. 위쪽에 제목이나 날짜 줄이 있어도 괜찮고, 시트가 여러 개면 모두 읽어요. 없는 {cellLabel}·단·사역팀·태그는 새로 만들어요. 이미 명부에 있는
-        사람은 새로 넣지 않고 합쳐요: {josa(cellLabel, '과/와')} 단은 파일대로 바꾸고, 사역팀·태그는 더하고, 연락처·생일·성별은 비어 있을 때만 채워요. 한 번에
-        1,000명까지 가능해요.
+        사람은 새로 넣지 않고 합쳐요: {josa(cellLabel, '은/는')} 파일대로 바꾸고, 단(소속)은 조직도의 같은 이름 칸에 넣고(없으면 만들어요), 사역팀·태그는
+        더하고, 연락처·생일·성별은 비어 있을 때만 채워요. 한 번에 1,000명까지 가능해요.
       </p>
       <input ref={fileRef} type="file" accept=".xlsx,.xls,.csv,.txt,.tsv" hidden onChange={onFile} />
       <div className="row gap-8 mb-12 wrap">

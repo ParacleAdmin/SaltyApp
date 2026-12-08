@@ -43,29 +43,40 @@ export function requireAdmin(req, _res, next) {
 }
 
 /**
- * 권한. An admin orders 단계 (highest first), each matching people by 역할, 단 or 태그 or being a
- * 셀 리더, and gives each menu the lowest 단계 that may see it and the one that may edit it.
- * 'admin' is admins only; 'all' (seeing only) is everyone. Admins can always do everything,
- * and whoever may edit may also see.
+ * 권한 follows the 조직도. Each 칸 has a 단계 by its depth (top 칸 = 1단계, their children 2단계 …);
+ * someone in several stands at the highest. Below every 칸 come those who lead a 셀 or a 사역팀
+ * ('leaders'). Each menu names the lowest 단계 that may see it and the one that may edit it:
+ * 'admin' is admins only, 'dN' down to the Nth 단계, 'leaders' down to 셀리더·팀장, 'all' (seeing
+ * only) everyone. Admins can always do everything, and whoever may edit may also see.
  */
 export const MENUS = {
   members: ['view', 'edit'],
   people: ['view'],
   cells: ['view', 'edit'],
   finance: ['view', 'edit'],
+  org: ['view', 'edit'],
 };
-const LEVEL_KINDS = ['position', 'unit', 'tag', 'leader'];
-const DEFAULT_ACCESS = {
-  levels: [{ id: 'leader', kind: 'leader', name: '' }],
-  menus: {
-    members: { view: 'all', edit: 'admin' },
-    people: { view: 'leader' },
-    cells: { view: 'admin', edit: 'admin' },
-    finance: { view: 'admin', edit: 'admin' },
-  },
+const DEFAULT_MENUS = {
+  members: { view: 'all', edit: 'admin' },
+  people: { view: 'leaders' },
+  cells: { view: 'admin', edit: 'admin' },
+  finance: { view: 'admin', edit: 'admin' },
+  org: { view: 'leaders', edit: 'admin' },
 };
+const LEADERS = 1000; // the 단계 number of 셀리더·팀장: below any 칸
 
-/** A community's 권한, checked and filled in: anything unknown falls back to the defaults. */
+/** How far down a threshold reaches, as a 단계 number (Infinity: everyone, -1: admins only). */
+function reachOf(v) {
+  if (v === 'all') return Infinity;
+  if (v === 'leaders') return LEADERS;
+  const m = /^d(\d{1,2})$/.exec(v || '');
+  return m ? Number(m[1]) : -1;
+}
+
+/**
+ * A community's 권한, checked and filled in: { menus, layout }. layout says under which 칸 the
+ * 교구·셀 and the 사역팀 hang in the 조직도 (null: at the top).
+ */
 export function accessOf(c) {
   let raw = null;
   try {
@@ -73,55 +84,70 @@ export function accessOf(c) {
   } catch {
     raw = null;
   }
-  const levels = (Array.isArray(raw?.levels) ? raw.levels : DEFAULT_ACCESS.levels)
-    .filter((l) => l && typeof l.id === 'string' && LEVEL_KINDS.includes(l.kind) && (l.kind === 'leader' || l.name))
-    .map((l) => ({ id: l.id, kind: l.kind, name: l.kind === 'leader' ? '' : String(l.name) }));
-  const ids = new Set(levels.map((l) => l.id));
   const menus = {};
   for (const [menu, actions] of Object.entries(MENUS)) {
     menus[menu] = {};
     for (const action of actions) {
-      const v = raw?.menus?.[menu]?.[action] ?? DEFAULT_ACCESS.menus[menu][action];
-      menus[menu][action] = v === 'admin' || (v === 'all' && action === 'view') || ids.has(v) ? v : 'admin';
+      let v = raw?.menus?.[menu]?.[action] ?? DEFAULT_MENUS[menu][action];
+      if (v === 'leader') v = 'leaders'; // the first 권한 settings
+      menus[menu][action] = (v === 'all' && action === 'view') || v === 'leaders' || v === 'admin' || /^d\d{1,2}$/.test(v) ? v : 'admin';
     }
   }
-  return { levels, menus };
+  const unitId = (v) => (Number.isInteger(v) && v > 0 ? v : null);
+  return { menus, layout: { cells: unitId(raw?.layout?.cells), teams: unitId(raw?.layout?.teams) } };
 }
 
-/** Where the caller stands: the index of the highest 단계 they match, Infinity for none. */
+/** The 조직도's 칸 in tree order (parents first, siblings by sort) with their depth (top = 1). */
+export async function orgTree(cid) {
+  const rows = await q.all('SELECT id, parent_id, name, sort FROM org_units WHERE community_id = ? ORDER BY sort, id', cid);
+  const ids = new Set(rows.map((r) => r.id));
+  const kids = new Map();
+  for (const r of rows) {
+    const p = r.parent_id && ids.has(r.parent_id) ? r.parent_id : null;
+    if (!kids.has(p)) kids.set(p, []);
+    kids.get(p).push(r);
+  }
+  const out = [];
+  const walk = (p, depth) => {
+    for (const r of kids.get(p) || []) {
+      out.push({ ...r, parent_id: p, depth });
+      walk(r.id, depth + 1);
+    }
+  };
+  walk(null, 1);
+  return out;
+}
+
+/** Where the caller stands: their 단계 number (1 is the top), Infinity for none. */
 async function myRank(req) {
   if (req._rank !== undefined) return req._rank;
-  const { levels } = accessOf(req.c);
+  let rank = Infinity;
   const m = req.myMember;
-  const namesIn = async (table) => (m ? (await q.all(`SELECT name FROM ${table} WHERE member_id = ?`, m.id)).map((r) => r.name) : []);
-  const units = levels.some((l) => l.kind === 'unit') ? await namesIn('member_units') : [];
-  const tags = levels.some((l) => l.kind === 'tag') ? await namesIn('member_tags') : [];
-  const hit = (l) =>
-    l.kind === 'leader'
-      ? req.isLeader
-      : l.kind === 'position'
-        ? !!m && m.position === l.name
-        : l.kind === 'unit'
-          ? units.includes(l.name)
-          : tags.includes(l.name);
-  const i = levels.findIndex(hit);
-  req._rank = i < 0 ? Infinity : i;
-  return req._rank;
+  if (m) {
+    const mine = new Set((await q.all('SELECT unit_id FROM org_members WHERE member_id = ?', m.id)).map((r) => r.unit_id));
+    if (mine.size) for (const u of await orgTree(req.c.id)) if (mine.has(u.id)) rank = Math.min(rank, u.depth);
+    if (rank > LEADERS) {
+      const leadsTeam = await q.get('SELECT 1 AS x FROM teams WHERE community_id = ? AND leader_member_id = ?', req.c.id, m.id);
+      if (req.isLeader || leadsTeam) rank = LEADERS;
+    }
+  }
+  req._rank = rank;
+  return rank;
 }
 
-async function reaches(req, need, levels) {
-  if (need === 'all') return true;
-  if (need === 'admin') return false;
-  const i = levels.findIndex((l) => l.id === need);
-  return i >= 0 && (await myRank(req)) <= i;
+async function reaches(req, need) {
+  const reach = reachOf(need);
+  if (reach === Infinity) return true;
+  if (reach < 0) return false;
+  return (await myRank(req)) <= reach;
 }
 
 /** Whether the caller may see ('view') or change ('edit') a menu. */
 export async function can(req, menu, action) {
   if (req.isAdmin) return true;
-  const { levels, menus } = accessOf(req.c);
-  if (await reaches(req, menus[menu].edit ?? 'admin', levels)) return true;
-  return action === 'view' && (await reaches(req, menus[menu].view, levels));
+  const { menus } = accessOf(req.c);
+  if (await reaches(req, menus[menu].edit ?? 'admin')) return true;
+  return action === 'view' && (await reaches(req, menus[menu].view));
 }
 
 /** Everything the caller may do, for the app to show or hide menus and buttons. */

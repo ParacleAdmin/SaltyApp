@@ -3120,3 +3120,52 @@ a.list-item:hover {
   color: var(--text-2);
   cursor: not-allowed;
 }
+
+/* 조직도: 칸 as boxes, the ones under a 칸 indented on a line. */
+.org-tree {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.org-node {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.org-box {
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  padding: 12px 14px;
+}
+.org-box.org-auto {
+  border-style: dashed;
+  background: transparent;
+}
+.org-children {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin-left: 14px;
+  padding-left: 14px;
+  border-left: 2px solid var(--line);
+}
+.org-person {
+  display: inline-flex;
+  gap: 4px;
+  align-items: center;
+  padding: 3px 10px;
+  border-radius: 999px;
+  background: var(--bg);
+  font-size: 13px;
+}
+.org-person b {
+  color: var(--primary);
+  font-weight: 600;
+}
+@media (max-width: 640px) {
+  .org-children {
+    margin-left: 6px;
+    padding-left: 10px;
+  }
+}

@@ -22,7 +22,7 @@ export default function People() {
     <div className="page">
       <PageHeader title="구성원" />
       <Empty icon={Users} title="볼 권한이 없어요">
-        관리자가 권한 메뉴에서 정한 사람에게만 열려 있는 화면이에요.
+        관리자가 조직도의 메뉴 권한에서 정한 사람에게만 열려 있는 화면이에요.
       </Empty>
     </div>
   );
@@ -51,8 +51,12 @@ function PeopleTable() {
         .map((m) => {
           const cell = cellById.get(m.cell_id);
           const units = m.units || [];
-          // 태그: 셀리더 and 팀장 from who leads a 셀 or a 사역팀, then the ones an admin gave.
-          const auto = [cell && cell.leader_member_id === m.id && `${cellLabel}리더`, teamLeaders.has(m.id) && '팀장'].filter(Boolean);
+          // 태그: 셀리더 and 팀장 from who leads a 셀 or a 사역팀, 직책 from the 조직도, then the ones an admin gave.
+          const auto = [
+            cell && cell.leader_member_id === m.id && `${cellLabel}리더`,
+            teamLeaders.has(m.id) && '팀장',
+            ...(m.org || []).map((x) => x.title),
+          ].filter(Boolean);
           return {
             ...m,
             units,
