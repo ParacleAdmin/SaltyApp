@@ -3293,17 +3293,20 @@ a.list-item:hover {
   box-shadow: 5px 0 0 var(--primary);
 }
 .org-topdrop {
-  margin-bottom: 12px;
-  padding: 10px 12px;
-  border: 2px dashed transparent;
+  position: fixed;
+  z-index: 999;
+  top: 72px;
+  left: 50%;
+  transform: translateX(-50%);
+  width: min(560px, calc(100vw - 32px));
+  padding: 14px 16px;
+  border: 2px dashed var(--line);
   border-radius: 12px;
+  background: var(--surface);
+  box-shadow: var(--shadow-lg);
   text-align: center;
   font-size: 13px;
   color: var(--text-2);
-}
-.org-topdrop.active {
-  border-color: var(--line);
-  background: var(--bg);
 }
 .org-topdrop.on {
   border-color: var(--primary);
@@ -3460,11 +3463,16 @@ body.org-dragging {
   white-space: nowrap;
 }
 /* Which colour is which, above the chart */
+/* 셀장·팀장 and 부셀장 colours, in one small box at the top left of the chart */
 .org-legend {
   display: flex;
-  justify-content: center;
+  width: fit-content;
   gap: 8px;
-  margin-bottom: 8px;
+  margin: 0 0 8px;
+  padding: 6px 8px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--surface);
 }
 .org-legend .org-role {
   margin: 0;

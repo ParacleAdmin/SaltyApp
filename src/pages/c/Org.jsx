@@ -315,7 +315,11 @@ export default function Org() {
     <div className="page page-wide" style={{ maxWidth: 1600 }}>
       <PageHeader
         title="조직도"
-        sub="위에 있는 칸일수록 높은 단계예요. 칸에 사람을 넣고 직책을 정하면 태그로도 보여요."
+        sub={
+          canEdit
+            ? '칸을 누르면 사람과 직책을 정해요. ⠿ 손잡이를 끌어 칸 가운데에 놓으면 그 아래로, 왼쪽·오른쪽 끝에 놓으면 옆으로 들어가요.'
+            : '칸에 있는 사람과 직책이에요.'
+        }
         actions={
           canEdit && (
             <Button size="sm" icon={Plus} onClick={() => setEditing({ parent_id: null })}>
@@ -329,15 +333,14 @@ export default function Org() {
         <Loading />
       ) : (
         <>
-          {canEdit && (
-            <div className={`org-topdrop ${drag ? 'active' : ''} ${over?.key === 'top' ? 'on' : ''}`} data-drop={drag ? 'top' : undefined}>
-              {!drag
-                ? '칸을 누르면 이름·사람·직책을 정할 수 있어요. ⠿ 손잡이를 끌어서 옮기고, 칸 가운데에 놓으면 그 아래로, 왼쪽·오른쪽 끝에 놓으면 옆으로 들어가요.'
-                : drag.src.kind === 'group'
-                  ? `여기에 놓으면 ${josa(groupLabel || '', '과/와')} 칸의 연결을 풀어요`
-                  : drag.src.kind === 'teams'
-                    ? '여기에 놓으면 맨 아래(셀 밑)로 옮겨요'
-                    : '여기에 놓으면 맨 위로 옮겨요'}
+          {/* While dragging, a bar floats near the top: dropped there a box goes back to its own place. */}
+          {drag && (
+            <div className={`org-topdrop ${over?.key === 'top' ? 'on' : ''}`} data-drop="top">
+              {drag.src.kind === 'group'
+                ? `여기에 놓으면 ${josa(groupLabel || '', '과/와')} 칸의 연결을 풀어요`
+                : drag.src.kind === 'teams'
+                  ? '여기에 놓으면 맨 아래(셀 밑)로 옮겨요'
+                  : '여기에 놓으면 맨 위로 옮겨요'}
             </div>
           )}
           {drag && (
@@ -346,7 +349,7 @@ export default function Org() {
             </div>
           )}
           {(cells || []).length > 0 && (
-            <p className="org-legend muted small">
+            <p className="org-legend small">
               <span className="org-role org-role-leader">
                 {cellLabel}장{(teams || []).length ? '·팀장' : ''}
               </span>
