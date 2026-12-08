@@ -130,6 +130,7 @@ CREATE TABLE IF NOT EXISTS org_members (
   unit_id INTEGER NOT NULL REFERENCES org_units(id) ON DELETE CASCADE,
   member_id INTEGER NOT NULL REFERENCES members(id) ON DELETE CASCADE,
   title TEXT,
+  sort INTEGER NOT NULL DEFAULT 0,
   PRIMARY KEY (unit_id, member_id)
 );
 
@@ -336,6 +337,7 @@ const ADDED_COLUMNS = [
   ['communities', 'tags', 'TEXT'],
   ['communities', 'access', 'TEXT'],
   ['org_units', 'group_id', 'INTEGER REFERENCES cell_groups(id) ON DELETE SET NULL'],
+  ['org_members', 'sort', 'INTEGER NOT NULL DEFAULT 0'],
   ['cells', 'group_id', 'INTEGER REFERENCES cell_groups(id) ON DELETE SET NULL'],
   ['cells', 'join_open', 'INTEGER NOT NULL DEFAULT 1'],
   ['members', 'req_group_id', 'INTEGER REFERENCES cell_groups(id) ON DELETE SET NULL'],

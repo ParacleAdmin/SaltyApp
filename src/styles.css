@@ -3361,3 +3361,42 @@ body.org-dragging {
 .org-unplaced-box .org-people {
   display: block;
 }
+/* A 칸's people side by side (wrapping), so a 칸 with many stays low. */
+.org-card:not(.org-auto) {
+  max-width: 280px;
+}
+.org-card:not(.org-auto) .org-people {
+  flex-direction: row;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 0 8px;
+}
+.org-card:not(.org-auto) .org-people > span {
+  white-space: nowrap;
+}
+/* 칸 편집: the people in their order */
+.order-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-bottom: 12px;
+}
+.order-item {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 8px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--surface);
+}
+.order-item .order-no {
+  width: 20px;
+  text-align: center;
+  color: var(--text-3);
+  font-size: 13px;
+}
+.order-item .icon-btn {
+  width: 30px;
+  height: 30px;
+}

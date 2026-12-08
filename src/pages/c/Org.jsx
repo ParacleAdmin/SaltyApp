@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { ArrowLeft, ArrowRight, GripVertical, Network, Pencil, Plus, Search } from 'lucide-react';
+import { ArrowDown, ArrowLeft, ArrowRight, ArrowUp, GripVertical, Network, Pencil, Plus, Search, X } from 'lucide-react';
 import { useCommunity } from '../../components/CommunityLayout.jsx';
 import { api, josa, useApi } from '../../lib.js';
 import { Button, Empty, ErrorBox, Field, Loading, Modal, PageHeader, confirmDialog, toast } from '../../components/ui.jsx';
@@ -467,7 +467,7 @@ function UnitModal({ unit, units, members, groups, onClose, onSaved }) {
   const [parentId, setParentId] = useState(unit.parent_id ?? '');
   const [groupId, setGroupId] = useState(unit.group_id ?? '');
   const { community, cellLabel } = useCommunity();
-  // member_id → 직책 ('' for none)
+  // member_id → 직책 ('' for none), in the order they show in the 칸
   const [picked, setPicked] = useState(() => new Map((unit.people || []).map((p) => [p.member_id, p.title || ''])));
   const [q, setQ] = useState('');
   const [busy, setBusy] = useState(false);
@@ -485,9 +485,16 @@ function UnitModal({ unit, units, members, groups, onClose, onSaved }) {
       return n;
     });
   const setTitle = (id, t) => setPicked((m) => new Map(m).set(id, t));
-  // Those already in the 칸 first (as when the window opened, so rows do not jump while picking).
-  const [first] = useState(() => new Set((unit.people || []).map((p) => p.member_id)));
-  const list = members.filter((m) => !q || m.name.includes(q.trim())).sort((a, b) => first.has(b.id) - first.has(a.id));
+  const move = (id, d) =>
+    setPicked((m) => {
+      const a = [...m];
+      const i = a.findIndex(([k]) => k === id);
+      if (i + d < 0 || i + d >= a.length) return m;
+      [a[i], a[i + d]] = [a[i + d], a[i]];
+      return new Map(a);
+    });
+  const nameOf = new Map(members.map((m) => [m.id, m.name]));
+  const list = members.filter((m) => !q || m.name.includes(q.trim()));
 
   const submit = async (e) => {
     e.preventDefault();
@@ -560,7 +567,35 @@ function UnitModal({ unit, units, members, groups, onClose, onSaved }) {
             </select>
           </Field>
         )}
-        <Field label={`사람 · ${picked.size}명`} hint="고른 사람 옆에 직책(예: 회장, 총무)을 쓰면 태그로도 보여요. 비워 두면 직책 없이 들어가요.">
+        <Field label={`사람 · ${picked.size}명`} hint="칸에는 이 순서대로 보여요. 화살표로 순서를 바꾸고, 직책(예: 회장, 총무)을 쓰면 태그로도 보여요.">
+          {picked.size > 0 && (
+            <div className="order-list">
+              {[...picked].map(([id, title], i) => (
+                <div key={id} className="order-item">
+                  <span className="order-no">{i + 1}</span>
+                  <span className="grow">{nameOf.get(id) || '?'}</span>
+                  <input
+                    className="input input-sm"
+                    style={{ width: 104 }}
+                    value={title}
+                    onChange={(e) => setTitle(id, e.target.value)}
+                    maxLength={20}
+                    placeholder="직책 (선택)"
+                    aria-label={`${nameOf.get(id)} 직책`}
+                  />
+                  <button type="button" className="icon-btn" aria-label="위로" disabled={i === 0} onClick={() => move(id, -1)}>
+                    <ArrowUp size={15} />
+                  </button>
+                  <button type="button" className="icon-btn" aria-label="아래로" disabled={i === picked.size - 1} onClick={() => move(id, 1)}>
+                    <ArrowDown size={15} />
+                  </button>
+                  <button type="button" className="icon-btn" aria-label="빼기" onClick={() => toggle(id)}>
+                    <X size={15} />
+                  </button>
+                </div>
+              ))}
+            </div>
+          )}
           <div className="search mb-12">
             <Search size={16} />
             <input className="input input-sm" style={{ paddingLeft: 34 }} value={q} onChange={(e) => setQ(e.target.value)} placeholder="이름 검색" />
@@ -572,17 +607,6 @@ function UnitModal({ unit, units, members, groups, onClose, onSaved }) {
                   <input type="checkbox" checked={picked.has(m.id)} onChange={() => toggle(m.id)} />
                   <span className="grow">{m.name}</span>
                 </label>
-                {picked.has(m.id) && (
-                  <input
-                    className="input input-sm"
-                    style={{ width: 120 }}
-                    value={picked.get(m.id)}
-                    onChange={(e) => setTitle(m.id, e.target.value)}
-                    maxLength={20}
-                    placeholder="직책 (선택)"
-                    aria-label={`${m.name} 직책`}
-                  />
-                )}
               </div>
             ))}
             {!list.length && (

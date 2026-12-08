@@ -20,15 +20,18 @@ const editOrg = requireCan('org', 'edit');
 export async function orgUnitsWithPeople(cid) {
   const units = await orgTree(cid);
   const people = await q.all(
-    `SELECT om.unit_id, om.member_id, om.title, m.name
+    `SELECT om.unit_id, om.member_id, om.title, om.sort, m.name
      FROM org_members om JOIN members m ON m.id = om.member_id JOIN org_units u ON u.id = om.unit_id
      WHERE u.community_id = ? AND m.archived = 0 ORDER BY m.name`,
     cid,
   );
   const byUnit = new Map(units.map((u) => [u.id, []]));
-  for (const p of people) byUnit.get(p.unit_id)?.push({ member_id: p.member_id, name: p.name, title: p.title || null });
-  // 직책 first (회장 before the rest), then by name.
-  for (const list of byUnit.values()) list.sort((a, b) => (!a.title === !b.title ? a.name.localeCompare(b.name, 'ko') : a.title ? -1 : 1));
+  for (const p of people) byUnit.get(p.unit_id)?.push({ member_id: p.member_id, name: p.name, title: p.title || null, sort: p.sort });
+  // In the order set in the 칸's window; where none was set, 직책 first, then by name.
+  for (const list of byUnit.values()) {
+    list.sort((a, b) => a.sort - b.sort || (!a.title === !b.title ? a.name.localeCompare(b.name, 'ko') : a.title ? -1 : 1));
+    for (const p of list) delete p.sort;
+  }
   return units.map((u) => ({ ...u, people: byUnit.get(u.id) }));
 }
 
@@ -61,8 +64,13 @@ export async function setMemberOrg(req, memberId, list) {
     keep.set(id, str(x.title, 20));
   }
   await tx(async () => {
+    // A 칸 the member stays in keeps their place there; in a new one they come last.
+    const was = new Map((await q.all('SELECT unit_id, sort FROM org_members WHERE member_id = ?', memberId)).map((r) => [r.unit_id, r.sort]));
     await q.run('DELETE FROM org_members WHERE member_id = ?', memberId);
-    for (const [id, title] of keep) await q.run('INSERT INTO org_members (unit_id, member_id, title) VALUES (?, ?, ?)', id, memberId, title);
+    for (const [id, title] of keep) {
+      const sort = was.has(id) ? was.get(id) : ((await q.get('SELECT MAX(sort) s FROM org_members WHERE unit_id = ?', id)).s ?? -1) + 1;
+      await q.run('INSERT INTO org_members (unit_id, member_id, title, sort) VALUES (?, ?, ?, ?)', id, memberId, title, sort);
+    }
   });
 }
 
@@ -181,7 +189,7 @@ orgRouter.delete('/org/units/:id', editOrg, async (req, res) => {
   res.json({ ok: true });
 });
 
-/** The people in a 칸: [{ member_id, title }]. */
+/** The people in a 칸, in order: [{ member_id, title }]. */
 orgRouter.put('/org/units/:id/members', editOrg, async (req, res) => {
   const u = await own(req, 'org_units', req.params.id);
   const list = Array.isArray(req.body.members) ? req.body.members : fail(400, '사람을 다시 골라 주세요.');
@@ -194,7 +202,8 @@ orgRouter.put('/org/units/:id/members', editOrg, async (req, res) => {
   }
   await tx(async () => {
     await q.run('DELETE FROM org_members WHERE unit_id = ?', u.id);
-    for (const [id, title] of keep) await q.run('INSERT INTO org_members (unit_id, member_id, title) VALUES (?, ?, ?)', u.id, id, title);
+    let sort = 0;
+    for (const [id, title] of keep) await q.run('INSERT INTO org_members (unit_id, member_id, title, sort) VALUES (?, ?, ?, ?)', u.id, id, title, sort++);
   });
   res.json({ ok: true });
 });

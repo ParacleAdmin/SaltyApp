@@ -772,7 +772,14 @@ communityRouter.post('/members/import', requireCan('members', 'edit'), async (re
       let n = 0;
       // 단(소속): the person is put in those 조직도 칸 (the 칸 they are already in stay).
       for (const name of namesOfRow(r.units))
-        n += (await q.run('INSERT INTO org_members (unit_id, member_id) VALUES (?, ?) ON CONFLICT DO NOTHING', units.idOf.get(name), memberId)).changes;
+        n += (
+          await q.run(
+            'INSERT INTO org_members (unit_id, member_id, sort) SELECT ?, ?, COALESCE(MAX(sort), -1) + 1 FROM org_members WHERE unit_id = ? ON CONFLICT DO NOTHING',
+            units.idOf.get(name),
+            memberId,
+            units.idOf.get(name),
+          )
+        ).changes;
       for (const name of namesOfRow(r.tags))
         n += (await q.run('INSERT INTO member_tags (member_id, name) VALUES (?, ?) ON CONFLICT DO NOTHING', memberId, name)).changes;
       for (const name of namesOfRow(r.teams, 30)) {
