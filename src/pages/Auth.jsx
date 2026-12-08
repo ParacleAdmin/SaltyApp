@@ -394,8 +394,6 @@ export function CompleteSignup() {
   const navigate = useNavigate();
   const next = safeNext(params.get('next'));
   if (user.username) return <Navigate to={next || '/'} replace />;
-  // E-mail sign-ups get the address's first part as a stand-in name: don't offer that.
-  const name = user.name === user.email.split('@')[0] ? '' : user.name;
   return (
     <AuthCard title="가입 정보 입력" sub="아이디와 비밀번호를 정하면 가입이 끝나요. 다음부터는 아이디로도, 방금 확인한 방법으로도 로그인할 수 있어요.">
       <p className="signup-steps">
@@ -405,7 +403,7 @@ export function CompleteSignup() {
         <MailCheck size={16} /> <span className="grow">{user.email}</span> <span className="ok">확인됨</span>
       </p>
       <AccountForm
-        initial={{ name, phone: user.phone || '' }}
+        initial={{ phone: user.phone || '' }}
         submitLabel="가입 완료"
         onSubmit={async (f) => {
           setSession(await completeSignup(f));
@@ -449,7 +447,7 @@ function AccountForm({ initial, withEmail, submitLabel, onSubmit }) {
     username: '',
     password: '',
     password2: '',
-    name: initial?.name || '',
+    name: '',
     birthday: '',
     phone: initial?.phone || '',
   });
@@ -536,7 +534,7 @@ function AccountForm({ initial, withEmail, submitLabel, onSubmit }) {
         <input className="input" type="password" value={form.password2} onChange={set('password2')} autoComplete="new-password" required />
       </Field>
       <Field label="이름" required hint="공동체 명부에 표시되는 이름이에요.">
-        <input className="input" value={form.name} onChange={set('name')} autoComplete="name" required maxLength={40} />
+        <input className="input" value={form.name} onChange={set('name')} autoComplete="name" placeholder="홍길동" required maxLength={40} />
       </Field>
       <Field label="생년월일" required hint="공동체 명부와 생일 알림에 쓰여요.">
         <BirthdayInput value={form.birthday} onChange={set('birthday')} required />
