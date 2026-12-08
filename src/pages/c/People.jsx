@@ -13,7 +13,21 @@ const NEW_FAMILY = '새가족';
  * 구성원: everyone of the community in one table (이름 · 생년월일 · 교구 · 소속 · 사역팀 · 태그).
  * The list on the left picks the view: everyone, 새가족 only, or grouped by 교구 / 소속 / 역할.
  */
+/** 구성원 is for admins and 셀 리더; others opening its address see a note instead. */
 export default function People() {
+  const { me, cellLabel } = useCommunity();
+  if (me.isAdmin || me.isLeader) return <PeopleTable />;
+  return (
+    <div className="page">
+      <PageHeader title="구성원" />
+      <Empty icon={Users} title="리더만 볼 수 있어요">
+        {cellLabel} 리더나 관리자에게 열려 있는 화면이에요.
+      </Empty>
+    </div>
+  );
+}
+
+function PeopleTable() {
   const { base, cellLabel, community } = useCommunity();
   const groupLabel = community.group_label;
   const { data: members, error, loading, reload } = useApi(`${base}/members`);

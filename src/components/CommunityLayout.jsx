@@ -32,7 +32,8 @@ export function navItems(ctx) {
   const { base, me, cellLabel } = ctx;
   const items = [
     { to: base, label: '홈', icon: House, end: true, group: 'main' },
-    { to: `${base}/people`, label: '구성원', icon: Contact, group: 'main', noTab: true },
+    // 구성원: for admins and 셀 리더 only (a leader always has a 셀).
+    (me.isAdmin || me.isLeader) && { to: `${base}/people`, label: '구성원', icon: Contact, group: 'main', noTab: true },
     { to: `${base}/attendance`, label: '출석', icon: ClipboardCheck, group: 'main' },
     { to: `${base}/qt`, label: '큐티', icon: BookOpen, group: 'main' },
     { to: `${base}/board`, label: '나눔', icon: MessageCircle, group: 'main' },
@@ -41,7 +42,7 @@ export function navItems(ctx) {
     { to: `${base}/day`, label: '하루 일정', icon: CalendarClock, group: 'main' },
     { to: `${base}/bulletins`, label: '주보', icon: Newspaper, group: 'main' },
     { to: `${base}/members`, label: '명부', icon: Users, group: 'manage' },
-  ];
+  ].filter(Boolean);
   if (me.isAdmin) {
     items.push(
       { to: `${base}/cells`, label: `${cellLabel} 관리`, icon: LayoutGrid, group: 'manage' },
