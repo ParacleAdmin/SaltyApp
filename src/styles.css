@@ -3130,6 +3130,14 @@ a.list-item:hover {
   display: inline-block;
   min-width: 100%;
 }
+/* The 사역팀 chart may rise over the empty part of the one above: only its boxes catch the pointer. */
+.orgchart-lift,
+.orgchart-lift .orgchart-inner {
+  pointer-events: none;
+}
+.orgchart-lift .org-card {
+  pointer-events: auto;
+}
 .orgchart ul {
   display: flex;
   justify-content: center;

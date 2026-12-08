@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { ArrowDown, ArrowUp, GripVertical, Network, Plus, Search, X } from 'lucide-react';
 import { useCommunity } from '../../components/CommunityLayout.jsx';
 import { CellModal, SelectAll, matches } from './Cells.jsx';
@@ -30,6 +30,47 @@ export default function Org() {
     const el = chartRef.current;
     if (ready && el) el.scrollLeft = (el.scrollWidth - el.clientWidth) / 2;
   }, [ready]);
+
+  /*
+   * The 사역팀 drawn on their own below the chart rise into the empty space above them, as far as the
+   * chart's boxes in the same columns allow, while the space below still clears the chart's longest
+   * column. A chart wider than the screen scrolls sideways, so then they stay below it.
+   */
+  const teamsRef = useRef(null);
+  useLayoutEffect(() => {
+    const main = chartRef.current;
+    const el = teamsRef.current;
+    if (!main || !el) return;
+    const fit = () => {
+      el.style.marginTop = '';
+      el.style.marginBottom = '';
+      const cards = (box) => [...box.querySelectorAll('.org-card')].map((c) => c.getBoundingClientRect());
+      const mine = cards(el);
+      if (!mine.length || main.scrollWidth > main.clientWidth + 1 || el.scrollWidth > el.clientWidth + 1) return;
+      const left = Math.min(...mine.map((r) => r.left)) - 24;
+      const right = Math.max(...mine.map((r) => r.right)) + 24;
+      const top = Math.min(...mine.map((r) => r.top));
+      const bottom = Math.max(...mine.map((r) => r.bottom));
+      const above = cards(main).filter((r) => r.right > left && r.left < right);
+      const mainBottom = main.getBoundingClientRect().bottom;
+      const floor = above.length ? Math.max(...above.map((r) => r.bottom)) : main.getBoundingClientRect().top;
+      const lift = top - (floor + 40);
+      if (lift <= 0) return;
+      const m0 = parseFloat(getComputedStyle(el).marginTop) || 0;
+      el.style.marginTop = `${m0 - lift}px`;
+      const short = mainBottom + 16 - (bottom - lift);
+      if (short > 0) el.style.marginBottom = `${short}px`;
+    };
+    fit();
+    const ro = new ResizeObserver(fit);
+    ro.observe(main.firstElementChild || main);
+    if (el.firstElementChild) ro.observe(el.firstElementChild);
+    window.addEventListener('resize', fit);
+    return () => {
+      ro.disconnect();
+      window.removeEventListener('resize', fit);
+    };
+  });
 
   const units = data?.units || [];
   const layout = data?.layout || { cells: null, teams: null };
@@ -359,7 +400,7 @@ export default function Org() {
             </div>
           </div>
           {layout.teams == null && (
-            <div className="orgchart mt-16">
+            <div className="orgchart orgchart-lift mt-16" ref={teamsRef}>
               <div className="orgchart-inner">
                 <Chart items={[teamsItem()]} />
               </div>
