@@ -22,6 +22,7 @@ export default function People() {
   const [view, setView] = useState('all');
   const [q, setQ] = useState('');
   const [team, setTeam] = useState('');
+  const [pick, setPick] = useState(null); // the one 교구 / 소속 picked from the dropdown, null = all ('' is 미배정)
   const [closed, setClosed] = useState(() => new Set());
 
   const cellById = useMemo(() => new Map((cells || []).map((c) => [c.id, c])), [cells]);
@@ -55,38 +56,55 @@ export default function People() {
     ].filter(Boolean);
   }, [people, groupLabel]);
   const current = views.find((v) => v.key === view) || views[0];
+  const pickable = current.key === 'group' || current.key === 'cell'; // 교구 / 소속 can be narrowed to one
+
+  // Grouped views: how a person is grouped, and the group's title.
+  const grouping = useMemo(() => {
+    if (!current.grouped) return null;
+    return {
+      keyOf: {
+        group: (m) => m.groupName,
+        cell: (m) => String(m.cell_id || ''),
+        position: (m) => m.position || '',
+      }[current.key],
+      titleOf: {
+        group: (m) => m.groupName || `${groupLabel} 없음`,
+        cell: (m) => (m.cell_id ? (groupLabel && m.groupName ? `${m.groupName} · ${m.cellName}` : m.cellName) : '미배정'),
+        position: (m) => m.position || '역할 없음',
+      }[current.key],
+    };
+  }, [current, groupLabel]);
+
+  // [{ key, none, title, rows }] for the given people, the "none" group last.
+  const groupBy = (list) => {
+    const positions = community.positions || [];
+    const map = new Map();
+    for (const m of list) {
+      const k = grouping.keyOf(m);
+      if (!map.has(k)) map.set(k, { key: k, none: !k, title: grouping.titleOf(m), rows: [] });
+      map.get(k).rows.push(m);
+    }
+    const order = (s) => (current.key === 'position' ? positions.indexOf(s.title) : -1);
+    return [...map.values()].sort((a, b) => a.none - b.none || (current.key === 'position' ? order(a) - order(b) : 0) || byName(a.title, b.title));
+  };
+
+  // The dropdown's choices: every 교구 / 소속, whatever the search.
+  const choices = useMemo(() => (pickable ? groupBy(people) : []), [pickable, people, grouping]);
+  const picked = pickable && pick !== null && choices.some((c) => c.key === pick) ? pick : null;
 
   const rows = useMemo(() => {
     const word = q.trim();
     return people
       .filter((m) => current.key !== 'new' || m.position === NEW_FAMILY)
+      .filter((m) => picked === null || grouping.keyOf(m) === picked)
       .filter((m) => !team || (m.team_ids || []).includes(Number(team)))
       .filter((m) => !word || [m.name, m.groupName, m.cellName, m.position || '', ...m.teamNames].some((t) => t.includes(word)));
-  }, [people, current.key, q, team]);
+  }, [people, current.key, picked, grouping, q, team]);
 
-  // Grouped views: [{ key, title, rows }], the "none" group last.
-  const sections = useMemo(() => {
-    if (!current.grouped) return null;
-    const positions = community.positions || [];
-    const keyOf = {
-      group: (m) => m.groupName,
-      cell: (m) => m.cell_id || '',
-      position: (m) => m.position || '',
-    }[current.key];
-    const titleOf = {
-      group: (m) => m.groupName || `${groupLabel} 없음`,
-      cell: (m) => (m.cell_id ? (groupLabel && m.groupName ? `${m.groupName} · ${m.cellName}` : m.cellName) : '미배정'),
-      position: (m) => m.position || '역할 없음',
-    }[current.key];
-    const map = new Map();
-    for (const m of rows) {
-      const k = keyOf(m);
-      if (!map.has(k)) map.set(k, { key: `${current.key}:${k}`, none: !k, title: titleOf(m), rows: [] });
-      map.get(k).rows.push(m);
-    }
-    const order = (s) => (current.key === 'position' ? positions.indexOf(s.title) : -1);
-    return [...map.values()].sort((a, b) => a.none - b.none || (current.key === 'position' ? order(a) - order(b) : 0) || byName(a.title, b.title));
-  }, [rows, current, community.positions, groupLabel]);
+  const sections = useMemo(
+    () => (grouping ? groupBy(rows).map((s) => ({ ...s, key: `${current.key}:${s.key}` })) : null),
+    [rows, grouping, community.positions],
+  );
 
   const toggle = (key) =>
     setClosed((s) => {
@@ -127,7 +145,15 @@ export default function People() {
       <div className="people-layout">
         <nav className="people-nav" aria-label="구성원 보기">
           {views.map((v) => (
-            <button key={v.key} type="button" className={`people-nav-item ${current.key === v.key ? 'active' : ''}`} onClick={() => setView(v.key)}>
+            <button
+              key={v.key}
+              type="button"
+              className={`people-nav-item ${current.key === v.key ? 'active' : ''}`}
+              onClick={() => {
+                setView(v.key);
+                setPick(null);
+              }}
+            >
               <v.icon size={17} />
               <span className="grow">{v.label}</span>
               <span className="people-nav-count">{v.count}</span>
@@ -138,6 +164,22 @@ export default function People() {
 
         <div className="people-main">
           <div className="toolbar">
+            {pickable && (
+              <select
+                className="select"
+                style={{ width: 'auto' }}
+                value={picked === null ? '*' : `k:${picked}`}
+                onChange={(e) => setPick(e.target.value === '*' ? null : e.target.value.slice(2))}
+                aria-label={`${current.label} 고르기`}
+              >
+                <option value="*">{current.label} 전체</option>
+                {choices.map((c) => (
+                  <option key={c.key} value={`k:${c.key}`}>
+                    {c.title} ({c.rows.length}명)
+                  </option>
+                ))}
+              </select>
+            )}
             <div className="search">
               <Search size={17} />
               <input className="input" value={q} onChange={(e) => setQ(e.target.value)} placeholder={`이름, ${cellLabel}, 역할, 사역팀으로 찾기`} />
