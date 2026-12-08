@@ -222,7 +222,6 @@ function CellModal({ cell, members, groups, cells, onClose, onSaved }) {
     onClose();
   };
 
-  const filtered = members.filter((m) => !q || m.name.includes(q.trim()));
   // Someone already in another 셀, or in another 교구 without a 셀, has to be taken out of there first.
   const placeOf = (m) =>
     m.cell_id
@@ -233,6 +232,7 @@ function CellModal({ cell, members, groups, cells, onClose, onSaved }) {
       : community.group_label && m.group_name
         ? `${m.group_name} · ${cellLabel} 없음`
         : '';
+  const filtered = members.filter((m) => matches(m, q, placeOf));
   const lockedOut = (m) =>
     !picked.has(m.id) && (m.cell_id ? m.cell_id !== cell.id : !!(community.group_label && m.group_id && String(m.group_id) !== String(groupId)));
 
@@ -289,8 +289,15 @@ function CellModal({ cell, members, groups, cells, onClose, onSaved }) {
         >
           <div className="search mb-12">
             <Search size={16} />
-            <input className="input input-sm" style={{ paddingLeft: 34 }} value={q} onChange={(e) => setQ(e.target.value)} placeholder="이름 검색" />
+            <input
+              className="input input-sm"
+              style={{ paddingLeft: 34 }}
+              value={q}
+              onChange={(e) => setQ(e.target.value)}
+              placeholder="이름이나 소속 검색"
+            />
           </div>
+          <SelectAll list={filtered} picked={picked} setPicked={setPicked} lockedOut={lockedOut} />
           <div className="pick-list">
             {[...filtered]
               .sort((a, b) => lockedOut(a) - lockedOut(b))
@@ -326,6 +333,33 @@ function CellModal({ cell, members, groups, cells, onClose, onSaved }) {
   );
 }
 
+/** Whether a member fits the search: by name, or by where they are (교구, 셀). */
+function matches(m, q, placeOf) {
+  const t = q.trim();
+  return !t || m.name.includes(t) || placeOf(m).includes(t);
+}
+
+/** 전체 선택 for the people shown (those that can be picked). */
+function SelectAll({ list, picked, setPicked, lockedOut }) {
+  const open = list.filter((m) => !lockedOut(m));
+  if (!open.length) return null;
+  const all = open.every((m) => picked.has(m.id));
+  const flip = () =>
+    setPicked((s) => {
+      const n = new Set(s);
+      for (const m of open) all ? n.delete(m.id) : n.add(m.id);
+      return n;
+    });
+  return (
+    <label className="pick-item" style={{ border: '1px solid var(--line)', borderRadius: 12, marginBottom: 8 }}>
+      <input type="checkbox" checked={all} onChange={flip} />
+      <span className="grow">
+        {all ? '전체 해제' : '전체 선택'} <span className="muted small">· 지금 보이는 {open.length}명</span>
+      </span>
+    </label>
+  );
+}
+
 function GroupModal({ group, members, cells, onClose, onSaved }) {
   const { base, cellLabel, community } = useCommunity();
   const label = community.group_label;
@@ -340,7 +374,6 @@ function GroupModal({ group, members, cells, onClose, onSaved }) {
       n.has(id) ? n.delete(id) : n.add(id);
       return n;
     });
-  const filtered = members.filter((m) => !q || m.name.includes(q.trim()));
   // Only people placed nowhere can be picked: someone in a 셀 or in another 교구 has to be taken out of there first.
   const lockedOut = (m) => !picked.has(m.id) && !!(m.cell_id || (m.group_id && m.group_id !== group.id));
   const placeOf = (m) =>
@@ -352,6 +385,7 @@ function GroupModal({ group, members, cells, onClose, onSaved }) {
       : m.group_name
         ? `${m.group_name} · ${cellLabel} 없음`
         : '';
+  const filtered = members.filter((m) => matches(m, q, placeOf));
   const submit = async (e) => {
     e.preventDefault();
     setBusy(true);
@@ -395,8 +429,15 @@ function GroupModal({ group, members, cells, onClose, onSaved }) {
         >
           <div className="search mb-12">
             <Search size={16} />
-            <input className="input input-sm" style={{ paddingLeft: 34 }} value={q} onChange={(e) => setQ(e.target.value)} placeholder="이름 검색" />
+            <input
+              className="input input-sm"
+              style={{ paddingLeft: 34 }}
+              value={q}
+              onChange={(e) => setQ(e.target.value)}
+              placeholder="이름이나 소속 검색"
+            />
           </div>
+          <SelectAll list={filtered} picked={picked} setPicked={setPicked} lockedOut={lockedOut} />
           <div className="pick-list">
             {[...filtered]
               .sort((a, b) => lockedOut(a) - lockedOut(b))
