@@ -2916,3 +2916,13 @@ a.list-item:hover {
   flex: 1;
   padding: 10px 14px;
 }
+
+/* A segmented choice that fills the row (반복: 한 번만 / 매주 반복) */
+.seg-full {
+  display: flex;
+  width: 100%;
+}
+.seg-full button {
+  flex: 1;
+  padding: 10px 14px;
+}

@@ -3,6 +3,7 @@ import { q, tx } from './db.js';
 import { requireAuth } from './auth.js';
 import { canCheckMember, own, requireAdmin, requireStaff } from './access.js';
 import { addDays, fail, isDate, localDate, localMinutes, localStamp, randomToken, required, str } from './util.js';
+import { makeDueServices, nextDate, repeatInput } from './repeats.js';
 
 export const STATUSES = ['present', 'late', 'online', 'cell', 'absent'];
 const ATTENDED = new Set(['present', 'late', 'online']);
@@ -46,6 +47,24 @@ attendanceRouter.get('/services/templates', requireStaff, async (req, res) => {
 attendanceRouter.post('/services', requireAdmin, async (req, res) => {
   const title = required(req.body.title, '예배 이름', 40);
   const date = isDate(req.body.date) ? req.body.date : localDate();
+  // 반복: save a weekly rule starting on `date`; the services come from it (today's at once).
+  if (req.body.weekdays !== undefined) {
+    const r = repeatInput(req.body);
+    const { id: repeatId } = await q.run(
+      'INSERT INTO service_repeats (community_id, title, weekdays, time, memo, start_date, created_by) VALUES (?, ?, ?, ?, ?, ?, ?)',
+      req.c.id,
+      r.title,
+      r.weekdays,
+      r.time,
+      r.memo,
+      date,
+      req.user.id,
+    );
+    await makeDueServices(req.c.id);
+    const repeat = await q.get('SELECT * FROM service_repeats WHERE id = ?', repeatId);
+    const service = await q.get('SELECT * FROM services WHERE repeat_id = ? AND date = ?', repeatId, localDate());
+    return res.status(201).json({ repeat: { ...repeat, next_date: nextDate(repeat) }, service: service || null });
+  }
   const { id } = await q.run(
     'INSERT INTO services (community_id, title, date, time, memo, checkin_token, created_by) VALUES (?, ?, ?, ?, ?, ?, ?)',
     req.c.id,
@@ -57,6 +76,30 @@ attendanceRouter.post('/services', requireAdmin, async (req, res) => {
     req.user.id,
   );
   res.status(201).json(await q.get('SELECT * FROM services WHERE id = ?', id));
+});
+
+/* ---------- 반복 예배 ---------- */
+
+attendanceRouter.get('/service-repeats', requireStaff, async (req, res) => {
+  const rows = await q.all('SELECT * FROM service_repeats WHERE community_id = ? ORDER BY weekdays, time, id', req.c.id);
+  res.json(rows.map((r) => ({ ...r, next_date: nextDate(r) })));
+});
+
+/** Changes apply to services made from now on; ones already made stay as they are. */
+attendanceRouter.patch('/service-repeats/:id', requireAdmin, async (req, res) => {
+  const cur = await own(req, 'service_repeats', req.params.id);
+  const r = repeatInput(req.body, cur);
+  await q.run('UPDATE service_repeats SET title = ?, weekdays = ?, time = ?, memo = ? WHERE id = ?', r.title, r.weekdays, r.time, r.memo, cur.id);
+  const row = await q.get('SELECT * FROM service_repeats WHERE id = ?', cur.id);
+  res.json({ ...row, next_date: nextDate(row) });
+});
+
+/** Stops repeating; the services already made (and their attendance) stay. */
+attendanceRouter.delete('/service-repeats/:id', requireAdmin, async (req, res) => {
+  const cur = await own(req, 'service_repeats', req.params.id);
+  await q.run('UPDATE services SET repeat_id = NULL WHERE repeat_id = ?', cur.id);
+  await q.run('DELETE FROM service_repeats WHERE id = ?', cur.id);
+  res.json({ ok: true });
 });
 
 attendanceRouter.patch('/services/:sid', requireAdmin, async (req, res) => {

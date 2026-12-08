@@ -1,9 +1,9 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { ChartColumn, ChevronRight, ClipboardCheck, Plus, QrCode, Table2 } from 'lucide-react';
+import { ChartColumn, ChevronRight, ClipboardCheck, Plus, QrCode, Repeat, Table2 } from 'lucide-react';
 import { useCommunity } from '../../components/CommunityLayout.jsx';
 import { api, ATTENDED, fmtDate, parseDate, pct, STATUS, statusLabel, today, useApi, weekday } from '../../lib.js';
-import { Badge, Button, Empty, ErrorBox, Field, Loading, Modal, PageHeader } from '../../components/ui.jsx';
+import { Badge, Button, Empty, ErrorBox, Field, Loading, Modal, PageHeader, confirmDialog, toast } from '../../components/ui.jsx';
 
 export default function Attendance() {
   const { me } = useCommunity();
@@ -36,6 +36,7 @@ function ServiceList() {
           </>
         }
       />
+      <Repeats onChanged={reload} />
       <ErrorBox error={error} onRetry={reload} />
       {loading && !data ? (
         <Loading />
@@ -51,7 +52,7 @@ function ServiceList() {
             )
           }
         >
-          예배를 만들면 출석부가 생겨요. 매주 같은 예배는 템플릿으로 빠르게 만들 수 있어요.
+          예배를 만들면 출석부가 생겨요. 매주 드리는 예배는 '매주 반복'으로 한 번만 만들어 두면 그날마다 자동으로 생겨요.
         </Empty>
       ) : (
         <div className="list">
@@ -92,17 +93,149 @@ function ServiceList() {
           })}
         </div>
       )}
-      {creating && <ServiceModal onClose={() => setCreating(false)} />}
+      {creating && <ServiceModal onClose={() => setCreating(false)} onSaved={() => (reload(), window.dispatchEvent(new Event('repeats-changed')))} />}
     </div>
   );
 }
 
 const DEFAULT_TEMPLATES = [
-  { title: '주일 예배', time: '11:00' },
-  { title: '수요 예배', time: '19:30' },
-  { title: '금요 기도회', time: '21:00' },
+  { title: '주일 예배', time: '11:00', day: 0 },
+  { title: '수요 예배', time: '19:30', day: 3 },
+  { title: '금요 기도회', time: '21:00', day: 5 },
   { title: '셀 모임', time: '' },
 ];
+const WEEKDAYS = ['일', '월', '화', '수', '목', '금', '토'];
+const dayOf = (dateStr) => parseDate(dateStr).getDay();
+/** '03' → '일 · 수' */
+const daysText = (weekdays) => [...String(weekdays)].map((d) => WEEKDAYS[d]).join(' · ');
+
+/** 일 … 토 to pick from; `value` is a Set of 0–6. */
+function WeekdayPicker({ value, onChange }) {
+  const toggle = (d) => {
+    const n = new Set(value);
+    n.has(d) ? n.delete(d) : n.add(d);
+    onChange(n);
+  };
+  return (
+    <div className="chips wrap">
+      {WEEKDAYS.map((w, d) => (
+        <button type="button" key={w} className={`chip ${value.has(d) ? 'active' : ''}`} onClick={() => toggle(d)} aria-pressed={value.has(d)}>
+          {w}
+        </button>
+      ))}
+    </div>
+  );
+}
+
+/** 반복 예배: the weekly rules, with when each makes its next service. */
+function Repeats({ onChanged }) {
+  const { base, me } = useCommunity();
+  const { data, reload } = useApi(`${base}/service-repeats`);
+  const [editing, setEditing] = useState(null);
+  useEffect(() => {
+    window.addEventListener('repeats-changed', reload);
+    return () => window.removeEventListener('repeats-changed', reload);
+  }, [reload]);
+  if (!data?.length) return null;
+  const stop = async (r) => {
+    if (
+      !(await confirmDialog(`'${r.title}' 반복을 멈출까요?`, {
+        okText: '반복 멈추기',
+        detail: '앞으로 자동으로 생기지 않아요. 이미 만든 예배와 출석 기록은 그대로 남아요.',
+      }))
+    )
+      return;
+    await api(`${base}/service-repeats/${r.id}`, { method: 'DELETE' });
+    toast('반복을 멈췄어요');
+    reload();
+    onChanged?.();
+  };
+  return (
+    <div className="card mb-12">
+      <p className="card-title row gap-8">
+        <Repeat size={17} color="var(--primary)" /> 반복 예배
+      </p>
+      <p className="muted small mt-4">고른 요일이 되면 그날 예배가 자동으로 생겨요.</p>
+      <div className="mt-8">
+        {data.map((r) => (
+          <div key={r.id} className="row between gap-8 wrap" style={{ padding: '10px 0', borderTop: '1px solid var(--line-2)' }}>
+            <div className="grow">
+              <p className="strong">{r.title}</p>
+              <p className="muted small">
+                매주 {daysText(r.weekdays)}
+                {r.time ? ` · ${r.time}` : ''}
+                {r.next_date ? ` · 다음 ${fmtDate(r.next_date)}` : ''}
+              </p>
+            </div>
+            {me.isAdmin && (
+              <div className="row gap-8">
+                <Button size="sm" variant="secondary" onClick={() => setEditing(r)}>
+                  수정
+                </Button>
+                <Button size="sm" variant="ghost" onClick={() => stop(r)}>
+                  멈추기
+                </Button>
+              </div>
+            )}
+          </div>
+        ))}
+      </div>
+      {editing && <RepeatModal repeat={editing} onClose={() => setEditing(null)} onSaved={reload} />}
+    </div>
+  );
+}
+
+function RepeatModal({ repeat, onClose, onSaved }) {
+  const { base } = useCommunity();
+  const [form, setForm] = useState({
+    title: repeat.title,
+    time: repeat.time || '',
+    memo: repeat.memo || '',
+  });
+  const [days, setDays] = useState(() => new Set([...repeat.weekdays].map(Number)));
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState(null);
+  const submit = async (e) => {
+    e.preventDefault();
+    setBusy(true);
+    setError(null);
+    try {
+      await api(`${base}/service-repeats/${repeat.id}`, {
+        method: 'PATCH',
+        body: { ...form, weekdays: [...days] },
+      });
+      toast('저장했어요. 다음 예배부터 적용돼요.');
+      onSaved();
+      onClose();
+    } catch (err) {
+      setError(err);
+      setBusy(false);
+    }
+  };
+  return (
+    <Modal title="반복 예배 수정" onClose={onClose}>
+      <form onSubmit={submit}>
+        <ErrorBox error={error} />
+        <Field label="예배 이름" required>
+          <input className="input" value={form.title} onChange={(e) => setForm({ ...form, title: e.target.value })} required maxLength={40} />
+        </Field>
+        <Field label="반복 요일" required>
+          <WeekdayPicker value={days} onChange={setDays} />
+        </Field>
+        <Field label="시작 시간" hint="QR 출석 시 10분 뒤부터 지각">
+          <input className="input" type="time" value={form.time} onChange={(e) => setForm({ ...form, time: e.target.value })} />
+        </Field>
+        <Field label="메모">
+          <input className="input" value={form.memo} onChange={(e) => setForm({ ...form, memo: e.target.value })} />
+        </Field>
+        <p className="muted small mb-12">이미 만들어진 예배는 바뀌지 않아요.</p>
+        <Button type="submit" block size="lg" loading={busy} disabled={!days.size}>
+          저장
+        </Button>
+      </form>
+    </Modal>
+  );
+}
 
 export function ServiceModal({ onClose, service, onSaved }) {
   const { base } = useCommunity();
@@ -114,6 +247,9 @@ export function ServiceModal({ onClose, service, onSaved }) {
     time: service?.time || '11:00',
     memo: service?.memo || '',
   });
+  // 반복: a weekly rule instead of one service.
+  const [repeat, setRepeat] = useState(false);
+  const [days, setDays] = useState(() => new Set([0]));
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState(null);
   const tpl = [...(templates || []), ...DEFAULT_TEMPLATES].filter(
@@ -130,6 +266,16 @@ export function ServiceModal({ onClose, service, onSaved }) {
         onSaved?.(s);
         onClose();
       } else {
+        if (repeat) {
+          const r = await api(`${base}/services`, {
+            method: 'POST',
+            body: { ...form, weekdays: [...days] },
+          });
+          onSaved?.();
+          if (r.service) return navigate(`${base}/attendance/${r.service.id}`);
+          toast(`매주 ${daysText(r.repeat.weekdays)} 반복을 저장했어요. ${fmtDate(r.repeat.next_date)}에 첫 예배가 생겨요.`);
+          return onClose();
+        }
         const s = await api(`${base}/services`, { method: 'POST', body: form });
         navigate(`${base}/attendance/${s.id}`);
       }
@@ -151,7 +297,10 @@ export function ServiceModal({ onClose, service, onSaved }) {
                   type="button"
                   key={t.title}
                   className={`chip ${form.title === t.title ? 'active' : ''}`}
-                  onClick={() => setForm({ ...form, title: t.title, time: t.time || '' })}
+                  onClick={() => {
+                    setForm({ ...form, title: t.title, time: t.time || '' });
+                    setDays(new Set([t.day ?? dayOf(form.date)]));
+                  }}
                 >
                   {t.title}
                 </button>
@@ -162,8 +311,37 @@ export function ServiceModal({ onClose, service, onSaved }) {
         <Field label="예배 이름" required>
           <input className="input" value={form.title} onChange={(e) => setForm({ ...form, title: e.target.value })} required maxLength={40} />
         </Field>
+        {!service && (
+          <Field label="반복">
+            <div className="segmented seg-full" role="radiogroup" aria-label="반복">
+              {[
+                [false, '한 번만'],
+                [true, '매주 반복'],
+              ].map(([v, label]) => (
+                <button
+                  key={label}
+                  type="button"
+                  role="radio"
+                  aria-checked={repeat === v}
+                  className={repeat === v ? 'active' : ''}
+                  onClick={() => {
+                    setRepeat(v);
+                    if (v) setDays(new Set([DEFAULT_TEMPLATES.find((t) => t.title === form.title)?.day ?? dayOf(form.date)]));
+                  }}
+                >
+                  {label}
+                </button>
+              ))}
+            </div>
+          </Field>
+        )}
+        {repeat && (
+          <Field label="반복 요일" required hint="고른 요일이 되면 그날 예배가 자동으로 생겨요.">
+            <WeekdayPicker value={days} onChange={setDays} />
+          </Field>
+        )}
         <div className="grid-2">
-          <Field label="날짜" required>
+          <Field label={repeat ? '시작 날짜' : '날짜'} required>
             <input className="input" type="date" value={form.date} onChange={(e) => setForm({ ...form, date: e.target.value })} required />
           </Field>
           <Field label="시작 시간" hint="QR 출석 시 10분 뒤부터 지각">
@@ -173,8 +351,8 @@ export function ServiceModal({ onClose, service, onSaved }) {
         <Field label="메모">
           <input className="input" value={form.memo} onChange={(e) => setForm({ ...form, memo: e.target.value })} placeholder="예) 연합 예배, 장소 변경" />
         </Field>
-        <Button type="submit" block size="lg" loading={busy}>
-          {service ? '저장' : '만들고 출석 체크하기'}
+        <Button type="submit" block size="lg" loading={busy} disabled={repeat && !days.size}>
+          {service ? '저장' : repeat ? '반복 예배 저장하기' : '만들고 출석 체크하기'}
         </Button>
       </form>
     </Modal>

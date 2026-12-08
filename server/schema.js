@@ -85,6 +85,19 @@ CREATE TABLE IF NOT EXISTS memberships (
   PRIMARY KEY (community_id, user_id)
 );
 
+CREATE TABLE IF NOT EXISTS service_repeats (
+  id INTEGER PRIMARY KEY,
+  community_id INTEGER NOT NULL REFERENCES communities(id) ON DELETE CASCADE,
+  title TEXT NOT NULL,
+  weekdays TEXT NOT NULL,
+  time TEXT,
+  memo TEXT,
+  start_date TEXT NOT NULL,
+  last_date TEXT,
+  created_by INTEGER REFERENCES users(id) ON DELETE SET NULL,
+  created_at TEXT NOT NULL DEFAULT (datetime('now','localtime'))
+);
+
 CREATE TABLE IF NOT EXISTS services (
   id INTEGER PRIMARY KEY,
   community_id INTEGER NOT NULL REFERENCES communities(id) ON DELETE CASCADE,
@@ -94,6 +107,7 @@ CREATE TABLE IF NOT EXISTS services (
   memo TEXT,
   checkin_token TEXT UNIQUE,
   checkin_open INTEGER NOT NULL DEFAULT 1,
+  repeat_id INTEGER REFERENCES service_repeats(id) ON DELETE SET NULL,
   created_by INTEGER REFERENCES users(id) ON DELETE SET NULL,
   created_at TEXT NOT NULL DEFAULT (datetime('now','localtime'))
 );
@@ -252,6 +266,8 @@ const ADDED_COLUMNS = [
   ['users', 'login_fails', 'INTEGER NOT NULL DEFAULT 0'],
   ['users', 'login_locked_until', 'TEXT'],
   // 교구 (an optional level above cells) and choosing a cell when joining by invite.
+  // 반복 예배: services made from a weekly rule.
+  ['services', 'repeat_id', 'INTEGER REFERENCES service_repeats(id) ON DELETE SET NULL'],
   ['communities', 'group_label', 'TEXT'],
   ['communities', 'join_pick', "TEXT NOT NULL DEFAULT 'none'"],
   ['cells', 'group_id', 'INTEGER REFERENCES cell_groups(id) ON DELETE SET NULL'],
@@ -269,6 +285,7 @@ export async function migrate(q) {
     }
   }
   await q.run('CREATE UNIQUE INDEX IF NOT EXISTS idx_users_username ON users(username)');
+  await q.run('CREATE UNIQUE INDEX IF NOT EXISTS idx_services_repeat ON services(repeat_id, date)');
   // Demo data seeded before usernames existed.
   for (const a of DEMO_ACCOUNTS) {
     if (await q.get('SELECT 1 AS x FROM users WHERE username = ?', a.username)) continue;
