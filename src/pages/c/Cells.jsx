@@ -109,7 +109,7 @@ export default function Cells() {
           {data.map((c) => (
             <button
               key={c.id}
-              className={canEdit ? 'card card-link' : 'card'}
+              className={canEdit ? 'card card-link card-top' : 'card card-top'}
               style={{ textAlign: 'left', border: '1px solid var(--line-2)', cursor: canEdit ? undefined : 'default' }}
               onClick={open(() => setEditing(c))}
             >
@@ -135,7 +135,7 @@ export default function Cells() {
           {groupCards.map((g) => (
             <button
               key={`g${g.id}`}
-              className={canEdit ? 'card card-link' : 'card'}
+              className={canEdit ? 'card card-link card-top' : 'card card-top'}
               style={{ textAlign: 'left', border: '1px dashed var(--line)', cursor: canEdit ? undefined : 'default' }}
               onClick={open(() => setEditingGroup(g))}
             >

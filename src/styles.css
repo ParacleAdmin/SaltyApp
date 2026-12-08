@@ -2560,6 +2560,12 @@ a.list-item:hover {
 .card-link.row {
   display: flex;
 }
+/* A card that is a button, in a grid where a taller neighbour stretches it: its words stay at the top */
+.card.card-top {
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-start;
+}
 
 /* ---------- GitHub Pages demo ---------- */
 .demo-bar {
