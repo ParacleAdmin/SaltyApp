@@ -288,7 +288,8 @@ export default function Org() {
       ],
     };
   };
-  const roots = [...(kids.get(null) || []).map(unitItem), ...(layout.cells == null ? restItems() : []), ...(layout.teams == null ? [teamsItem()] : [])];
+  // 사역팀 not put under a 칸 stand on their own below the rest, under the 셀.
+  const roots = [...(kids.get(null) || []).map(unitItem), ...(layout.cells == null ? restItems() : [])];
 
   return (
     <div className="page page-wide" style={{ maxWidth: 1600 }}>
@@ -311,7 +312,7 @@ export default function Org() {
               <UnitSelect units={units} value={layout.cells} onChange={(v) => setLayout('cells', v)} />
             </Field>
             <Field label="사역팀을 놓을 곳">
-              <UnitSelect units={units} value={layout.teams} onChange={(v) => setLayout('teams', v)} />
+              <UnitSelect units={units} value={layout.teams} onChange={(v) => setLayout('teams', v)} topLabel="맨 아래 (셀 밑)" />
             </Field>
           </div>
         </div>
@@ -326,7 +327,9 @@ export default function Org() {
                 ? '⠿ 손잡이를 끌어서 옮길 수 있어요. 칸 가운데에 놓으면 그 아래로, 왼쪽·오른쪽 끝에 놓으면 옆으로 들어가요.'
                 : drag.src.kind === 'group'
                   ? `여기에 놓으면 ${josa(groupLabel || '', '과/와')} 칸의 연결을 풀어요`
-                  : '여기에 놓으면 맨 위로 옮겨요'}
+                  : drag.src.kind === 'teams'
+                    ? '여기에 놓으면 맨 아래(셀 밑)로 옮겨요'
+                    : '여기에 놓으면 맨 위로 옮겨요'}
             </div>
           )}
           {drag && (
@@ -339,6 +342,13 @@ export default function Org() {
               <Chart items={roots} />
             </div>
           </div>
+          {layout.teams == null && (
+            <div className="orgchart mt-16">
+              <div className="orgchart-inner">
+                <Chart items={[teamsItem()]} />
+              </div>
+            </div>
+          )}
           {!units.length && canEdit && <p className="muted small mt-8">칸 만들기로 회장단, 총무단 같은 칸을 만들어 보세요.</p>}
           {members && cells && teams && <Unplaced members={members} cells={cells} teams={teams} groups={groupLabel ? groups || [] : []} />}
         </>
