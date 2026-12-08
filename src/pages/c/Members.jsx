@@ -41,6 +41,8 @@ export default function Members() {
   // '1교구 · 1셀' when the community has the 교구 level.
   const cellNames = useMemo(() => new Map((cells || []).map((c) => [c.id, cellTitle(c, community.group_label)])), [cells, community.group_label]);
   const cellOf = (m) => cellNames.get(m.cell_id) || m.cell_name;
+  const { data: teams } = useApi(`${base}/teams`);
+  const teamNames = useMemo(() => new Map((teams || []).map((t) => [t.id, t.name])), [teams]);
   const [q, setQ] = useState('');
   const [cellFilter, setCellFilter] = useState('all');
   const [editing, setEditing] = useState(null);
@@ -51,9 +53,9 @@ export default function Members() {
     if (cellFilter === 'none') l = l.filter((m) => !m.cell_id);
     else if (cellFilter !== 'all') l = l.filter((m) => m.cell_id === cellFilter);
     const s = q.trim();
-    if (s) l = l.filter((m) => [m.name, m.phone, m.position, cellOf(m)].some((v) => v && v.includes(s)));
+    if (s) l = l.filter((m) => [m.name, m.phone, m.position, cellOf(m), ...(m.team_ids || []).map((id) => teamNames.get(id))].some((v) => v && v.includes(s)));
     return l;
-  }, [data, cellFilter, q, cellNames]);
+  }, [data, cellFilter, q, cellNames, teamNames]);
 
   const refresh = () => {
     reload();
@@ -88,7 +90,7 @@ export default function Members() {
       <div className="toolbar">
         <div className="search">
           <Search size={17} />
-          <input className="input" value={q} onChange={(e) => setQ(e.target.value)} placeholder="이름, 연락처, 역할로 찾기" />
+          <input className="input" value={q} onChange={(e) => setQ(e.target.value)} placeholder="이름, 연락처, 역할, 사역팀으로 찾기" />
         </div>
         {me.isAdmin && (
           <Segmented
