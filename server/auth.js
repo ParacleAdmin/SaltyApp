@@ -28,6 +28,8 @@ authRouter.patch('/me', requireAuth, async (req, res) => {
   const birthday = birthDate(req.body.birthday);
   const gender = genderValue(req.body.gender);
   await q.run('UPDATE users SET name = ?, phone = ?, birthday = ?, gender = ? WHERE id = ?', name, phone, birthday, gender, req.user.id);
+  // The name follows into the 명부 of every community the account is linked to (the rest stays the community's own).
+  await q.run('UPDATE members SET name = ? WHERE user_id = ?', name, req.user.id);
   res.json({ user: { ...req.user, name, phone, birthday, gender } });
 });
 
