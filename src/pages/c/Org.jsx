@@ -289,26 +289,23 @@ export default function Org() {
         >
           {grip({ kind: 'unit', id: u.id, key: `u${u.id}` }, u.name)}
           <p className="org-card-title">{u.name}</p>
-          <p className="muted small">
-            {u.depth}단계
-            {group &&
-              (canEdit ? (
-                <>
-                  {' '}
-                  <span
-                    className="org-chip"
-                    title={`끌어서 다른 칸에 연결`}
-                    onPointerDown={startDrag({ kind: 'group', id: group.id, key: `g${group.id}` }, group.name)}
-                    onClick={(e) => e.stopPropagation()}
-                  >
-                    <GripVertical size={12} />
-                    {group.name}
-                  </span>
-                </>
+          {group && (
+            <p className="muted small">
+              {canEdit ? (
+                <span
+                  className="org-chip"
+                  title={`끌어서 다른 칸에 연결`}
+                  onPointerDown={startDrag({ kind: 'group', id: group.id, key: `g${group.id}` }, group.name)}
+                  onClick={(e) => e.stopPropagation()}
+                >
+                  <GripVertical size={12} />
+                  {group.name}
+                </span>
               ) : (
-                ` · ${group.name}`
-              ))}
-          </p>
+                group.name
+              )}
+            </p>
+          )}
           <div className="org-people">
             {u.people.map((p) => (
               <span key={p.member_id}>
@@ -780,7 +777,7 @@ function UnitModal({ unit, units, members, groups, onClose, onSaved }) {
   };
 
   return (
-    <Modal title={unit.id ? '칸 편집' : '칸 만들기'} onClose={onClose}>
+    <Modal title={unit.id ? `칸 편집${unit.depth ? ` · ${unit.depth}단계` : ''}` : '칸 만들기'} onClose={onClose}>
       <form onSubmit={submit}>
         <ErrorBox error={error} />
         <div className="grid-2">
