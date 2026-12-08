@@ -1620,6 +1620,23 @@ a.list-item:hover {
   color: #fff;
   border: none;
 }
+/* 오늘의 큐티 on the home screen: the first picture of the day at the right */
+.qt-hero {
+  position: relative;
+}
+.qt-hero.has-img {
+  padding-right: 104px;
+}
+.qt-hero-img {
+  position: absolute;
+  top: 16px;
+  right: 16px;
+  width: 72px;
+  height: 90px;
+  object-fit: cover;
+  border-radius: 10px;
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.18);
+}
 .qt-hero .muted {
   color: rgba(255, 255, 255, 0.78);
 }
@@ -3488,4 +3505,158 @@ body.org-dragging {
 }
 .org-role-deputy {
   background: #dff5e8;
+}
+
+/* 큐티 pictures (카드뉴스): one at a time, swiped or stepped with the arrows */
+.slides {
+  position: relative;
+  margin-bottom: 14px;
+}
+.slides-track {
+  display: flex;
+  overflow-x: auto;
+  scroll-snap-type: x mandatory;
+  scrollbar-width: none;
+  border-radius: 12px;
+  background: var(--surface-2);
+}
+.slides-track::-webkit-scrollbar {
+  display: none;
+}
+.slide {
+  flex: 0 0 100%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  border: 0;
+  background: none;
+  scroll-snap-align: start;
+}
+button.slide {
+  cursor: zoom-in;
+}
+.slide img {
+  display: block;
+  max-width: 100%;
+  max-height: 70vh;
+  object-fit: contain;
+}
+.slides-prev,
+.slides-next {
+  position: absolute;
+  top: 50%;
+  transform: translateY(-50%);
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.88);
+  box-shadow: var(--shadow);
+}
+.slides-prev {
+  left: 8px;
+}
+.slides-next {
+  right: 8px;
+}
+.slides-prev:disabled,
+.slides-next:disabled {
+  opacity: 0;
+  pointer-events: none;
+}
+.slides-count {
+  position: absolute;
+  right: 10px;
+  bottom: 10px;
+  padding: 2px 9px;
+  border-radius: 999px;
+  background: rgba(0, 0, 0, 0.55);
+  color: #fff;
+  font-size: 12.5px;
+  font-weight: 600;
+}
+.img-viewer {
+  position: fixed;
+  inset: 0;
+  z-index: 1100;
+  display: flex;
+  flex-direction: column;
+  background: rgba(0, 0, 0, 0.94);
+}
+.img-viewer .slides {
+  flex: 1;
+  display: flex;
+  margin: 0;
+  min-height: 0;
+}
+.img-viewer .slides-track {
+  flex: 1;
+  border-radius: 0;
+  background: none;
+}
+.img-viewer .slide img {
+  max-height: 100vh;
+  max-height: 100dvh;
+}
+.img-viewer-close {
+  position: absolute;
+  top: 12px;
+  right: 12px;
+  z-index: 2;
+  color: #fff;
+  background: rgba(255, 255, 255, 0.14);
+  border-radius: 50%;
+}
+/* Picking them in the 큐티 editor */
+.img-picks {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(92px, 1fr));
+  gap: 8px;
+}
+.img-pick {
+  position: relative;
+  aspect-ratio: 4 / 5;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  overflow: hidden;
+  background: var(--surface-2);
+}
+.img-pick img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.img-pick-no {
+  position: absolute;
+  top: 4px;
+  left: 4px;
+  min-width: 20px;
+  padding: 0 5px;
+  border-radius: 999px;
+  background: rgba(0, 0, 0, 0.6);
+  color: #fff;
+  font-size: 12px;
+  text-align: center;
+}
+.img-pick-tools {
+  position: absolute;
+  inset: auto 0 0;
+  display: flex;
+  justify-content: space-between;
+  background: rgba(255, 255, 255, 0.9);
+}
+.img-pick-tools .icon-btn {
+  width: 28px;
+  height: 26px;
+}
+.img-pick-add {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  border-style: dashed;
+  color: var(--text-2);
+  font-size: 12.5px;
+  cursor: pointer;
 }

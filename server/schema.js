@@ -211,6 +211,7 @@ CREATE TABLE IF NOT EXISTS qts (
   passage TEXT,
   body TEXT,
   question TEXT,
+  images TEXT,
   created_by INTEGER REFERENCES users(id) ON DELETE SET NULL,
   created_at TEXT NOT NULL DEFAULT (datetime('now','localtime')),
   UNIQUE (community_id, date)
@@ -221,6 +222,7 @@ CREATE TABLE IF NOT EXISTS qt_notes (
   qt_id INTEGER NOT NULL REFERENCES qts(id) ON DELETE CASCADE,
   user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
   body TEXT NOT NULL DEFAULT '',
+  prayer TEXT,
   shared INTEGER NOT NULL DEFAULT 1,
   created_at TEXT NOT NULL DEFAULT (datetime('now','localtime')),
   updated_at TEXT NOT NULL DEFAULT (datetime('now','localtime')),
@@ -314,6 +316,8 @@ CREATE INDEX IF NOT EXISTS idx_finance_c ON finance(community_id, date);
 
 /** Columns added after the first release: [table, column, definition]. */
 const ADDED_COLUMNS = [
+  ['qts', 'images', 'TEXT'],
+  ['qt_notes', 'prayer', 'TEXT'],
   ['teams', 'leader_member_id', 'INTEGER REFERENCES members(id) ON DELETE SET NULL'],
   ['member_teams', 'pending', 'INTEGER NOT NULL DEFAULT 0'],
   ['member_teams', 'requested_at', 'TEXT'],

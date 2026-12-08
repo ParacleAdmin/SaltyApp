@@ -39,7 +39,7 @@ async function visibleEvents(req, from, to) {
 
 contentRouter.get('/home', async (req, res) => {
   const today = localDate();
-  const qt = await q.get('SELECT id, date, title, passage FROM qts WHERE community_id = ? AND date = ?', req.c.id, today);
+  const qt = await q.get('SELECT id, date, title, passage, images FROM qts WHERE community_id = ? AND date = ?', req.c.id, today);
   const qtDone = qt ? !!await q.get('SELECT 1 FROM qt_notes WHERE qt_id = ? AND user_id = ?', qt.id, req.user.id) : false;
   const bulletin = await q.get(
     'SELECT id, title, date, slug FROM bulletins WHERE community_id = ? AND published = 1 ORDER BY date DESC, id DESC LIMIT 1',
@@ -67,7 +67,7 @@ contentRouter.get('/home', async (req, res) => {
     .filter((p) => canSeePrayer(req, p)).length;
   res.json({
     today,
-    qt: qt ? { ...qt, done: qtDone } : null,
+    qt: qt ? { id: qt.id, date: qt.date, title: qt.title, passage: qt.passage, image: imagesOf(qt)[0] || null, done: qtDone } : null,
     bulletin,
     lastService,
     events: (await visibleEvents(req, today, addDays(today, 30))).slice(0, 5),
@@ -78,6 +78,24 @@ contentRouter.get('/home', async (req, res) => {
 });
 
 /* ---------- Q.T ---------- */
+
+const MAX_QT_IMAGES = 10;
+
+/** A 큐티's pictures (카드뉴스), in order. */
+function imagesOf(qt) {
+  try {
+    const list = JSON.parse(qt.images || '[]');
+    return Array.isArray(list) ? list.filter((u) => typeof u === 'string') : [];
+  } catch {
+    return [];
+  }
+}
+
+/** One picture for a 큐티, sent before the 큐티 is saved: { image: data URL } → { url }. */
+contentRouter.post('/qts/images', requireAdmin, async (req, res) => {
+  if (!req.body.image) fail(400, '이미지를 골라 주세요.');
+  res.json({ url: await saveImage(req.body.image) });
+});
 
 contentRouter.get('/qts', async (req, res) => {
   const month = /^\d{4}-\d{2}$/.test(req.query.month) ? req.query.month : localDate().slice(0, 7);
@@ -98,15 +116,16 @@ contentRouter.get('/qts/date/:date', async (req, res) => {
   if (!isDate(req.params.date)) fail(400, '날짜 형식이 올바르지 않아요.');
   const qt = await q.get('SELECT * FROM qts WHERE community_id = ? AND date = ?', req.c.id, req.params.date);
   if (!qt) return res.json({ qt: null, notes: [], mine: null });
+  qt.images = imagesOf(qt);
   const notes = await q.all(
-    `SELECT n.id, n.body, n.shared, n.updated_at, n.user_id, u.name AS author
+    `SELECT n.id, n.body, n.prayer, n.shared, n.updated_at, n.user_id, u.name AS author
      FROM qt_notes n JOIN users u ON u.id = n.user_id WHERE n.qt_id = ? ORDER BY n.updated_at`,
     qt.id,
   );
   res.json({
     qt,
     mine: notes.find((n) => n.user_id === req.user.id) || null,
-    notes: notes.filter((n) => n.user_id !== req.user.id && n.shared && n.body),
+    notes: notes.filter((n) => n.user_id !== req.user.id && n.shared && (n.body || n.prayer)),
     doneCount: notes.length,
   });
 });
@@ -114,19 +133,25 @@ contentRouter.get('/qts/date/:date', async (req, res) => {
 contentRouter.put('/qts/date/:date', requireAdmin, async (req, res) => {
   if (!isDate(req.params.date)) fail(400, '날짜 형식이 올바르지 않아요.');
   const passage = required(req.body.passage, '본문', 100);
+  const given = Array.isArray(req.body.images) ? req.body.images : [];
+  if (given.length > MAX_QT_IMAGES) fail(400, `이미지는 ${MAX_QT_IMAGES}장까지 올릴 수 있어요.`);
+  const images = [];
+  for (const u of given) if (typeof u === 'string' && u) images.push(await saveImage(u));
   await q.run(
-    `INSERT INTO qts (community_id, date, title, passage, body, question, created_by) VALUES (?, ?, ?, ?, ?, ?, ?)
+    `INSERT INTO qts (community_id, date, title, passage, body, question, images, created_by) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
      ON CONFLICT (community_id, date) DO UPDATE SET title = excluded.title, passage = excluded.passage,
-       body = excluded.body, question = excluded.question`,
+       body = excluded.body, question = excluded.question, images = excluded.images`,
     req.c.id,
     req.params.date,
     str(req.body.title, 100),
     passage,
     str(req.body.body, 20000),
     str(req.body.question, 2000),
+    images.length ? JSON.stringify(images) : null,
     req.user.id,
   );
-  res.json(await q.get('SELECT * FROM qts WHERE community_id = ? AND date = ?', req.c.id, req.params.date));
+  const saved = await q.get('SELECT * FROM qts WHERE community_id = ? AND date = ?', req.c.id, req.params.date);
+  res.json({ ...saved, images: imagesOf(saved) });
 });
 
 contentRouter.delete('/qts/:id', requireAdmin, async (req, res) => {
@@ -138,12 +163,13 @@ contentRouter.delete('/qts/:id', requireAdmin, async (req, res) => {
 contentRouter.put('/qts/:id/note', async (req, res) => {
   const qt = await own(req, 'qts', req.params.id);
   await q.run(
-    `INSERT INTO qt_notes (qt_id, user_id, body, shared, updated_at) VALUES (?, ?, ?, ?, ?)
-     ON CONFLICT (qt_id, user_id) DO UPDATE SET body = excluded.body, shared = excluded.shared,
+    `INSERT INTO qt_notes (qt_id, user_id, body, prayer, shared, updated_at) VALUES (?, ?, ?, ?, ?, ?)
+     ON CONFLICT (qt_id, user_id) DO UPDATE SET body = excluded.body, prayer = excluded.prayer, shared = excluded.shared,
        updated_at = excluded.updated_at`,
     qt.id,
     req.user.id,
     str(req.body.body, 5000) || '',
+    str(req.body.prayer, 5000),
     req.body.shared === false ? 0 : 1,
     localStamp(),
   );

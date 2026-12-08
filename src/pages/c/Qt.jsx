@@ -1,10 +1,11 @@
-import { useEffect, useState } from 'react';
-import { BookOpen, Check, ChevronLeft, ChevronRight, Pencil, Plus, Trash2 } from 'lucide-react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { ArrowLeft, ArrowRight, BookOpen, Check, ChevronLeft, ChevronRight, ImagePlus, Pencil, Plus, Trash2, X } from 'lucide-react';
 import { useCommunity } from '../../components/CommunityLayout.jsx';
-import { addDays, api, fmtDate, parseDate, timeAgo, today, toDateStr, useApi } from '../../lib.js';
+import { addDays, api, fmtDate, imageToDataUrl, parseDate, timeAgo, today, toDateStr, useApi } from '../../lib.js';
 import { Avatar, Button, Empty, ErrorBox, Field, IconButton, Loading, Modal, PageHeader, confirmDialog, toast } from '../../components/ui.jsx';
 
 const WD = ['일', '월', '화', '수', '목', '금', '토'];
+const MAX_IMAGES = 10;
 
 function weekOf(date) {
   const d = parseDate(date);
@@ -102,12 +103,14 @@ function QtBody({ data, onChanged }) {
   const { base } = useCommunity();
   const { qt, mine, notes, doneCount } = data;
   const [body, setBody] = useState(mine?.body || '');
+  const [prayer, setPrayer] = useState(mine?.prayer || '');
   const [shared, setShared] = useState(mine ? !!mine.shared : true);
   const [editingNote, setEditingNote] = useState(!mine);
   const [busy, setBusy] = useState(false);
 
   useEffect(() => {
     setBody(mine?.body || '');
+    setPrayer(mine?.prayer || '');
     setShared(mine ? !!mine.shared : true);
     setEditingNote(!mine);
   }, [mine]);
@@ -115,7 +118,7 @@ function QtBody({ data, onChanged }) {
   const save = async () => {
     setBusy(true);
     try {
-      await api(`${base}/qts/${qt.id}/note`, { method: 'PUT', body: { body, shared } });
+      await api(`${base}/qts/${qt.id}/note`, { method: 'PUT', body: { body, prayer, shared } });
       toast('묵상을 완료했어요 🙏');
       onChanged();
     } catch (e) {
@@ -128,6 +131,7 @@ function QtBody({ data, onChanged }) {
   return (
     <>
       <div className="card mt-12">
+        {qt.images?.length > 0 && <Slides images={qt.images} />}
         <span className="passage">
           <BookOpen size={15} /> {qt.passage}
         </span>
@@ -154,12 +158,27 @@ function QtBody({ data, onChanged }) {
       <div className="card">
         {editingNote ? (
           <>
+            <label className="label-sm mb-12" htmlFor="qt-note-body">
+              묵상
+            </label>
             <textarea
-              className="textarea"
-              rows={5}
+              id="qt-note-body"
+              className="textarea mt-4"
+              rows={4}
               value={body}
               onChange={(e) => setBody(e.target.value)}
-              placeholder="오늘 말씀에서 받은 은혜, 적용할 점을 적어 보세요."
+              placeholder="오늘 말씀을 통해 하나님께서 내게 주시는 메시지는 무엇인가요?"
+            />
+            <label className="label-sm mt-12" htmlFor="qt-note-prayer">
+              기도
+            </label>
+            <textarea
+              id="qt-note-prayer"
+              className="textarea mt-4"
+              rows={3}
+              value={prayer}
+              onChange={(e) => setPrayer(e.target.value)}
+              placeholder="오늘 말씀을 붙잡고 드리는 기도를 적어 보세요."
             />
             <div className="row between mt-12 wrap gap-8">
               <label className="check">
@@ -198,7 +217,7 @@ function QtBody({ data, onChanged }) {
                 />
               </div>
             </div>
-            {mine.body ? <p className="pre mt-8">{mine.body}</p> : <p className="muted mt-8">기록 없이 묵상을 완료했어요.</p>}
+            {mine.body || mine.prayer ? <NoteText note={mine} /> : <p className="muted mt-8">기록 없이 묵상을 완료했어요.</p>}
             {!mine.shared && <p className="muted small mt-8">🔒 나만 볼 수 있어요</p>}
           </>
         )}
@@ -216,7 +235,7 @@ function QtBody({ data, onChanged }) {
                 <p>
                   <b>{n.author}</b> <span className="muted small">{timeAgo(n.updated_at)}</span>
                 </p>
-                <p className="pre mt-4">{n.body}</p>
+                <NoteText note={n} />
               </div>
             </div>
           ))
@@ -236,6 +255,8 @@ function QtEditor({ date, qt, onClose, onSaved }) {
     body: qt?.body || '',
     question: qt?.question || '',
   });
+  const [images, setImages] = useState(qt?.images || []);
+  const [uploading, setUploading] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState(null);
   const set = (k) => (e) => setForm({ ...form, [k]: e.target.value });
@@ -244,7 +265,7 @@ function QtEditor({ date, qt, onClose, onSaved }) {
     setBusy(true);
     setError(null);
     try {
-      await api(`${base}/qts/date/${date}`, { method: 'PUT', body: form });
+      await api(`${base}/qts/date/${date}`, { method: 'PUT', body: { ...form, images } });
       toast('큐티를 올렸어요');
       onSaved();
       onClose();
@@ -263,17 +284,26 @@ function QtEditor({ date, qt, onClose, onSaved }) {
     <Modal title={`${fmtDate(date)} 큐티`} onClose={onClose}>
       <form onSubmit={submit}>
         <ErrorBox error={error} />
-        <Field label="본문" required>
-          <input className="input" value={form.passage} onChange={set('passage')} placeholder="예) 마태복음 5:13-16" required />
+        <Field label={`이미지 · ${images.length}장`} hint={`카드뉴스처럼 순서대로 넘겨 보여요. ${MAX_IMAGES}장까지 올릴 수 있어요.`}>
+          <ImagePicker images={images} onChange={setImages} busy={uploading} setBusy={setUploading} />
+        </Field>
+        <Field label="본문" required hint="홈 화면과 주간 달력에 보여요.">
+          <input className="input" value={form.passage} onChange={set('passage')} placeholder="예) 호세아 9~11장, 베드로후서 2장" required />
         </Field>
         <Field label="제목">
           <input className="input" value={form.title} onChange={set('title')} placeholder="예) 세상의 소금과 빛" />
         </Field>
-        <Field label="말씀 본문">
+        <Field label="말씀 본문" hint="이미지에 담았다면 비워 둬도 돼요.">
           <textarea className="textarea" rows={6} value={form.body} onChange={set('body')} placeholder="본문 말씀을 붙여 넣어 주세요." />
         </Field>
-        <Field label="묵상 질문">
-          <textarea className="textarea" rows={3} value={form.question} onChange={set('question')} placeholder="예) 오늘 내가 '맛을 내야 할' 자리는 어디인가요?" />
+        <Field label="묵상 질문" hint="이미지에 담았다면 비워 둬도 돼요.">
+          <textarea
+            className="textarea"
+            rows={3}
+            value={form.question}
+            onChange={set('question')}
+            placeholder="예) 오늘 내가 '맛을 내야 할' 자리는 어디인가요?"
+          />
         </Field>
         <div className="row gap-8">
           {qt && (
@@ -281,11 +311,156 @@ function QtEditor({ date, qt, onClose, onSaved }) {
               삭제
             </Button>
           )}
-          <Button type="submit" block loading={busy}>
+          <Button type="submit" block loading={busy} disabled={uploading}>
             저장
           </Button>
         </div>
       </form>
     </Modal>
+  );
+}
+
+/** 묵상 and 기도 of a note, each under its name (a note from before 기도 has only its 묵상). */
+function NoteText({ note }) {
+  if (!note.prayer) return <p className="pre mt-4">{note.body}</p>;
+  return (
+    <div className="qt-note-text">
+      {note.body && (
+        <>
+          <span className="label-sm mt-8">묵상</span>
+          <p className="pre mt-4">{note.body}</p>
+        </>
+      )}
+      <span className="label-sm mt-8">기도</span>
+      <p className="pre mt-4">{note.prayer}</p>
+    </div>
+  );
+}
+
+/** A 큐티's pictures, one at a time: swipe or use the arrows; a tap shows them on the whole screen. */
+function Slides({ images, start = 0, full = false, onOpen }) {
+  const ref = useRef(null);
+  const [at, setAt] = useState(start);
+  const [open, setOpen] = useState(null);
+  useLayoutEffect(() => {
+    if (ref.current && start) ref.current.scrollLeft = start * ref.current.clientWidth;
+  }, [start]);
+  const go = (i) => {
+    const el = ref.current;
+    if (el) el.scrollTo({ left: Math.max(0, Math.min(images.length - 1, i)) * el.clientWidth, behavior: 'smooth' });
+  };
+  useEffect(() => {
+    if (!full) return;
+    const key = (e) => {
+      if (e.key === 'ArrowLeft') go(at - 1);
+      if (e.key === 'ArrowRight') go(at + 1);
+    };
+    window.addEventListener('keydown', key);
+    return () => window.removeEventListener('keydown', key);
+  });
+  return (
+    <div className={`slides ${full ? 'slides-full' : ''}`}>
+      <div className="slides-track" ref={ref} onScroll={(e) => setAt(Math.round(e.currentTarget.scrollLeft / e.currentTarget.clientWidth))}>
+        {images.map((u, i) =>
+          full ? (
+            <div key={i} className="slide">
+              <img src={u} alt={`${i + 1}번째 이미지`} />
+            </div>
+          ) : (
+            <button key={i} type="button" className="slide" onClick={() => (onOpen || setOpen)(i)} aria-label={`${i + 1}번째 이미지 크게 보기`}>
+              <img src={u} alt="" loading={i ? 'lazy' : undefined} />
+            </button>
+          ),
+        )}
+      </div>
+      {images.length > 1 && (
+        <>
+          <IconButton icon={ChevronLeft} label="이전 이미지" className="slides-prev" size={18} disabled={at === 0} onClick={() => go(at - 1)} />
+          <IconButton icon={ChevronRight} label="다음 이미지" className="slides-next" size={18} disabled={at >= images.length - 1} onClick={() => go(at + 1)} />
+          <span className="slides-count">
+            {at + 1} / {images.length}
+          </span>
+        </>
+      )}
+      {open != null && <Viewer images={images} start={open} onClose={() => setOpen(null)} />}
+    </div>
+  );
+}
+
+/** The pictures on the whole screen; Esc or ✕ closes. */
+function Viewer({ images, start, onClose }) {
+  useEffect(() => {
+    const key = (e) => e.key === 'Escape' && onClose();
+    window.addEventListener('keydown', key);
+    const overflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    return () => {
+      window.removeEventListener('keydown', key);
+      document.body.style.overflow = overflow;
+    };
+  }, [onClose]);
+  return (
+    <div className="img-viewer" role="dialog" aria-modal="true" aria-label="이미지 크게 보기">
+      <IconButton icon={X} label="닫기" className="img-viewer-close" onClick={onClose} />
+      <Slides images={images} start={start} full />
+    </div>
+  );
+}
+
+/** Picking a 큐티's pictures: each goes up as soon as it is chosen; arrows set the order. */
+function ImagePicker({ images, onChange, busy, setBusy }) {
+  const { base } = useCommunity();
+  const fileRef = useRef(null);
+  const [progress, setProgress] = useState('');
+  const pick = async (e) => {
+    const all = [...e.target.files];
+    e.target.value = '';
+    const room = MAX_IMAGES - images.length;
+    if (all.length > room) toast(`이미지는 ${MAX_IMAGES}장까지예요. 앞의 ${Math.max(room, 0)}장만 올려요.`, 'error');
+    const files = all.slice(0, Math.max(room, 0));
+    if (!files.length) return;
+    setBusy(true);
+    const out = [...images];
+    try {
+      for (let i = 0; i < files.length; i++) {
+        setProgress(`${i + 1} / ${files.length}`);
+        const image = await imageToDataUrl(files[i], 1600);
+        const { url } = await api(`${base}/qts/images`, { method: 'POST', body: { image } });
+        out.push(url);
+        onChange([...out]);
+      }
+    } catch (err) {
+      toast(err.message, 'error');
+    } finally {
+      setBusy(false);
+      setProgress('');
+    }
+  };
+  const move = (i, d) => {
+    const n = [...images];
+    [n[i], n[i + d]] = [n[i + d], n[i]];
+    onChange(n);
+  };
+  return (
+    <div className="img-picks">
+      {images.map((u, i) => (
+        <div key={u + i} className="img-pick">
+          <img src={u} alt={`${i + 1}번째 이미지`} />
+          <span className="img-pick-no">{i + 1}</span>
+          <div className="img-pick-tools">
+            <IconButton icon={ArrowLeft} label="앞으로" size={14} disabled={busy || i === 0} onClick={() => move(i, -1)} type="button" />
+            <IconButton icon={X} label="빼기" size={14} disabled={busy} onClick={() => onChange(images.filter((_, j) => j !== i))} type="button" />
+            <IconButton icon={ArrowRight} label="뒤로" size={14} disabled={busy || i === images.length - 1} onClick={() => move(i, 1)} type="button" />
+          </div>
+        </div>
+      ))}
+      {images.length < MAX_IMAGES && (
+        <button type="button" className="img-pick img-pick-add" onClick={() => fileRef.current?.click()} disabled={busy}>
+          <ImagePlus size={22} />
+          <span>{busy ? `올리는 중 ${progress}` : '이미지 추가'}</span>
+        </button>
+      )}
+      <input ref={fileRef} type="file" accept="image/*" multiple hidden onChange={pick} />
+    </div>
   );
 }

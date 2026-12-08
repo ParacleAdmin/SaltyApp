@@ -1,17 +1,5 @@
 import { Link } from 'react-router-dom';
-import {
-  BookOpen,
-  Cake,
-  CalendarDays,
-  ChevronRight,
-  ClipboardCheck,
-  HandHeart,
-  MessageCircle,
-  Hourglass,
-  Newspaper,
-  UserPlus,
-  Users,
-} from 'lucide-react';
+import { BookOpen, Cake, CalendarDays, ChevronRight, ClipboardCheck, HandHeart, MessageCircle, Hourglass, Newspaper, UserPlus, Users } from 'lucide-react';
 import { useAuth } from '../../auth.jsx';
 import { useCommunity } from '../../components/CommunityLayout.jsx';
 import JoinRequests from '../../components/JoinRequests.jsx';
@@ -77,7 +65,8 @@ export default function Home() {
             </div>
           )}
           <div className="home-grid">
-            <Link to={`${base}/qt`} className="card card-link qt-hero">
+            <Link to={`${base}/qt`} className={`card card-link qt-hero ${data.qt?.image ? 'has-img' : ''}`}>
+              {data.qt?.image && <img className="qt-hero-img" src={data.qt.image} alt="" />}
               <span className="label-sm">
                 <BookOpen size={15} /> 오늘의 큐티
               </span>
