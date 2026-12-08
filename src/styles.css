@@ -3106,3 +3106,10 @@ a.list-item:hover {
   border: none;
   cursor: pointer;
 }
+
+/* Only on phones and tablets (a touch screen): a call button does nothing useful on a PC. */
+@media (hover: hover) and (pointer: fine) {
+  .touch-only {
+    display: none !important;
+  }
+}

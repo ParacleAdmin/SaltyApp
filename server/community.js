@@ -321,7 +321,7 @@ communityRouter.delete('/positions/:name', requireAdmin, async (req, res) => {
  */
 
 const NAME_LISTS = {
-  units: { column: 'units', table: 'member_units', label: '단', obj: '단을', subj: '단이', topic: '단은', max: 30 },
+  units: { column: 'units', table: 'member_units', label: '단', obj: '단을', subj: '단이', topic: '단은', max: 30, single: true },
   tags: { column: 'tags', table: 'member_tags', label: '태그', obj: '태그를', subj: '태그가', topic: '태그는', max: 50 },
 };
 
@@ -372,10 +372,10 @@ async function namesByMember(req, kind) {
 
 /** Gives the member exactly these 단 or 태그 (names not on the list are left out). */
 async function setMemberNames(req, kind, memberId, names) {
-  const { table, obj } = NAME_LISTS[kind];
+  const { table, obj, single } = NAME_LISTS[kind];
   if (!Array.isArray(names)) fail(400, `${obj} 다시 골라 주세요.`);
   const valid = new Set(namesOf(req.c, kind));
-  const keep = [...new Set(names.map(String))].filter((n) => valid.has(n));
+  const keep = [...new Set(names.map(String))].filter((n) => valid.has(n)).slice(0, single ? 1 : undefined);
   await tx(async () => {
     await q.run(`DELETE FROM ${table} WHERE member_id = ?`, memberId);
     for (const name of keep) await q.run(`INSERT INTO ${table} (member_id, name) VALUES (?, ?)`, memberId, name);
@@ -740,8 +740,16 @@ communityRouter.post('/members/import', requireAdmin, async (req, res) => {
 
     const addNames = async (memberId, r) => {
       let n = 0;
-      for (const name of namesOfRow(r.units))
-        n += (await q.run('INSERT INTO member_units (member_id, name) VALUES (?, ?) ON CONFLICT DO NOTHING', memberId, name)).changes;
+      // One 단 a person: the file's (its first, if it names several) takes the place of the one before.
+      const unit = namesOfRow(r.units)[0];
+      if (unit) {
+        const had = await q.all('SELECT name FROM member_units WHERE member_id = ?', memberId);
+        if (had.length !== 1 || had[0].name !== unit) {
+          await q.run('DELETE FROM member_units WHERE member_id = ?', memberId);
+          await q.run('INSERT INTO member_units (member_id, name) VALUES (?, ?)', memberId, unit);
+          n++;
+        }
+      }
       for (const name of namesOfRow(r.tags))
         n += (await q.run('INSERT INTO member_tags (member_id, name) VALUES (?, ?) ON CONFLICT DO NOTHING', memberId, name)).changes;
       for (const name of namesOfRow(r.teams, 30)) {

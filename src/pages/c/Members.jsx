@@ -19,9 +19,9 @@ export function TeamChips({ teams, value, onChange, disabled }) {
   );
 }
 
-/** Toggle chips for picking names from a list, such as 단 or 태그 (several allowed). */
-function NameChips({ names, value, onChange }) {
-  const toggle = (n) => onChange(value.includes(n) ? value.filter((v) => v !== n) : [...value, n]);
+/** Toggle chips for picking names from a list, such as 단 or 태그 (several allowed, or with single just one). */
+function NameChips({ names, value, onChange, single }) {
+  const toggle = (n) => onChange(value.includes(n) ? (single ? [] : value.filter((v) => v !== n)) : single ? [n] : [...value, n]);
   return (
     <div className="chips wrap">
       {names.map((n) => (
@@ -172,7 +172,7 @@ export default function Members() {
                   </div>
                 </div>
                 {m.phone && (
-                  <a className="icon-btn" href={`tel:${m.phone}`} onClick={(e) => e.stopPropagation()} aria-label={`${m.name}에게 전화`}>
+                  <a className="icon-btn touch-only" href={`tel:${m.phone}`} onClick={(e) => e.stopPropagation()} aria-label={`${m.name}에게 전화`}>
                     <Phone size={17} />
                   </a>
                 )}
@@ -346,8 +346,8 @@ function MemberModal({ member, cells, onClose, onSaved }) {
           </div>
         </Field>
         {units.length > 0 && (
-          <Field label="단" hint="여러 개를 고를 수 있어요.">
-            <NameChips names={units} value={form.units} onChange={(v) => setForm({ ...form, units: v })} />
+          <Field label="단" hint="하나만 고를 수 있어요. 다시 누르면 풀려요.">
+            <NameChips single names={units} value={form.units} onChange={(v) => setForm({ ...form, units: v })} />
           </Field>
         )}
         {teams?.length > 0 && (
@@ -549,8 +549,8 @@ function ImportModal({ onClose, onDone }) {
           {cellLabel}, 단(소속), 사역팀, 태그(역할)
         </b>{' '}
         칸을 가져와요. 위쪽에 제목이나 날짜 줄이 있어도 괜찮고, 시트가 여러 개면 모두 읽어요. 없는 {cellLabel}·단·사역팀·태그는 새로 만들어요. 이미 명부에 있는
-        사람은 새로 넣지 않고 합쳐요: {josa(cellLabel, '은/는')} 파일대로 바꾸고, 단·사역팀·태그는 더하고, 연락처·생일·성별은 비어 있을 때만 채워요. 한 번에
-        1,000명까지 가능해요.
+        사람은 새로 넣지 않고 합쳐요: {josa(cellLabel, '과/와')} 단은 파일대로 바꾸고, 사역팀·태그는 더하고, 연락처·생일·성별은 비어 있을 때만 채워요. 한 번에 1,000명까지
+        가능해요.
       </p>
       <input ref={fileRef} type="file" accept=".xlsx,.xls,.csv,.txt,.tsv" hidden onChange={onFile} />
       <div className="row gap-8 mb-12 wrap">
