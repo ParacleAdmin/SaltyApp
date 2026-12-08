@@ -2,7 +2,7 @@ import { Router } from 'express';
 import { q, tx } from './db.js';
 import { requireAuth } from './auth.js';
 import { canCheckMember, own, requireAdmin, requireStaff } from './access.js';
-import { addDays, fail, isDate, localDate, localMinutes, localStamp, randomToken, required, str } from './util.js';
+import { addDays, fail, isDate, localDate, localMinutes, localStamp, randomToken, required, str, weekdayOf } from './util.js';
 import { makeDueServices, nextDate, repeatInput } from './repeats.js';
 
 export const STATUSES = ['present', 'late', 'online', 'cell', 'absent'];
@@ -30,7 +30,7 @@ async function serviceWithCounts(cid, where = '', ...params) {
 }
 
 attendanceRouter.get('/services', requireStaff, async (req, res) => {
-  const limit = Math.min(Number(req.query.limit) || 30, 200);
+  const limit = Math.min(Math.max(Math.trunc(Number(req.query.limit)) || 30, 1), 200);
   res.json(await serviceWithCounts(req.c.id, `AND s.id IN (SELECT id FROM services WHERE community_id = ? ORDER BY date DESC, id DESC LIMIT ${limit})`, req.c.id));
 });
 
@@ -90,6 +90,13 @@ attendanceRouter.patch('/service-repeats/:id', requireAdmin, async (req, res) =>
   const cur = await own(req, 'service_repeats', req.params.id);
   const r = repeatInput(req.body, cur);
   await q.run('UPDATE service_repeats SET title = ?, weekdays = ?, time = ?, memo = ? WHERE id = ?', r.title, r.weekdays, r.time, r.memo, cur.id);
+  // Today just became one of its days: make today's service now rather than next week.
+  const today = localDate();
+  const dow = String(weekdayOf(today));
+  if (cur.last_date === today && r.weekdays.includes(dow) && !cur.weekdays.includes(dow)) {
+    await q.run('UPDATE service_repeats SET last_date = ? WHERE id = ?', addDays(today, -1), cur.id);
+    await makeDueServices(req.c.id);
+  }
   const row = await q.get('SELECT * FROM service_repeats WHERE id = ?', cur.id);
   res.json({ ...row, next_date: nextDate(row) });
 });

@@ -339,6 +339,7 @@ communityRouter.post('/leave', async (req, res) => {
     const admins = (await q.get("SELECT COUNT(*) n FROM memberships WHERE community_id = ? AND role = 'admin'", req.c.id)).n;
     if (admins <= 1) fail(400, '마지막 관리자는 나갈 수 없어요. 다른 사람을 관리자로 지정해 주세요.');
   }
+  await dropTeamRequests(req.myMember?.id);
   await q.run('UPDATE members SET user_id = NULL WHERE community_id = ? AND user_id = ?', req.c.id, req.user.id);
   await q.run('DELETE FROM memberships WHERE community_id = ? AND user_id = ?', req.c.id, req.user.id);
   res.json({ ok: true });
@@ -388,6 +389,8 @@ communityRouter.patch('/users/:uid', requireAdmin, async (req, res) => {
 communityRouter.delete('/users/:uid', requireAdmin, async (req, res) => {
   const uid = Number(req.params.uid);
   if (uid === req.user.id) fail(400, '본인은 내보낼 수 없어요. 공동체 나가기를 이용해 주세요.');
+  const ms = await q.get('SELECT member_id FROM memberships WHERE community_id = ? AND user_id = ?', req.c.id, uid);
+  await dropTeamRequests(ms?.member_id);
   await q.run('UPDATE members SET user_id = NULL WHERE community_id = ? AND user_id = ?', req.c.id, uid);
   await q.run('DELETE FROM memberships WHERE community_id = ? AND user_id = ?', req.c.id, uid);
   res.json({ ok: true });
@@ -410,7 +413,7 @@ async function memberInput(req, body) {
 }
 
 communityRouter.get('/members', async (req, res) => {
-  const archived = req.query.archived === '1' ? 1 : 0;
+  const archived = req.isAdmin && req.query.archived === '1' ? 1 : 0;
   const rows = await q.all(
     `SELECT m.*, c.name AS cell_name FROM members m LEFT JOIN cells c ON c.id = m.cell_id
      WHERE m.community_id = ? AND m.archived = ? ORDER BY m.name`,
@@ -532,7 +535,8 @@ communityRouter.post('/members/import', requireAdmin, async (req, res) => {
   // can be two people, so they are both kept.) Such a person without a 셀 gets the file's 셀.
   const result = await tx(async () => {
     const key = (name, phone) => (digits(phone) ? `${name}|${digits(phone)}` : null);
-    const roster = await q.all('SELECT id, name, phone, cell_id FROM members WHERE community_id = ?', req.c.id);
+    // Archived people are not matched: someone back in this year's file is added again.
+    const roster = await q.all('SELECT id, name, phone, cell_id FROM members WHERE community_id = ? AND archived = 0', req.c.id);
     const known = new Map(roster.map((m) => [key(m.name, m.phone), m]).filter(([k]) => k));
     const byName = new Map();
     for (const m of roster) byName.set(m.name, byName.has(m.name) ? null : m); // null: more than one
@@ -739,6 +743,11 @@ communityRouter.delete('/groups/:id', requireAdmin, async (req, res) => {
 /* ---------- 사역팀: made by admins. Admins put members in them on 명부; a member asks to join in
    내 정보 and the team's 팀장 (or an admin) approves. ---------- */
 
+/** Someone who leaves the community (or is removed) no longer waits for a 팀장's answer. */
+async function dropTeamRequests(memberId) {
+  if (memberId) await q.run('DELETE FROM member_teams WHERE member_id = ? AND pending = 1', memberId);
+}
+
 /** member id → [team id, …] of the teams they are in (approved), in team order. */
 async function teamIdsByMember(communityId) {
   const rows = await q.all(
@@ -807,11 +816,13 @@ async function teamName(req, name, exceptId = 0) {
 async function teamLeader(req, v) {
   if (v === undefined) return undefined;
   if (!v) return null;
-  return (await own(req, 'members', v)).id;
+  const m = await own(req, 'members', v);
+  if (m.archived) fail(400, '보관된 구성원은 팀장이 될 수 없어요.');
+  return m.id;
 }
 
 /** Whether the caller can approve requests for this team: admins, and the team's 팀장. */
-const leadsTeam = (req, team) => req.isAdmin || (req.myMember && team.leader_member_id === req.myMember.id);
+const leadsTeam = (req, team) => req.isAdmin || (!!req.myMember && !req.myMember.archived && team.leader_member_id === req.myMember.id);
 
 communityRouter.get('/teams', async (req, res) => {
   res.json(

@@ -237,6 +237,17 @@ function RepeatModal({ repeat, onClose, onSaved }) {
   );
 }
 
+/** How many services a weekly rule starting on `start` makes before today (the server fills at most 400 days back). */
+function pastServiceCount(start, days) {
+  const end = parseDate(today());
+  const from = parseDate(start);
+  const oldest = new Date(end);
+  oldest.setDate(oldest.getDate() - 400);
+  let n = 0;
+  for (const d = from < oldest ? oldest : from; d < end; d.setDate(d.getDate() + 1)) if (days.has(d.getDay())) n++;
+  return n;
+}
+
 export function ServiceModal({ onClose, service, onSaved }) {
   const { base } = useCommunity();
   const navigate = useNavigate();
@@ -267,6 +278,11 @@ export function ServiceModal({ onClose, service, onSaved }) {
         onClose();
       } else {
         if (repeat) {
+          const past = pastServiceCount(form.date, days);
+          if (past && !(await confirmDialog(`지난 예배 ${past}개가 한꺼번에 만들어져요`, { okText: '만들기', detail: `시작 날짜(${fmtDate(form.date)})부터 어제까지 고른 요일마다 예배가 생겨요. 지난 출석을 기록하려는 게 아니면 시작 날짜를 오늘 이후로 바꿔 주세요.` }))) {
+            setBusy(false);
+            return;
+          }
           const r = await api(`${base}/services`, {
             method: 'POST',
             body: { ...form, weekdays: [...days] },
