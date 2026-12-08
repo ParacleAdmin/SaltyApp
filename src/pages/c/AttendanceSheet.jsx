@@ -8,20 +8,23 @@ import { Button, ErrorBox, Loading, PageHeader, Segmented, toast } from '../../c
 const CYCLE = [undefined, 'present', 'late', 'online', 'cell', 'absent'];
 
 export default function AttendanceSheet() {
-  const { base, cellLabel } = useCommunity();
+  const { base, cellLabel, community } = useCommunity();
+  const groupLabel = community.group_label;
   const [weeks, setWeeks] = useState(8);
   const { data, error, loading, reload, setData } = useApi(`${base}/attendance/sheet?weeks=${weeks}`);
   const { data: cells } = useApi(`${base}/cells`);
 
   const cellName = useMemo(() => new Map((cells || []).map((c) => [c.id, c.name])), [cells]);
+  const groupName = useMemo(() => new Map((cells || []).map((c) => [c.id, c.group_name || ''])), [cells]);
   const members = useMemo(
     () =>
       [...(data?.members || [])].sort(
         (a, b) =>
-          (cellName.get(a.cell_id) || '힣').localeCompare(cellName.get(b.cell_id) || '힣', 'ko') ||
+          (groupLabel ? (groupName.get(a.cell_id) || '힣').localeCompare(groupName.get(b.cell_id) || '힣', 'ko', { numeric: true }) : 0) ||
+          (cellName.get(a.cell_id) || '힣').localeCompare(cellName.get(b.cell_id) || '힣', 'ko', { numeric: true }) ||
           a.name.localeCompare(b.name, 'ko'),
       ),
-    [data, cellName],
+    [data, cellName, groupName, groupLabel],
   );
 
   const editable = (m) => data.editableCellIds === 'all' || data.editableCellIds.includes(m.cell_id);
@@ -46,11 +49,11 @@ export default function AttendanceSheet() {
 
   const exportCsv = () => {
     const rows = [
-      ['이름', cellLabel, ...data.services.map((s) => `${s.date} ${s.title}`), '출석 횟수'],
+      ['이름', ...(groupLabel ? [groupLabel] : []), cellLabel, ...data.services.map((s) => `${s.date} ${s.title}`), '출석 횟수'],
       ...members.map((m) => {
         const marks = data.services.map((s) => statusLabel(data.matrix[`${s.id}:${m.id}`], cellLabel) || '');
         const n = data.services.filter((s) => ATTENDED.has(data.matrix[`${s.id}:${m.id}`])).length;
-        return [m.name, cellName.get(m.cell_id) || '', ...marks, n];
+        return [m.name, ...(groupLabel ? [groupName.get(m.cell_id) || ''] : []), cellName.get(m.cell_id) || '', ...marks, n];
       }),
     ];
     downloadCsv(`출석시트_${data.from}_${data.to}.csv`, rows);
@@ -103,6 +106,7 @@ export default function AttendanceSheet() {
             <thead>
               <tr>
                 <th className="sticky-col">이름</th>
+                {groupLabel && <th>{groupLabel}</th>}
                 <th>{cellLabel}</th>
                 {data.services.map((s) => (
                   <th key={s.id} className="center" title={s.title}>
@@ -120,6 +124,7 @@ export default function AttendanceSheet() {
                 return (
                   <tr key={m.id}>
                     <td className="sticky-col">{m.name}</td>
+                    {groupLabel && <td className="muted small">{groupName.get(m.cell_id) || '-'}</td>}
                     <td className="muted small">{cellName.get(m.cell_id) || '-'}</td>
                     {data.services.map((s) => {
                       const st = data.matrix[`${s.id}:${m.id}`];
