@@ -541,13 +541,17 @@ function CellBox({ cell, members, onOpen }) {
 }
 
 function TeamBox({ team, members, onOpen }) {
-  const people = members.filter((m) => (m.team_ids || []).includes(team.id) && m.id !== team.leader_member_id);
+  const titleOf = (m) => (m.team_titles || []).find((x) => x.team_id === team.id)?.title || '';
+  // 직책 holders first, then the rest by name.
+  const people = members
+    .filter((m) => (m.team_ids || []).includes(team.id) && m.id !== team.leader_member_id)
+    .sort((a, b) => (titleOf(a) ? 0 : 1) - (titleOf(b) ? 0 : 1));
   return (
     <div
       className={`org-card org-auto org-leaf ${onOpen ? 'org-clickable' : ''}`}
       role={onOpen ? 'button' : undefined}
       tabIndex={onOpen ? 0 : undefined}
-      title={onOpen ? '눌러서 팀장·팀원 정하기' : undefined}
+      title={onOpen ? '눌러서 팀원·팀장·직책 정하기' : undefined}
       onClick={onOpen || undefined}
       onKeyDown={(e) => onOpen && e.key === 'Enter' && onOpen()}
     >
@@ -559,7 +563,18 @@ function TeamBox({ team, members, onOpen }) {
       ) : (
         <p className="muted small">팀장 미지정</p>
       )}
-      <div className="org-people">{people.length ? people.map((m) => <span key={m.id}>{m.name}</span>) : <span className="muted">팀원 없음</span>}</div>
+      <div className="org-people">
+        {people.length ? (
+          people.map((m) => (
+            <span key={m.id}>
+              {titleOf(m) && <b>{titleOf(m)} </b>}
+              {m.name}
+            </span>
+          ))
+        ) : (
+          <span className="muted">팀원 없음</span>
+        )}
+      </div>
     </div>
   );
 }
@@ -573,6 +588,11 @@ function TeamModal({ team, members, onClose, onSaved }) {
   );
   // Those in the team as the window opened stay on top (팀장 first), so rows do not jump while picking.
   const [rank] = useState(() => new Map([...picked].map((id) => [id, id === team.leader_member_id ? 0 : 1])));
+  // member id → 직책 in this team (총무, 서기 …)
+  const [titles, setTitles] = useState(
+    () => new Map(members.map((m) => [m.id, (m.team_titles || []).find((x) => x.team_id === team.id)?.title || '']).filter(([, t]) => t)),
+  );
+  const setTitle = (id, v) => setTitles((t) => new Map(t).set(id, v));
   const [q, setQ] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState(null);
@@ -592,7 +612,10 @@ function TeamModal({ team, members, onClose, onSaved }) {
     setError(null);
     try {
       await api(`${base}/teams/${team.id}`, { method: 'PATCH', body: { leader_member_id: leader ? Number(leader) : null } });
-      await api(`${base}/teams/${team.id}/members`, { method: 'PUT', body: { member_ids: [...picked] } });
+      await api(`${base}/teams/${team.id}/members`, {
+        method: 'PUT',
+        body: { member_ids: [...picked], titles: Object.fromEntries([...picked].map((id) => [id, (titles.get(id) || '').trim()])) },
+      });
       toast('저장했어요');
       onSaved();
       onClose();
@@ -607,7 +630,7 @@ function TeamModal({ team, members, onClose, onSaved }) {
         <ErrorBox error={error} />
         <Field
           label={`팀원 선택 · ${picked.size}명`}
-          hint="팀장은 한 명이에요. 고른 팀원 옆의 팀장을 누르면 정해지고, 다른 사람을 누르면 바뀌어요. 팀장이 가입 신청을 승인하고, 비워 두면 관리자가 승인해요."
+          hint="직책(예: 총무, 서기)을 쓰면 조직도와 태그에 보여요. 팀장은 한 명이에요. 팀장을 누르면 정해지고, 다른 사람을 누르면 바뀌어요. 팀장이 가입 신청을 승인해요."
         >
           <div className="search mb-12">
             <Search size={16} />
@@ -622,6 +645,17 @@ function TeamModal({ team, members, onClose, onSaved }) {
                   <span className="grow">{m.name}</span>
                   {!picked.has(m.id) && placeOf(m) && <span className="muted small">{placeOf(m)}</span>}
                 </label>
+                {picked.has(m.id) && (
+                  <input
+                    className="input input-sm"
+                    style={{ width: 96 }}
+                    value={titles.get(m.id) || ''}
+                    onChange={(e) => setTitle(m.id, e.target.value)}
+                    maxLength={20}
+                    placeholder="직책 (선택)"
+                    aria-label={`${m.name} 직책`}
+                  />
+                )}
                 {picked.has(m.id) && (
                   <button
                     type="button"

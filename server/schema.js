@@ -98,6 +98,7 @@ CREATE TABLE IF NOT EXISTS member_teams (
   team_id INTEGER NOT NULL REFERENCES teams(id) ON DELETE CASCADE,
   pending INTEGER NOT NULL DEFAULT 0,
   requested_at TEXT,
+  title TEXT,
   PRIMARY KEY (member_id, team_id)
 );
 CREATE INDEX IF NOT EXISTS idx_member_teams_team ON member_teams(team_id);
@@ -316,6 +317,7 @@ const ADDED_COLUMNS = [
   ['teams', 'leader_member_id', 'INTEGER REFERENCES members(id) ON DELETE SET NULL'],
   ['member_teams', 'pending', 'INTEGER NOT NULL DEFAULT 0'],
   ['member_teams', 'requested_at', 'TEXT'],
+  ['member_teams', 'title', 'TEXT'],
   ['events', 'start_time', 'TEXT'],
   ['events', 'end_time', 'TEXT'],
   ['events', 'private', 'INTEGER NOT NULL DEFAULT 0'],

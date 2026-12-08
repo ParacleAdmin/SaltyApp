@@ -557,14 +557,15 @@ communityRouter.get('/members', async (req, res) => {
       archived,
     )
   ).map(({ cell_group_id, ...m }) => ({ ...m, group_id: m.cell_id ? cell_group_id : m.group_id })); // the 교구: the 셀's, else their own
-  const teams = await teamIdsByMember(req.c.id);
+  const teams = await teamsByMember(req.c.id);
   const org = await orgByMember(req.c.id);
   const tags = await namesByMember(req, 'tags');
   // units: the 조직도 칸 they are in (shown as 소속); org also has each 직책.
   const extra = (m) => {
     const mine = org.get(m.id) || [];
     return {
-      team_ids: teams.get(m.id) || [],
+      team_ids: teams.ids.get(m.id) || [],
+      team_titles: teams.titles.get(m.id) || [], // 직책 in a 사역팀: [{ team_id, title }]
       units: mine.map((x) => x.name),
       org: mine,
       tags: tags.get(m.id) || [],
@@ -1080,19 +1081,27 @@ async function dropTeamRequests(memberId) {
   if (memberId) await q.run('DELETE FROM member_teams WHERE member_id = ? AND pending = 1', memberId);
 }
 
-/** member id → [team id, …] of the teams they are in (approved), in team order. */
-async function teamIdsByMember(communityId) {
+/**
+ * The teams each member is in (approved), in team order: ids, member id → [team id, …], and
+ * titles, member id → [{ team_id, title }] for those with a 직책 in the team.
+ */
+async function teamsByMember(communityId) {
   const rows = await q.all(
-    `SELECT mt.member_id, mt.team_id FROM member_teams mt JOIN teams t ON t.id = mt.team_id
+    `SELECT mt.member_id, mt.team_id, mt.title FROM member_teams mt JOIN teams t ON t.id = mt.team_id
      WHERE t.community_id = ? AND mt.pending = 0 ORDER BY t.sort, t.id`,
     communityId,
   );
-  const byMember = new Map();
+  const ids = new Map();
+  const titles = new Map();
   for (const r of rows) {
-    if (!byMember.has(r.member_id)) byMember.set(r.member_id, []);
-    byMember.get(r.member_id).push(r.team_id);
+    if (!ids.has(r.member_id)) ids.set(r.member_id, []);
+    ids.get(r.member_id).push(r.team_id);
+    if (r.title) {
+      if (!titles.has(r.member_id)) titles.set(r.member_id, []);
+      titles.get(r.member_id).push({ team_id: r.team_id, title: r.title });
+    }
   }
-  return byMember;
+  return { ids, titles };
 }
 
 /** An admin puts the member in exactly these teams; their waiting requests for other teams stay. */
@@ -1101,7 +1110,8 @@ async function setMemberTeams(communityId, memberId, ids) {
   const valid = new Set((await q.all('SELECT id FROM teams WHERE community_id = ?', communityId)).map((t) => t.id));
   const keep = [...new Set(ids.map(Number))].filter((id) => valid.has(id));
   await tx(async () => {
-    await q.run('DELETE FROM member_teams WHERE member_id = ? AND pending = 0', memberId);
+    const old = await q.all('SELECT team_id FROM member_teams WHERE member_id = ? AND pending = 0', memberId);
+    for (const r of old) if (!keep.includes(r.team_id)) await q.run('DELETE FROM member_teams WHERE member_id = ? AND team_id = ?', memberId, r.team_id);
     for (const id of keep) {
       await q.run(
         `INSERT INTO member_teams (member_id, team_id, pending) VALUES (?, ?, 0)
@@ -1188,16 +1198,26 @@ communityRouter.patch('/teams/:id', requireAdmin, async (req, res) => {
   res.json(await q.get('SELECT * FROM teams WHERE id = ?', t.id));
 });
 
-/** The people in a 사역팀: { member_ids } (the 팀장 always stays in; asks to join from others are left as they are). */
+/**
+ * The people in a 사역팀: { member_ids, titles? } with titles { member id: 직책 } (the 팀장 always stays in;
+ * asks to join from others are left as they are). Without titles each keeps the 직책 they had.
+ */
 communityRouter.put('/teams/:id/members', requireAdmin, async (req, res) => {
   const t = await own(req, 'teams', req.params.id);
   if (!Array.isArray(req.body.member_ids)) fail(400, '사람을 다시 골라 주세요.');
   const valid = new Set((await q.all('SELECT id FROM members WHERE community_id = ? AND archived = 0', req.c.id)).map((m) => m.id));
   const keep = [...new Set(req.body.member_ids.map(Number))].filter((id) => valid.has(id));
+  const titles = req.body.titles && typeof req.body.titles === 'object' ? req.body.titles : null;
   await tx(async () => {
-    await q.run('DELETE FROM member_teams WHERE team_id = ? AND pending = 0', t.id);
+    const old = await q.all('SELECT member_id FROM member_teams WHERE team_id = ? AND pending = 0', t.id);
+    for (const r of old)
+      if (!keep.includes(r.member_id) && r.member_id !== t.leader_member_id)
+        await q.run('DELETE FROM member_teams WHERE member_id = ? AND team_id = ?', r.member_id, t.id);
     for (const id of keep) await setLeaderInTeam(id, t.id);
     if (t.leader_member_id) await setLeaderInTeam(t.leader_member_id, t.id);
+    if (titles)
+      for (const id of [...keep, t.leader_member_id].filter(Boolean))
+        await q.run('UPDATE member_teams SET title = ? WHERE member_id = ? AND team_id = ?', str(titles[id], 20), id, t.id);
   });
   res.json({ ok: true });
 });

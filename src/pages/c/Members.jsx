@@ -33,8 +33,8 @@ function NameChips({ names, value, onChange, single }) {
   );
 }
 
-/** A member's 직책 from the 조직도 (회장, 총무 …), shown as tags by the name. */
-const titlesOf = (m) => [...new Set((m.org || []).map((x) => x.title).filter(Boolean))];
+/** A member's 직책 from the 조직도 and the 사역팀 (회장, 총무 …), shown as tags by the name. */
+const titlesOf = (m) => [...new Set([...(m.org || []), ...(m.team_titles || [])].map((x) => x.title).filter(Boolean))];
 
 /** The 조직도 칸 a member is in, each with an optional 직책: [{ unit_id, title }]. */
 function OrgRows({ units, value, onChange }) {
