@@ -350,6 +350,12 @@ export default function Org() {
               {drag.label}
             </div>
           )}
+          {(cells || []).length > 0 && (
+            <p className="org-legend muted small">
+              <span className="org-role org-role-leader">{cellLabel}장</span>
+              <span className="org-role org-role-deputy">부{cellLabel}장</span>
+            </p>
+          )}
           <div className="orgchart" ref={chartRef}>
             <div className="orgchart-inner">
               <Chart items={roots} />
@@ -508,17 +514,17 @@ function CellBox({ cell, members, onOpen }) {
     >
       <p className="org-card-title">{cell.name}</p>
       {cell.leader_name ? (
-        <p className="org-role org-role-leader">
-          {cellLabel}장 <b>{cell.leader_name}</b>
+        <p className="org-role org-role-leader" title={`${cellLabel}장`}>
+          {cell.leader_name}
         </p>
       ) : (
         <p className="muted small">{cellLabel}장 미지정</p>
       )}
-      {deputies.length > 0 && (
-        <p className="org-role org-role-deputy">
-          부{cellLabel}장 <b>{deputies.map((m) => m.name).join(', ')}</b>
+      {deputies.map((m) => (
+        <p key={m.id} className="org-role org-role-deputy" title={`부${cellLabel}장`}>
+          {m.name}
         </p>
-      )}
+      ))}
       <div className="org-people">
         {people.length ? people.map((m) => <span key={m.id}>{m.name}</span>) : <span className="muted">{deputies.length ? '' : '구성원 없음'}</span>}
       </div>
