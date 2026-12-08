@@ -281,7 +281,7 @@ function MemberModal({ member, cells, onClose, onSaved }) {
 }
 
 function ImportModal({ onClose, onDone }) {
-  const { base, cellLabel } = useCommunity();
+  const { base, cellLabel, community } = useCommunity();
   const [sheets, setSheets] = useState(null); // [{ name, rows }]
   const [off, setOff] = useState(() => new Set()); // sheet names left out
   const [text, setText] = useState('');
@@ -343,7 +343,12 @@ function ImportModal({ onClose, onDone }) {
     setError(null);
     try {
       const r = await api(`${base}/members/import`, { method: 'POST', body: { rows } });
-      toast(`${r.created}명을 가져왔어요${r.existing ? ` · 이미 명부에 있는 ${r.existing}명은 건너뛰었어요` : ''}`);
+      const notes = [
+        r.newCells && `${cellLabel} ${r.newCells}개 생성`,
+        r.cellsFilled && `이미 있던 ${r.cellsFilled}명 ${cellLabel} 배정`,
+        r.existing && `이미 명부에 있는 ${r.existing}명은 추가 안 함`,
+      ].filter(Boolean);
+      toast(`${r.created}명을 가져왔어요${notes.length ? ` · ${notes.join(' · ')}` : ''}`);
       onDone();
       onClose();
     } catch (err) {
@@ -353,12 +358,19 @@ function ImportModal({ onClose, onDone }) {
   };
 
   const named = sheets?.some((s) => s.name);
+  // The 셀 as the server will name it (see importCells in server/community.js).
+  const sheetsOfCell = new Map();
+  for (const r of rows) if (r.cell) sheetsOfCell.set(r.cell, (sheetsOfCell.get(r.cell) || new Set()).add(r.group || ''));
+  const clashing = new Set([...sheetsOfCell.values()].filter((s) => s.size > 1).flatMap((s) => [...s]).filter(Boolean));
+  const cellShown = (r) =>
+    !r.cell ? '' : community.group_label && r.group ? `${r.group} · ${r.cell}` : clashing.has(r.group) ? `${r.group} ${r.cell}` : r.cell;
   return (
     <Modal title="명부 가져오기" onClose={onClose} wide>
       <ErrorBox error={error} />
       <p className="muted mb-12">
-        엑셀 파일(.xlsx)이나 CSV 파일을 올리거나, 엑셀에서 표를 복사해 붙여 넣으세요. <b>이름(성명), 연락처, 생년월일, 성별</b> 칸만 가져와요. 위쪽에 제목이나
-        날짜 줄이 있어도 괜찮고, 시트가 여러 개면 모두 읽어요. 한 번에 1,000명까지 가능해요. {josa(cellLabel, '과/와')} 역할은 가져온 뒤 앱에서 정해 주세요.
+        엑셀 파일(.xlsx)이나 CSV 파일을 올리거나, 엑셀에서 표를 복사해 붙여 넣으세요. <b>이름(성명), 연락처, 생년월일, 성별, {cellLabel}</b> 칸을 가져와요. 위쪽에
+        제목이나 날짜 줄이 있어도 괜찮고, 시트가 여러 개면 모두 읽어요. 없는 {josa(cellLabel, '은/는')} 새로 만들고, 이미 명부에 있는 사람은 {josa(cellLabel, '이/가')} 비어 있을 때만
+        채워요. 한 번에 1,000명까지 가능해요. 역할은 가져온 뒤 앱에서 정해 주세요.
       </p>
       <input ref={fileRef} type="file" accept=".xlsx,.xls,.csv,.txt,.tsv" hidden onChange={onFile} />
       <div className="row gap-8 mb-12 wrap">
@@ -368,7 +380,7 @@ function ImportModal({ onClose, onDone }) {
         <Button
           variant="ghost"
           icon={Download}
-          onClick={() => downloadCsv('명부_양식.csv', [['이름', '연락처', '생일', '성별'], ['홍길동', '010-1234-5678', '2010-03-15', '남']])}
+          onClick={() => downloadCsv('명부_양식.csv', [['이름', '연락처', '생일', '성별', cellLabel], ['홍길동', '010-1234-5678', '2010-03-15', '남', `1${cellLabel}`]])}
         >
           양식 받기
         </Button>
@@ -410,6 +422,7 @@ function ImportModal({ onClose, onDone }) {
                   <th>연락처</th>
                   <th>생일</th>
                   <th>성별</th>
+                  <th>{cellLabel}</th>
                 </tr>
               </thead>
               <tbody>
@@ -419,6 +432,7 @@ function ImportModal({ onClose, onDone }) {
                     <td>{r.phone}</td>
                     <td>{r.birthday}</td>
                     <td>{r.gender}</td>
+                    <td>{cellShown(r)}</td>
                   </tr>
                 ))}
               </tbody>

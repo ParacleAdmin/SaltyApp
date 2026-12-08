@@ -1,6 +1,8 @@
 /**
  * 명부 가져오기: turns a pasted table, a CSV file or an Excel (.xlsx) file into roster rows
- * { name, phone, birthday, gender }. Only those four are taken; 셀 and 역할 are set in the app.
+ * { name, phone, birthday, gender, cell, group }. 역할 is set in the app. `group` is the sheet
+ * the row came from (an attendance file often has one sheet per 교구); the server uses it to
+ * put the 셀 in that 교구, or to tell apart cells of the same name on different sheets.
  *
  * Church attendance sheets usually have a title and dates above the column names, so the
  * header row is looked for in the first rows instead of being assumed to be the first one.
@@ -12,6 +14,7 @@ const HEADER_MAP = {
   phone: ['연락처', '전화', '전화번호', '휴대폰', '휴대폰번호', '휴대전화', '핸드폰', '핸드폰번호', 'phone'],
   birthday: ['생일', '생년월일', 'birthday'],
   gender: ['성별', 'gender'],
+  cell: ['셀', '반', '목장', '구역', '조', '소그룹', 'cell'],
 };
 const HEADER_ROWS = 20;
 
@@ -51,8 +54,18 @@ export function rowsOfTable(table) {
       phone: phoneText(at(r, col.phone)),
       birthday: birthdayText(at(r, col.birthday)),
       gender: text(at(r, col.gender)),
+      cell: text(at(r, col.cell)),
     }))
     .filter((r) => r.name && !HEADER_MAP.name.includes(norm(r.name)));
+}
+
+/** '1교구(27년도)' → '1교구', '부부셀 출석부' → '부부셀': the sheet name as a 교구 name. */
+export function groupOfSheet(name) {
+  const s = String(name ?? '')
+    .replace(/\([^)]*\)/g, '')
+    .replace(/(출석부|명단|명부)/g, '')
+    .trim();
+  return s || String(name ?? '').trim();
 }
 
 /** A pasted table or CSV text → [{ name: null, rows }] */
@@ -63,7 +76,9 @@ export async function sheetsOfExcel(file) {
   const { default: readExcelFile } = await import('read-excel-file/universal-single-thread');
   const data = file instanceof ArrayBuffer ? file : await file.arrayBuffer();
   const sheets = await readExcelFile(data);
-  return sheets.map(({ sheet, data: table }) => ({ name: sheet, rows: rowsOfTable(table) })).filter((s) => s.rows.length);
+  return sheets
+    .map(({ sheet, data: table }) => ({ name: sheet, rows: rowsOfTable(table).map((r) => ({ ...r, group: groupOfSheet(sheet) })) }))
+    .filter((s) => s.rows.length);
 }
 
 const digits = (s) => String(s || '').replace(/\D/g, '');
