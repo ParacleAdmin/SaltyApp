@@ -3323,3 +3323,26 @@ body.org-dragging {
   -webkit-user-select: none;
   cursor: grabbing;
 }
+/* Many 셀·팀 under one box: a grid of cards inside one frame instead of one long row. */
+.orgchart ul.org-leaves {
+  display: grid;
+  gap: 8px;
+  justify-content: center;
+  margin-top: 20px;
+  padding: 10px;
+  border: 1px dashed #cdd3da;
+  border-radius: 14px;
+}
+.orgchart ul.org-leaves::before {
+  top: -21px;
+}
+.orgchart ul.org-leaves > li {
+  padding: 0;
+}
+.orgchart ul.org-leaves > li::before,
+.orgchart ul.org-leaves > li::after {
+  display: none;
+}
+.orgchart ul.org-leaves .org-card.org-leaf {
+  height: 100%;
+}

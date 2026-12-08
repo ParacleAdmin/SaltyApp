@@ -22,7 +22,7 @@ export default function Org() {
   const [editing, setEditing] = useState(null);
   // A chart wider than the screen opens at its middle, where the top 칸 is.
   const chartRef = useRef(null);
-  const ready = !!(data && cells && members);
+  const ready = !!(data && cells && members && teams && (groups || !groupLabel));
   useEffect(() => {
     const el = chartRef.current;
     if (ready && el) el.scrollLeft = (el.scrollWidth - el.clientWidth) / 2;
@@ -291,7 +291,7 @@ export default function Org() {
   const roots = [...(kids.get(null) || []).map(unitItem), ...(layout.cells == null ? restItems() : []), ...(layout.teams == null ? [teamsItem()] : [])];
 
   return (
-    <div className="page">
+    <div className="page page-wide" style={{ maxWidth: 1600 }}>
       <PageHeader
         title="조직도"
         sub="위에 있는 칸일수록 높은 단계예요. 칸에 사람을 넣고 직책을 정하면 태그로도 보여요."
@@ -376,8 +376,11 @@ function UnitSelect({ units, value, onChange, exclude, topLabel = '맨 위' }) {
 
 /** A tree drawn top-down: each item is { key, box, children }. */
 function Chart({ items }) {
+  // Four or more 셀·팀 side by side would stretch far: they wrap in rows of up to four.
+  const leaves = items.length >= 4 && items.every((it) => !it.children.length);
+  const cols = leaves ? Math.ceil(items.length / Math.ceil(items.length / 4)) : 0;
   return (
-    <ul>
+    <ul className={leaves ? 'org-leaves' : undefined} style={leaves ? { gridTemplateColumns: `repeat(${cols}, auto)` } : undefined}>
       {items.map((it) => (
         <li key={it.key}>
           {it.box}
