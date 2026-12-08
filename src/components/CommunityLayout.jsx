@@ -7,6 +7,7 @@ import {
   Check,
   ChevronDown,
   ClipboardCheck,
+  Contact,
   HandHeart,
   House,
   LayoutGrid,
@@ -31,6 +32,7 @@ export function navItems(ctx) {
   const { base, me, cellLabel } = ctx;
   const items = [
     { to: base, label: '홈', icon: House, end: true, group: 'main' },
+    { to: `${base}/people`, label: '소속', icon: Contact, group: 'main', noTab: true },
     { to: `${base}/attendance`, label: '출석', icon: ClipboardCheck, group: 'main' },
     { to: `${base}/qt`, label: '큐티', icon: BookOpen, group: 'main' },
     { to: `${base}/board`, label: '나눔', icon: MessageCircle, group: 'main' },
@@ -116,7 +118,7 @@ export default function CommunityLayout() {
   const base = `/c/${cid}`;
   const ctx = { ...data, base, cellLabel: data.community.cell_label || '셀', reload };
   const items = navItems(ctx);
-  const mobileTabs = [items[0], items[1], items[2], items[3]];
+  const mobileTabs = items.filter((i) => !i.noTab).slice(0, 4);
 
   return (
     <CommunityCtx.Provider value={ctx}>

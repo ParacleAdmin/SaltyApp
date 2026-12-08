@@ -12,6 +12,7 @@ import Me from './pages/Me.jsx';
 import NotFound from './pages/NotFound.jsx';
 import Operator from './pages/Operator.jsx';
 import Home from './pages/c/Home.jsx';
+import People from './pages/c/People.jsx';
 import Attendance from './pages/c/Attendance.jsx';
 import ServiceCheck from './pages/c/ServiceCheck.jsx';
 import AttendanceStats from './pages/c/AttendanceStats.jsx';
@@ -59,6 +60,7 @@ export default function App() {
       <Route path="/operator" element={<RequireAuth><Operator /></RequireAuth>} />
       <Route path="/c/:cid" element={<RequireAuth><CommunityLayout /></RequireAuth>}>
         <Route index element={<Home />} />
+        <Route path="people" element={<People />} />
         <Route path="attendance" element={<Attendance />} />
         <Route path="attendance/stats" element={<AttendanceStats />} />
         <Route path="attendance/sheet" element={<AttendanceSheet />} />
