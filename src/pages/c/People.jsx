@@ -117,7 +117,9 @@ function PeopleTable() {
 
   const rows = useMemo(() => {
     const word = q.trim();
-    return people
+    // 전체 lists everyone by name (가나다); the other views keep the 교구 · 셀 order.
+    const list = current.key === 'all' ? [...people].sort((a, b) => byName(a.name, b.name)) : people;
+    return list
       .filter((m) => current.key !== 'new' || m.position === NEW_FAMILY)
       .filter((m) => !team || (m.team_ids || []).includes(Number(team)))
       .filter((m) => !word || [m.name, m.groupName, m.cellName, m.position || '', ...m.units, ...m.teamNames, ...m.allTags].some((t) => t.includes(word)));
