@@ -10,9 +10,9 @@ const byName = (a, b) => a.localeCompare(b, 'ko', { numeric: true });
 const NEW_FAMILY = '새가족';
 
 /**
- * 구성원: everyone of the community in one table (이름 · 생년월일 · 교구 · 소속 · 셀 · 사역팀 · 태그).
+ * 구성원: everyone of the community in one table (이름 · 생년월일 · 교구 · 셀 · 소속 · 사역팀 · 태그).
  * 소속 is the 단 (회장단, 총무단 …), kept apart from the 셀. The list on the left picks the view:
- * everyone, 새가족 only, or grouped by 교구 / 소속 / 셀 / 역할.
+ * everyone, 새가족 only, or grouped by 교구 / 셀 / 소속 / 역할.
  */
 /** 구성원 is for admins and 셀 리더; others opening its address see a note instead. */
 export default function People() {
@@ -38,7 +38,7 @@ function PeopleTable() {
   const [q, setQ] = useState('');
   const [team, setTeam] = useState('');
   const [expanded, setExpanded] = useState(true); // the grouped view's list on the left is open
-  const [pick, setPick] = useState(null); // the one 교구 / 소속 / 셀 / 역할 picked on the left, null = all ('' is 미배정)
+  const [pick, setPick] = useState(null); // the one 교구 / 셀 / 소속 / 역할 picked on the left, null = all ('' is 미배정)
   const [closed, setClosed] = useState(() => new Set());
 
   const cellById = useMemo(() => new Map((cells || []).map((c) => [c.id, c])), [cells]);
@@ -103,13 +103,13 @@ function PeopleTable() {
       { key: 'all', label: '전체', icon: List, count: `${people.length}` },
       { key: 'new', label: NEW_FAMILY, icon: UserPlus, count: `${people.filter((m) => m.position === NEW_FAMILY).length}` },
       groupLabel && { key: 'group', label: groupLabel, icon: MapPin, count: groups('group'), grouped: true },
-      { key: 'unit', label: '소속', icon: Layers, count: groups('unit'), grouped: true },
       { key: 'cell', label: cellLabel, icon: LayoutGrid, count: groups('cell'), grouped: true },
+      { key: 'unit', label: '소속', icon: Layers, count: groups('unit'), grouped: true },
       { key: 'position', label: '역할', icon: Tag, count: groups('position'), grouped: true },
     ].filter(Boolean);
   }, [people, groupLabel, cellLabel, slotsOf]);
   const current = views.find((v) => v.key === view) || views[0];
-  const pickable = !!current.grouped; // a grouped view can be narrowed to one 교구 / 소속 / 셀 / 역할
+  const pickable = !!current.grouped; // a grouped view can be narrowed to one 교구 / 셀 / 소속 / 역할
 
   // The choices under the view on the left (a dropdown on phones), whatever the search.
   const choices = useMemo(() => (pickable ? groupBy(people, current.key) : []), [pickable, people, current.key, slotsOf]);
@@ -150,8 +150,8 @@ function PeopleTable() {
       <td className="sticky-col strong">{m.name}</td>
       <td className="num">{birthdayText(m.birthday) || <span className="muted">-</span>}</td>
       {groupLabel && <td>{m.groupName || <span className="muted">-</span>}</td>}
-      <td>{m.units.join(', ') || <span className="muted">-</span>}</td>
       <td>{m.cellName || <span className="muted">-</span>}</td>
+      <td>{m.units.join(', ') || <span className="muted">-</span>}</td>
       <td>
         {m.teamNames.length ? (
           <div className="row gap-4 wrap">
@@ -181,7 +181,7 @@ function PeopleTable() {
 
   return (
     <div className="page page-wide">
-      <PageHeader title="구성원" sub={`공동체 사람들을 한눈에 보고 ${groupLabel ? `${groupLabel}·` : ''}소속·${cellLabel}·역할별로 묶어 봐요.`} />
+      <PageHeader title="구성원" sub={`공동체 사람들을 한눈에 보고 ${groupLabel ? `${groupLabel}·` : ''}${cellLabel}·소속·역할별로 묶어 봐요.`} />
       <div className="people-layout">
         <nav className="people-nav" aria-label="구성원 보기">
           {views.map((v) => {
@@ -243,7 +243,7 @@ function PeopleTable() {
             )}
             <div className="search">
               <Search size={17} />
-              <input className="input" value={q} onChange={(e) => setQ(e.target.value)} placeholder={`이름, 소속, ${cellLabel}, 역할, 사역팀으로 찾기`} />
+              <input className="input" value={q} onChange={(e) => setQ(e.target.value)} placeholder={`이름, ${cellLabel}, 소속, 역할, 사역팀으로 찾기`} />
             </div>
             {teams?.length > 0 && (
               <select className="select" style={{ width: 'auto' }} value={team} onChange={(e) => setTeam(e.target.value)} aria-label="사역팀으로 보기">
@@ -293,8 +293,8 @@ function PeopleTable() {
                     <th className="sticky-col">이름</th>
                     <th>생년월일</th>
                     {groupLabel && <th>{groupLabel}</th>}
-                    <th>소속</th>
                     <th>{cellLabel}</th>
+                    <th>소속</th>
                     <th>사역팀</th>
                     <th>태그</th>
                   </tr>
