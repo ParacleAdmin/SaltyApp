@@ -999,6 +999,27 @@ communityRouter.delete('/groups/:id', requireAdmin, async (req, res) => {
   res.json({ ok: true });
 });
 
+/**
+ * The people in a 교구 without a 셀 are exactly these. Someone picked from a 셀 leaves it and
+ * joins the 교구 directly; someone left out is no longer in the 교구.
+ */
+communityRouter.put('/groups/:id/members', requireAdmin, async (req, res) => {
+  const g = await own(req, 'cell_groups', req.params.id);
+  const ids = (Array.isArray(req.body.member_ids) ? req.body.member_ids : []).map(Number);
+  await tx(async () => {
+    await q.run('UPDATE members SET group_id = NULL WHERE community_id = ? AND group_id = ? AND cell_id IS NULL', req.c.id, g.id);
+    for (const id of ids) {
+      await q.run(
+        'UPDATE members SET cell_id = NULL, group_id = ?, req_group_id = NULL, req_cell_id = NULL, requested_at = NULL WHERE id = ? AND community_id = ?',
+        g.id,
+        id,
+        req.c.id,
+      );
+    }
+  });
+  res.json({ ok: true });
+});
+
 /* ---------- 사역팀: made by admins. Admins put members in them on 명부; a member asks to join in
    내 정보 and the team's 팀장 (or an admin) approves. ---------- */
 

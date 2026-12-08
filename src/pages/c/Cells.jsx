@@ -15,6 +15,14 @@ export default function Cells() {
   const [editing, setEditing] = useState(null);
   const [editingGroup, setEditingGroup] = useState(null);
 
+  // 교구 shown as a card of their own: those with people but no 셀 for them, and those with no 셀 at all.
+  const groupCards =
+    groupLabel && !archived
+      ? (groups || [])
+          .map((g) => ({ ...g, people: (members || []).filter((m) => !m.cell_id && m.group_id === g.id) }))
+          .filter((g) => g.people.length || !g.cell_count)
+      : [];
+
   const refresh = () => {
     reload();
     reloadMembers();
@@ -48,7 +56,11 @@ export default function Cells() {
                 <MapPin size={12} /> {g.name} · {cellLabel} {g.cell_count}개
               </button>
             ))}
-            {groups && !groups.length && <p className="muted small">아직 {josa(groupLabel, '이/가')} 없어요. 만든 뒤 {cellLabel} 편집에서 {josa(groupLabel, '을/를')} 정해 주세요.</p>}
+            {groups && !groups.length && (
+              <p className="muted small">
+                아직 {josa(groupLabel, '이/가')} 없어요. 만든 뒤 {cellLabel} 편집에서 {josa(groupLabel, '을/를')} 정해 주세요.
+              </p>
+            )}
           </div>
         </div>
       )}
@@ -65,7 +77,7 @@ export default function Cells() {
       <ErrorBox error={error} onRetry={reload} />
       {loading && !data ? (
         <Loading />
-      ) : !data?.length ? (
+      ) : !data?.length && !groupCards.length ? (
         <Empty
           icon={LayoutGrid}
           title={archived ? `보관된 ${cellLabel}이 없어요` : `아직 ${cellLabel}이 없어요`}
@@ -99,10 +111,33 @@ export default function Cells() {
               </p>
             </button>
           ))}
+          {groupCards.map((g) => (
+            <button
+              key={`g${g.id}`}
+              className="card card-link"
+              style={{ textAlign: 'left', border: '1px dashed var(--line)' }}
+              onClick={() => setEditingGroup(g)}
+            >
+              <div className="row between">
+                <p className="card-title">{g.name}</p>
+                <Badge>
+                  <Users size={12} /> {g.people.length}명
+                </Badge>
+              </div>
+              <p className="muted mt-4">
+                {josa(cellLabel, '이/가')} 없이 {groupLabel}에 바로 속한 사람
+              </p>
+              <p className="small mt-8" style={{ color: 'var(--text-2)' }}>
+                {g.people.map((m) => m.name).join(', ') || '구성원 없음'}
+              </p>
+            </button>
+          ))}
         </div>
       )}
-      {editing && <CellModal cell={editing} members={members || []} groups={groups || []} cells={data || []} onClose={() => setEditing(null)} onSaved={refresh} />}
-      {editingGroup && <GroupModal group={editingGroup} onClose={() => setEditingGroup(null)} onSaved={refresh} />}
+      {editing && (
+        <CellModal cell={editing} members={members || []} groups={groups || []} cells={data || []} onClose={() => setEditing(null)} onSaved={refresh} />
+      )}
+      {editingGroup && <GroupModal group={editingGroup} members={members || []} cells={data || []} onClose={() => setEditingGroup(null)} onSaved={refresh} />}
     </div>
   );
 }
@@ -165,7 +200,15 @@ function CellModal({ cell, members, groups, cells, onClose, onSaved }) {
         <ErrorBox error={error} />
         <div className="grid-2">
           <Field label="이름" required>
-            <input className="input" value={name} onChange={(e) => setName(e.target.value)} required maxLength={30} placeholder={`예) 1${cellLabel}`} autoFocus />
+            <input
+              className="input"
+              value={name}
+              onChange={(e) => setName(e.target.value)}
+              required
+              maxLength={30}
+              placeholder={`예) 1${cellLabel}`}
+              autoFocus
+            />
           </Field>
           <Field label="리더 (교사)">
             <select className="select" value={leader} onChange={(e) => setLeader(e.target.value)}>
@@ -209,11 +252,20 @@ function CellModal({ cell, members, groups, cells, onClose, onSaved }) {
                 <input type="checkbox" checked={picked.has(m.id)} onChange={() => togglePick(m.id)} />
                 <span className="grow">{m.name}</span>
                 {m.cell_name && m.cell_id !== cell.id && (
-                  <span className="muted small">{cellTitle(cells.find((c) => c.id === m.cell_id), community.group_label) || m.cell_name}</span>
+                  <span className="muted small">
+                    {cellTitle(
+                      cells.find((c) => c.id === m.cell_id),
+                      community.group_label,
+                    ) || m.cell_name}
+                  </span>
                 )}
               </label>
             ))}
-            {!filtered.length && <p className="muted small" style={{ padding: 12 }}>명부에 구성원이 없어요.</p>}
+            {!filtered.length && (
+              <p className="muted small" style={{ padding: 12 }}>
+                명부에 구성원이 없어요.
+              </p>
+            )}
           </div>
         </Field>
         <Button type="submit" block loading={busy}>
@@ -234,19 +286,42 @@ function CellModal({ cell, members, groups, cells, onClose, onSaved }) {
   );
 }
 
-function GroupModal({ group, onClose, onSaved }) {
+function GroupModal({ group, members, cells, onClose, onSaved }) {
   const { base, cellLabel, community } = useCommunity();
   const label = community.group_label;
   const [name, setName] = useState(group.name || '');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState(null);
+  // People in this 교구 without a 셀. Those in one of its 셀 are not listed (picking them would take them out of it).
+  const ownCells = new Set(cells.filter((c) => group.id && c.group_id === group.id).map((c) => c.id));
+  const choosable = members.filter((m) => !ownCells.has(m.cell_id));
+  const [picked, setPicked] = useState(() => new Set(members.filter((m) => group.id && !m.cell_id && m.group_id === group.id).map((m) => m.id)));
+  const [q, setQ] = useState('');
+  const togglePick = (id) =>
+    setPicked((s) => {
+      const n = new Set(s);
+      n.has(id) ? n.delete(id) : n.add(id);
+      return n;
+    });
+  const filtered = choosable.filter((m) => !q || m.name.includes(q.trim()));
+  const placeOf = (m) =>
+    m.cell_id
+      ? cellTitle(
+          cells.find((c) => c.id === m.cell_id),
+          label,
+        ) || m.cell_name
+      : m.group_name
+        ? `${m.group_name} · ${cellLabel} 없음`
+        : '';
   const submit = async (e) => {
     e.preventDefault();
     setBusy(true);
     setError(null);
     try {
-      if (group.id) await api(`${base}/groups/${group.id}`, { method: 'PATCH', body: { name } });
-      else await api(`${base}/groups`, { method: 'POST', body: { name } });
+      let id = group.id;
+      if (id) await api(`${base}/groups/${id}`, { method: 'PATCH', body: { name } });
+      else id = (await api(`${base}/groups`, { method: 'POST', body: { name } })).id;
+      await api(`${base}/groups/${id}/members`, { method: 'PUT', body: { member_ids: [...picked] } });
       toast('저장했어요');
       onSaved();
       onClose();
@@ -256,17 +331,47 @@ function GroupModal({ group, onClose, onSaved }) {
     }
   };
   const remove = async () => {
-    if (!(await confirmDialog(`'${group.name}'${josa(group.name, '을/를').slice(group.name.length)} 삭제할까요?`, { danger: true, okText: '삭제', detail: `안에 있던 ${josa(cellLabel, '은/는')} ${label} 없음이 돼요.` }))) return;
+    if (
+      !(await confirmDialog(`'${group.name}'${josa(group.name, '을/를').slice(group.name.length)} 삭제할까요?`, {
+        danger: true,
+        okText: '삭제',
+        detail: `안에 있던 ${josa(cellLabel, '은/는')} ${label} 없음이 돼요.`,
+      }))
+    )
+      return;
     await api(`${base}/groups/${group.id}`, { method: 'DELETE' });
     onSaved();
     onClose();
   };
   return (
-    <Modal title={group.id ? `${label} 편집` : `${label} 만들기`} onClose={onClose} small>
+    <Modal title={group.id ? `${label} 편집` : `${label} 만들기`} onClose={onClose}>
       <form onSubmit={submit}>
         <ErrorBox error={error} />
         <Field label="이름" required>
           <input className="input" value={name} onChange={(e) => setName(e.target.value)} required maxLength={30} placeholder={`예) 1${label}`} autoFocus />
+        </Field>
+        <Field
+          label={`${josa(cellLabel, '이/가')} 없이 바로 속한 사람 · ${picked.size}명`}
+          hint={`${cellLabel}에 있던 사람을 고르면 그 ${cellLabel}에서 빠지고 이 ${josa(label, '으로/로')} 옮겨져요. ${cellLabel}에 넣으려면 ${cellLabel} 편집에서 골라 주세요.`}
+        >
+          <div className="search mb-12">
+            <Search size={16} />
+            <input className="input input-sm" style={{ paddingLeft: 34 }} value={q} onChange={(e) => setQ(e.target.value)} placeholder="이름 검색" />
+          </div>
+          <div className="pick-list">
+            {filtered.map((m) => (
+              <label key={m.id} className="pick-item">
+                <input type="checkbox" checked={picked.has(m.id)} onChange={() => togglePick(m.id)} />
+                <span className="grow">{m.name}</span>
+                {!picked.has(m.id) && placeOf(m) && <span className="muted small">{placeOf(m)}</span>}
+              </label>
+            ))}
+            {!filtered.length && (
+              <p className="muted small" style={{ padding: 12 }}>
+                고를 수 있는 사람이 없어요.
+              </p>
+            )}
+          </div>
         </Field>
         <Button type="submit" block loading={busy}>
           저장
