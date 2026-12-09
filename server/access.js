@@ -286,9 +286,58 @@ export async function own(req, table, id) {
   return row;
 }
 
-/** Whether the caller can mark attendance for this roster member. */
-export function canCheckMember(req, member) {
-  return req.isAdmin || (member.cell_id != null && req.leaderCellIds.includes(member.cell_id));
+/**
+ * 출석 by 조직도 칸 as well as by 셀: someone in a 칸 (회장단, 총무단 …) is counted in that 칸 (the
+ * first in the 조직도's order, if in several) and not in their 셀. Returns, once per request:
+ * - unitOf: member id → their 칸
+ * - units: the 칸 the caller may see, in the 조직도's order ([{ id, name }])
+ * - myUnits: 'all' (관리자·교역자) or the Set of 칸 the caller is in and every 칸 below them
+ * - sees(m), canCheck(m): a 칸's people are seen and checked by those of that 칸 and the 칸 above it;
+ *   everyone else as before, by their 셀 (관리자 every one, 교역자 sees every one).
+ */
+export async function attendanceScope(req) {
+  if (req._attendanceScope) return req._attendanceScope;
+  const tree = await orgTree(req.c.id);
+  const order = new Map(tree.map((u, i) => [u.id, i]));
+  const unitOf = new Map();
+  const rows = await q.all(
+    'SELECT om.member_id, om.unit_id FROM org_members om JOIN org_units u ON u.id = om.unit_id WHERE u.community_id = ?',
+    req.c.id,
+  );
+  for (const r of rows) {
+    const had = unitOf.get(r.member_id);
+    if (had == null || order.get(r.unit_id) < order.get(had)) unitOf.set(r.member_id, r.unit_id);
+  }
+  let myUnits = 'all';
+  if (!req.isAdmin && !req.isPastor) {
+    myUnits = new Set(req.myMember ? rows.filter((r) => r.member_id === req.myMember.id).map((r) => r.unit_id) : []);
+    for (const u of tree) if (myUnits.has(u.parent_id)) myUnits.add(u.id);
+  }
+  const all = myUnits === 'all';
+  const inCell = (m) => m.cell_id != null && req.leaderCellIds.includes(m.cell_id);
+  const scope = {
+    unitOf,
+    myUnits,
+    units: tree.filter((u) => all || myUnits.has(u.id)).map(({ id, name }) => ({ id, name })),
+    sees(m) {
+      const u = unitOf.get(m.id);
+      if (all) return true;
+      return u != null ? myUnits.has(u) : inCell(m);
+    },
+    canCheck(m) {
+      if (req.isAdmin) return true;
+      const u = unitOf.get(m.id);
+      if (u != null) return all || myUnits.has(u);
+      return inCell(m);
+    },
+  };
+  req._attendanceScope = scope;
+  return scope;
+}
+
+/** Whether the caller can mark attendance for this roster member (by their 칸, else their 셀). */
+export async function canCheckMember(req, member) {
+  return (await attendanceScope(req)).canCheck(member);
 }
 
 export function canSeePrayer(req, p) {

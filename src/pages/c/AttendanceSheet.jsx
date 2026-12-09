@@ -26,18 +26,27 @@ export default function AttendanceSheet() {
 
   const cellName = useMemo(() => new Map((cells || []).map((c) => [c.id, c.name])), [cells]);
   const groupName = useMemo(() => new Map((cells || []).map((c) => [c.id, c.group_name || ''])), [cells]);
+  // 조직도 칸 (회장단, 총무단 …): their people come first, each 칸 as its own band, not in their 셀.
+  const unitOrder = useMemo(() => new Map((data?.units || []).map((u, i) => [u.id, { i, name: u.name }])), [data]);
+  const unitRank = (m) => (m.unit_id != null && unitOrder.has(m.unit_id) ? unitOrder.get(m.unit_id).i : Infinity);
+  // The band each person is in: u12 for a 칸, else their 셀 (or none).
+  const band_ = (m) => (m.unit_id != null ? `u${m.unit_id}` : (m.cell_id ?? 'none'));
   const members = useMemo(
     () =>
       [...(data?.members || [])].sort(
         (a, b) =>
+          (unitRank(a) === unitRank(b) ? 0 : unitRank(a) < unitRank(b) ? -1 : 1) ||
           (groupLabel ? (groupName.get(a.cell_id) || '힣').localeCompare(groupName.get(b.cell_id) || '힣', 'ko', { numeric: true }) : 0) ||
           (cellName.get(a.cell_id) || '힣').localeCompare(cellName.get(b.cell_id) || '힣', 'ko', { numeric: true }) ||
           a.name.localeCompare(b.name, 'ko'),
       ),
-    [data, cellName, groupName, groupLabel],
+    [data, cellName, groupName, groupLabel, unitOrder],
   );
 
-  const editable = (m) => data.editableCellIds === 'all' || data.editableCellIds.includes(m.cell_id);
+  const editable = (m) =>
+    m.unit_id != null
+      ? data.editableUnitIds === 'all' || !!data.editableUnitIds?.includes(m.unit_id)
+      : data.editableCellIds === 'all' || data.editableCellIds.includes(m.cell_id);
 
   const save = async (s, m, next) => {
     const key = `${s.id}:${m.id}`;
@@ -76,14 +85,15 @@ export default function AttendanceSheet() {
     let i = -1;
     let prev;
     for (const m of members) {
-      if (m.cell_id !== prev || i < 0) i++;
-      prev = m.cell_id;
+      if (band_(m) !== prev || i < 0) i++;
+      prev = band_(m);
       out.set(m.id, i % 2);
     }
     return out;
   }, [members]);
   // 교구 · 셀 go in a row of their own above their people, so the name is the only column on the left.
   const groupTitle = (m) => {
+    if (m.unit_id != null) return unitOrder.get(m.unit_id)?.name || '조직도';
     const cell = cellName.get(m.cell_id);
     if (!cell) return `${cellLabel} 미배정`;
     const group = groupLabel && groupName.get(m.cell_id);
@@ -91,15 +101,15 @@ export default function AttendanceSheet() {
   };
   const groupSize = useMemo(() => {
     const out = new Map();
-    for (const m of members) out.set(m.cell_id ?? null, (out.get(m.cell_id ?? null) || 0) + 1);
+    for (const m of members) out.set(band_(m), (out.get(band_(m)) || 0) + 1);
     return out;
   }, [members]);
   const groupRow = (m, i, span) =>
-    i === 0 || members[i - 1].cell_id !== m.cell_id ? (
-      <tr key={`g${m.cell_id ?? 'none'}`} className="group-row">
+    i === 0 || band_(members[i - 1]) !== band_(m) ? (
+      <tr key={`g${band_(m)}`} className="group-row">
         <td colSpan={span}>
           <span>
-            {groupTitle(m)} <small>{groupSize.get(m.cell_id ?? null)}명</small>
+            {groupTitle(m)} <small>{groupSize.get(band_(m))}명</small>
           </span>
         </td>
       </tr>
@@ -108,11 +118,18 @@ export default function AttendanceSheet() {
 
   const exportCsv = () => {
     const rows = [
-      ['이름', ...(groupLabel ? [groupLabel] : []), cellLabel, ...data.services.map((s) => `${s.date} ${s.title}`), '출석 횟수'],
+      ['이름', '조직도', ...(groupLabel ? [groupLabel] : []), cellLabel, ...data.services.map((s) => `${s.date} ${s.title}`), '출석 횟수'],
       ...members.map((m) => {
         const marks = data.services.map((s) => statusLabel(data.matrix[`${s.id}:${m.id}`], cellLabel) || '');
         const n = data.services.filter((s) => ATTENDED.has(data.matrix[`${s.id}:${m.id}`])).length;
-        return [m.name, ...(groupLabel ? [groupName.get(m.cell_id) || ''] : []), cellName.get(m.cell_id) || '', ...marks, n];
+        return [
+          m.name,
+          m.unit_id != null ? unitOrder.get(m.unit_id)?.name || '' : '',
+          ...(groupLabel ? [groupName.get(m.cell_id) || ''] : []),
+          cellName.get(m.cell_id) || '',
+          ...marks,
+          n,
+        ];
       }),
     ];
     downloadCsv(`출석시트_${data.from}_${data.to}.csv`, rows);

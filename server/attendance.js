@@ -1,7 +1,7 @@
 import { Router } from 'express';
 import { q, tx } from './db.js';
 import { requireAuth } from './auth.js';
-import { canCheckMember, own, requireAdmin, requireStaff } from './access.js';
+import { attendanceScope, canCheckMember, own, requireAdmin, requireStaff } from './access.js';
 import { addDays, fail, isDate, localDate, localStamp, randomToken, required, str, weekdayOf } from './util.js';
 import { makeDueServices, nextDate, repeatInput } from './repeats.js';
 
@@ -143,8 +143,9 @@ attendanceRouter.get('/services/:sid', requireStaff, async (req, res) => {
     s.date > localDate() ? s.date : localDate(),
     s.id,
   );
-  // 셀장·총무단 and other leaders see only the 셀 they manage; 관리자 and 교역자 see everyone.
-  if (!req.isAdmin && !req.isPastor) members = members.filter((m) => req.leaderCellIds.includes(m.cell_id));
+  // 셀장·총무단 and other leaders see only the 칸 and 셀 they manage; 관리자 and 교역자 see everyone.
+  const sc = await attendanceScope(req);
+  members = withUnits(sc, members.filter(sc.sees));
   const records = {};
   for (const r of await q.all('SELECT member_id, status, method, checked_at FROM attendance WHERE service_id = ?', s.id)) records[r.member_id] = r;
   res.json({
@@ -152,13 +153,25 @@ attendanceRouter.get('/services/:sid', requireStaff, async (req, res) => {
     members,
     records,
     guests: await q.all('SELECT * FROM guests WHERE service_id = ? ORDER BY id', s.id),
-    editableCellIds: req.isAdmin ? 'all' : req.leaderCellIds,
+    ...editable(req, sc),
   });
 });
 
+/** Each member's 칸 (unit_id, null for none), for grouping. */
+const withUnits = (sc, members) => members.map((m) => ({ ...m, unit_id: sc.unitOf.get(m.id) ?? null }));
+
+/** Which people the caller may mark, by 셀 and by 칸, with the 칸 they may see (in the 조직도's order). */
+function editable(req, sc) {
+  return {
+    editableCellIds: req.isAdmin ? 'all' : req.leaderCellIds,
+    editableUnitIds: sc.myUnits === 'all' ? 'all' : [...sc.myUnits],
+    units: sc.units,
+  };
+}
+
 async function setStatus(req, s, memberId, status) {
   const m = await own(req, 'members', memberId);
-  if (!canCheckMember(req, m)) fail(403, '담당 셀의 구성원만 체크할 수 있어요.');
+  if (!(await canCheckMember(req, m))) fail(403, '담당하는 사람만 체크할 수 있어요.');
   if (status === null) {
     await q.run('DELETE FROM attendance WHERE service_id = ? AND member_id = ?', s.id, m.id);
   } else {
@@ -242,8 +255,12 @@ async function loadRange(req, weeks) {
      FROM members m WHERE m.community_id = ? AND m.archived = 0 ORDER BY m.name`,
     req.c.id,
   );
-  if (!req.isAdmin) members = members.filter((m) => req.leaderCellIds.includes(m.cell_id));
-  if (cellFilter) members = members.filter((m) => m.cell_id === cellFilter);
+  const sc = await attendanceScope(req);
+  // 관리자 see everyone; others the 칸 and 셀 they manage. cell_id=u12 is the 칸 12.
+  members = withUnits(sc, req.isAdmin ? members : members.filter((m) => sc.unitOf.has(m.id) ? sc.sees(m) : req.leaderCellIds.includes(m.cell_id)));
+  const unitFilter = /^u\d+$/.test(String(req.query.cell_id || '')) ? Number(String(req.query.cell_id).slice(1)) : null;
+  if (unitFilter) members = members.filter((m) => m.unit_id === unitFilter);
+  else if (cellFilter) members = members.filter((m) => m.cell_id === cellFilter && m.unit_id == null);
   const services = await q.all(
     'SELECT id, title, date, time FROM services WHERE community_id = ? AND date BETWEEN ? AND ? ORDER BY date, time, id',
     req.c.id,
@@ -258,12 +275,12 @@ async function loadRange(req, weeks) {
     );
     for (const r of rows) recs.set(`${r.service_id}:${r.member_id}`, r.status);
   }
-  return { from, to, members, services, recs };
+  return { from, to, members, services, recs, sc };
 }
 
 attendanceRouter.get('/attendance/stats', requireStaff, async (req, res) => {
   const weeks = Math.min(Math.max(Number(req.query.weeks) || 12, 1), 52);
-  const { from, to, members, services, recs } = await loadRange(req, weeks);
+  const { from, to, members, services, recs, sc } = await loadRange(req, weeks);
   const checked = new Set(); // services that have at least one record (were actually checked)
   for (const key of recs.keys()) checked.add(Number(key.split(':')[0]));
 
@@ -307,9 +324,21 @@ attendanceRouter.get('/attendance/stats', requireStaff, async (req, res) => {
   });
 
   const cells = await q.all('SELECT id, name FROM cells WHERE community_id = ? AND archived = 0 ORDER BY sort, id', req.c.id);
+  // 칸 first (회장단, 총무단 …), then the 셀; someone in a 칸 counts only there.
+  const rateOf = (ms) => {
+    const att = ms.reduce((a, m) => a + m.attended, 0);
+    const el = ms.reduce((a, m) => a + m.eligible, 0);
+    return el ? att / el : null;
+  };
+  const byUnit = sc.units
+    .map((u) => {
+      const ms = perMember.filter((m) => m.unit_id === u.id && m.eligible);
+      return { id: `u${u.id}`, name: u.name, members: ms.length, rate: rateOf(ms) };
+    })
+    .filter((u) => u.members > 0);
   const byCell = cells
     .map((c) => {
-      const ms = perMember.filter((m) => m.cell_id === c.id && m.eligible);
+      const ms = perMember.filter((m) => m.cell_id === c.id && m.unit_id == null && m.eligible);
       const att = ms.reduce((a, m) => a + m.attended, 0);
       const el = ms.reduce((a, m) => a + m.eligible, 0);
       return { id: c.id, name: c.name, members: ms.length, rate: el ? att / el : null };
@@ -330,16 +359,17 @@ attendanceRouter.get('/attendance/stats', requireStaff, async (req, res) => {
       .filter((m) => m.attended > 0)
       .sort((a, b) => b.attended - a.attended || b.rate - a.rate)
       .slice(0, 10),
-    byCell,
+    byCell: [...byUnit, ...byCell],
+    units: sc.units,
   });
 });
 
 attendanceRouter.get('/attendance/sheet', requireStaff, async (req, res) => {
   const weeks = Math.min(Math.max(Number(req.query.weeks) || 8, 1), 52);
-  const { from, to, members, services, recs } = await loadRange(req, weeks);
+  const { from, to, members, services, recs, sc } = await loadRange(req, weeks);
   const matrix = {};
   for (const [k, v] of recs) matrix[k] = v;
-  res.json({ from, to, members, services, matrix, editableCellIds: req.isAdmin ? 'all' : req.leaderCellIds });
+  res.json({ from, to, members, services, matrix, ...editable(req, sc) });
 });
 
 /* ---------- QR check-in (mounted under /api/checkin) ---------- */

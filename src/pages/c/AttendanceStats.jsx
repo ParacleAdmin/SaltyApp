@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Copy } from 'lucide-react';
 import { useCommunity } from '../../components/CommunityLayout.jsx';
 import { copyText, fmtDate, fmtShort, pct, useApi } from '../../lib.js';
@@ -12,6 +12,11 @@ export default function AttendanceStats() {
   const { data, error, loading, reload } = useApi(`${base}/attendance/stats?weeks=${weeks}${cellId ? `&cell_id=${cellId}` : ''}`);
 
   const myCells = (cells || []).filter((c) => me.isAdmin || me.leaderCellIds.includes(c.id));
+  // 조직도 칸 (회장단, 총무단 …) the caller may see; their people are counted there, not in their 셀.
+  const [units, setUnits] = useState([]);
+  useEffect(() => {
+    if (data?.units) setUnits(data.units);
+  }, [data]);
   const maxAttended = Math.max(1, ...(data?.services || []).map((s) => s.eligible || 0));
 
   const copyLongAbsent = async () => {
@@ -39,9 +44,14 @@ export default function AttendanceStats() {
             { value: 26, label: '6개월' },
           ]}
         />
-        {myCells.length > 1 && (
+        {units.length + myCells.length > 1 && (
           <select className="select input-sm" style={{ width: 'auto' }} value={cellId} onChange={(e) => setCellId(e.target.value)}>
-            <option value="">{me.isAdmin ? '전체' : `담당 ${cellLabel} 전체`}</option>
+            <option value="">{me.isAdmin ? '전체' : '담당 전체'}</option>
+            {units.map((u) => (
+              <option key={`u${u.id}`} value={`u${u.id}`}>
+                {u.name}
+              </option>
+            ))}
             {myCells.map((c) => (
               <option key={c.id} value={c.id}>
                 {c.name}
@@ -98,7 +108,7 @@ export default function AttendanceStats() {
           {data.byCell.length > 0 && (
             <>
               <div className="section-title">
-                <h2>{cellLabel}별 출석률</h2>
+                <h2>{units.length ? `조직도·${cellLabel}별 출석률` : `${cellLabel}별 출석률`}</h2>
               </div>
               <div className="card col gap-12">
                 {data.byCell.map((c) => (

@@ -354,7 +354,7 @@ contentRouter.post('/prayers', async (req, res) => {
   const scope = SCOPES.includes(req.body.scope) ? req.body.scope : 'all';
   // member_id: a 기도제목 the caller writes for someone on the 명부 (only those they may check in 출석).
   const member = req.body.member_id ? await own(req, 'members', req.body.member_id) : null;
-  if (member && !canCheckMember(req, member)) fail(403, `담당 ${req.c.cell_label}의 구성원만 기도제목을 적을 수 있어요.`);
+  if (member && !(await canCheckMember(req, member))) fail(403, `담당 ${req.c.cell_label}의 구성원만 기도제목을 적을 수 있어요.`);
   const cellId = member ? member.cell_id : req.myCellId;
   if ((scope === 'cell' || scope === 'leader') && !cellId)
     fail(400, `소속된 ${req.c.cell_label}이 없어서 이 공개 범위를 쓸 수 없어요.`);

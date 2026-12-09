@@ -24,26 +24,42 @@ export default function ServiceCheck() {
   const [editOpen, setEditOpen] = useState(false);
   const [guestName, setGuestName] = useState('');
 
-  useEffect(() => {
-    if (filter === null && data) setFilter(!me.isAdmin && !me.isPastor && me.leaderCellIds.length ? me.leaderCellIds[0] : 'all');
-  }, [data, filter, me]);
+  // 조직도 칸 (회장단, 총무단 …) with people in them: someone in a 칸 is checked there, not in their 셀.
+  const units = useMemo(() => (data?.units || []).filter((u) => data.members.some((m) => m.unit_id === u.id)), [data]);
+  const inCell = (m, cellId) => m.unit_id == null && m.cell_id === cellId;
 
-  const editable = (m) => data?.editableCellIds === 'all' || (m.cell_id != null && data?.editableCellIds?.includes(m.cell_id));
+  useEffect(() => {
+    if (filter !== null || !data) return;
+    if (me.isAdmin || me.isPastor) return setFilter('all');
+    // Others start at what they look after: all of it when it is more than one 칸·셀.
+    const mine = units.length + (me.leaderCellIds.length ? 1 : 0);
+    if (mine > 1 || (units.length === 0 && me.leaderCellIds.length > 1)) return setFilter('all');
+    setFilter(units.length ? `u${units[0].id}` : (me.leaderCellIds[0] ?? 'all'));
+  }, [data, filter, me, units]);
+
+  const editable = (m) =>
+    m.unit_id != null
+      ? data?.editableUnitIds === 'all' || !!data?.editableUnitIds?.includes(m.unit_id)
+      : data?.editableCellIds === 'all' || (m.cell_id != null && !!data?.editableCellIds?.includes(m.cell_id));
 
   const visible = useMemo(() => {
     if (!data) return [];
     if (filter === 'all' || filter === null) return data.members;
-    if (filter === 'none') return data.members.filter((m) => m.cell_id == null);
-    return data.members.filter((m) => m.cell_id === filter);
+    if (filter === 'none') return data.members.filter((m) => m.unit_id == null && m.cell_id == null);
+    if (typeof filter === 'string' && filter.startsWith('u')) return data.members.filter((m) => m.unit_id === Number(filter.slice(1)));
+    return data.members.filter((m) => inCell(m, filter));
   }, [data, filter]);
 
   const groups = useMemo(() => {
     if (filter !== 'all' || !cells) return [{ key: 'flat', title: null, members: visible }];
-    const out = cells.map((c) => ({ key: c.id, title: c.name, members: visible.filter((m) => m.cell_id === c.id) })).filter((g) => g.members.length);
-    const none = visible.filter((m) => m.cell_id == null || !cells.some((c) => c.id === m.cell_id));
+    const out = [
+      ...units.map((u) => ({ key: `u${u.id}`, title: u.name, members: visible.filter((m) => m.unit_id === u.id) })),
+      ...cells.map((c) => ({ key: c.id, title: c.name, members: visible.filter((m) => inCell(m, c.id)) })),
+    ].filter((g) => g.members.length);
+    const none = visible.filter((m) => m.unit_id == null && (m.cell_id == null || !cells.some((c) => c.id === m.cell_id)));
     if (none.length) out.push({ key: 'none', title: `${cellLabel} 미배정`, members: none });
     return out;
-  }, [cells, visible, filter, cellLabel]);
+  }, [cells, units, visible, filter, cellLabel]);
 
   if (loading && !data) return <Loading />;
   if (error && !data)
@@ -109,8 +125,9 @@ export default function ServiceCheck() {
     const extra = meet ? `${cellLabel} 모임 ${meet}명` : '';
     lines.push(`출석 ${att}명${extra ? ` / ${extra}` : ''} / 결석 ${allCounts.absent}명${guests.length ? ` / 새 얼굴 ${guests.length}명` : ''}`);
     const groupsAll = [
-      ...(cells || []).map((c) => ({ title: c.name, members: all.filter((m) => m.cell_id === c.id) })),
-      { title: `${cellLabel} 미배정`, members: all.filter((m) => m.cell_id == null) },
+      ...units.map((u) => ({ title: u.name, members: all.filter((m) => m.unit_id === u.id) })),
+      ...(cells || []).map((c) => ({ title: c.name, members: all.filter((m) => inCell(m, c.id)) })),
+      { title: `${cellLabel} 미배정`, members: all.filter((m) => m.unit_id == null && m.cell_id == null) },
     ].filter((g) => g.members.length);
     for (const g of groupsAll) {
       const came = g.members.filter((m) => ATTENDED.has(records[m.id]?.status));
@@ -133,11 +150,12 @@ export default function ServiceCheck() {
 
   // 관리자·교역자 see everyone; other leaders only the 셀 they manage (the server sends no one else).
   const seesAll = me.isAdmin || me.isPastor;
-  const myCells = (cells || []).filter((c) => seesAll || me.leaderCellIds.includes(c.id));
+  const myCells = (cells || []).filter((c) => (seesAll || me.leaderCellIds.includes(c.id)) && data.members.some((m) => inCell(m, c.id)));
   const cellChips = [
-    ...(seesAll ? [{ value: 'all', label: '전체' }] : myCells.length > 1 ? [{ value: 'all', label: `담당 ${cellLabel} 전체` }] : []),
+    ...(seesAll ? [{ value: 'all', label: '전체' }] : units.length + myCells.length > 1 ? [{ value: 'all', label: '담당 전체' }] : []),
+    ...units.map((u) => ({ value: `u${u.id}`, label: u.name })),
     ...myCells.map((c) => ({ value: c.id, label: c.name, group: community.group_label ? c.group_name || null : null })),
-    ...(seesAll && data.members.some((m) => m.cell_id == null) ? [{ value: 'none', label: '미배정' }] : []),
+    ...(seesAll && data.members.some((m) => m.unit_id == null && m.cell_id == null) ? [{ value: 'none', label: '미배정' }] : []),
   ];
 
   return (
