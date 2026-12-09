@@ -54,9 +54,11 @@ export async function settleRoles(c) {
     c.id,
   );
   await q.run(
-    `UPDATE members SET cell_id = NULL, group_id = NULL, deputy_cell_id = NULL, req_cell_id = NULL, req_group_id = NULL
+    `UPDATE members SET cell_id = NULL, group_id = NULL, deputy_cell_id = NULL, req_cell_id = NULL, req_group_id = NULL,
+       req_unit_id = NULL, req_pastor = 0
      WHERE community_id = ? AND id IN (${linked('pastor')})
-       AND (cell_id IS NOT NULL OR group_id IS NOT NULL OR deputy_cell_id IS NOT NULL OR req_cell_id IS NOT NULL OR req_group_id IS NOT NULL)`,
+       AND (cell_id IS NOT NULL OR group_id IS NOT NULL OR deputy_cell_id IS NOT NULL OR req_cell_id IS NOT NULL OR req_group_id IS NOT NULL
+         OR req_unit_id IS NOT NULL OR req_pastor <> 0)`,
     c.id,
     c.id,
   );

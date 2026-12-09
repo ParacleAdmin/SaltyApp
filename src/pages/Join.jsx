@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
-import { ChevronLeft, MapPin, UserRound, Users } from 'lucide-react';
+import { BookOpen, ChevronLeft, MapPin, Network, UserRound, Users } from 'lucide-react';
 import { completePath, useAuth } from '../auth.jsx';
 import { api, josa, useApi } from '../lib.js';
 import { Button, ErrorBox, Loading, Logo, toast } from '../components/ui.jsx';
@@ -13,7 +13,7 @@ export default function Join() {
   const [busy, setBusy] = useState(false);
   const [joinError, setJoinError] = useState(null);
   // Choosing a 교구/셀 after pressing 참여하기, when the community asks for it.
-  const [step, setStep] = useState(null); // null | 'group' | 'cell'
+  const [step, setStep] = useState(null); // null | 'kind' | 'group' | 'cell'
   const next = encodeURIComponent(`/join/${code}`);
 
   const join = async (choice = {}) => {
@@ -31,7 +31,9 @@ export default function Join() {
   };
 
   const opts = data?.join;
-  const start = () => {
+  // First 교역자 or 청년; 청년 then go on to the 교구/셀 when the community asks for it.
+  const start = () => setStep('kind');
+  const asMember = () => {
     if (!opts || opts.pick === 'none') return join();
     setStep(opts.groups.length ? 'group' : 'cell');
   };
@@ -41,6 +43,17 @@ export default function Join() {
       <div className="auth-wrap">
         <div className="auth-card">
           <Logo />
+          {step === 'kind' ? (
+            <PickKind
+              busy={busy}
+              error={joinError}
+              memberLabel={data.community.kind === '청년부' ? '청년' : '구성원'}
+              onPastor={() => join({ as: 'pastor' })}
+              onMember={asMember}
+              onBack={() => setStep(null)}
+              communityName={data.community.name}
+            />
+          ) : (
           <PickGroupCell
             opts={opts}
             step={step}
@@ -50,6 +63,7 @@ export default function Join() {
             onJoin={join}
             communityName={data.community.name}
           />
+          )}
         </div>
       </div>
     );
@@ -110,14 +124,53 @@ export default function Join() {
   );
 }
 
+/** After 참여하기: 교역자 (an admin approves it) or 청년 (on to the 교구 and 셀). */
+function PickKind({ busy, error, memberLabel, onPastor, onMember, onBack, communityName }) {
+  return (
+    <div className="mt-24">
+      <button type="button" className="link-btn row gap-4 mb-12" onClick={onBack} disabled={busy}>
+        <ChevronLeft size={16} /> 뒤로
+      </button>
+      <p className="muted">{communityName}</p>
+      <h1 className="join-pick-title">어떻게 참여하시나요?</h1>
+      <div className="choice-grid mt-16">
+        <button type="button" className="choice" onClick={onPastor} disabled={busy}>
+          <span className="choice-icon">
+            <BookOpen size={20} />
+          </span>
+          <span className="grow">
+            <h3>교역자</h3>
+            <p>목사님·전도사님 등. 관리자가 승인하면 교역자로 정해져요.</p>
+          </span>
+        </button>
+        <button type="button" className="choice" onClick={onMember} disabled={busy}>
+          <span className="choice-icon">
+            <UserRound size={20} />
+          </span>
+          <span className="grow">
+            <h3>{memberLabel}</h3>
+            <p>교구·셀을 골라 함께해요.</p>
+          </span>
+        </button>
+      </div>
+      <div className="mt-24">
+        <ErrorBox error={error} />
+      </div>
+    </div>
+  );
+}
+
 /**
  * After 참여하기: pick the 교구 (when the community has that level), then the 셀 by its leader's
  * name. The choice waits for that leader or an admin to approve it.
  */
 function PickGroupCell({ opts, step, setStep, busy, error, onJoin, communityName }) {
   const { pick, groupLabel, cellLabel, groups, cells } = opts;
+  const units = opts.units || [];
   const [groupId, setGroupId] = useState(null); // number, 0 = cells outside any 교구
   const [cellId, setCellId] = useState(null);
+  const [unitId, setUnitId] = useState(null); // the 교구's 총무단, offered above its 셀
+  const shownUnits = units.filter((u) => u.group_id === groupId);
   const leaderTitle = `${cellLabel}장`;
   const ungrouped = cells.filter((c) => c.group_id == null);
   const shownCells = groups.length ? cells.filter((c) => (c.group_id ?? 0) === groupId) : cells;
@@ -126,11 +179,16 @@ function PickGroupCell({ opts, step, setStep, busy, error, onJoin, communityName
   const chooseGroup = (id) => {
     setGroupId(id);
     setCellId(null);
+    setUnitId(null);
     if (pick === 'cell') setStep('cell');
   };
-  const back = () => (step === 'cell' && groups.length ? setStep('group') : setStep(null));
+  const back = () => (step === 'cell' && groups.length ? setStep('group') : setStep('kind'));
   const submit = () =>
-    step === 'group' ? onJoin({ group_id: groupId || null }) : onJoin({ group_id: groupId || null, cell_id: cellId });
+    step === 'group'
+      ? onJoin({ group_id: groupId || null })
+      : unitId
+        ? onJoin({ unit_id: unitId })
+        : onJoin({ group_id: groupId || null, cell_id: cellId });
 
   return (
     <div className="mt-24">
@@ -175,8 +233,24 @@ function PickGroupCell({ opts, step, setStep, busy, error, onJoin, communityName
             {leaderTitle} 이름으로 찾아보세요.
           </p>
           <div className="choice-grid mt-16">
+            {shownUnits.map((u) => (
+              <button
+                key={`u${u.id}`}
+                type="button"
+                className={`choice${unitId === u.id ? ' active' : ''}`}
+                onClick={() => (setUnitId(u.id), setCellId(null))}
+              >
+                <span className="choice-icon">
+                  <Network size={20} />
+                </span>
+                <span className="grow">
+                  <h3>{u.name}</h3>
+                  <p>{groupName} 임원으로 함께해요</p>
+                </span>
+              </button>
+            ))}
             {shownCells.map((c) => (
-              <button key={c.id} type="button" className={`choice${cellId === c.id ? ' active' : ''}`} onClick={() => setCellId(c.id)}>
+              <button key={c.id} type="button" className={`choice${cellId === c.id ? ' active' : ''}`} onClick={() => (setCellId(c.id), setUnitId(null))}>
                 <span className="choice-icon">
                   <UserRound size={20} />
                 </span>
@@ -192,7 +266,7 @@ function PickGroupCell({ opts, step, setStep, busy, error, onJoin, communityName
       <div className="mt-24">
         <ErrorBox error={error} />
         {(step === 'group' ? pick === 'group' : true) && (
-          <Button block size="lg" loading={busy} disabled={step === 'group' ? !groupId : !cellId} onClick={submit}>
+          <Button block size="lg" loading={busy} disabled={step === 'group' ? !groupId : !cellId && !unitId} onClick={submit}>
             참여 신청하기
           </Button>
         )}

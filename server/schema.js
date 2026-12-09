@@ -369,6 +369,9 @@ const ADDED_COLUMNS = [
   ['prayers', 'member_id', 'INTEGER REFERENCES members(id) ON DELETE SET NULL'],
   // Unused since every 칸 looks after what is below it (see access.js managedCells); kept to match the DB.
   ['org_units', 'manages', 'INTEGER NOT NULL DEFAULT 0'],
+  // Joining as 교역자, or into a 교구's 총무단 (the 칸 linked to it), waiting for approval.
+  ['members', 'req_pastor', 'INTEGER NOT NULL DEFAULT 0'],
+  ['members', 'req_unit_id', 'INTEGER REFERENCES org_units(id) ON DELETE SET NULL'],
 ];
 
 /** Brings an existing database up to date. `q` is the db.js helper (Node or browser). */

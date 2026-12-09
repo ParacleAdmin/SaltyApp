@@ -13,7 +13,7 @@ export default function JoinRequests({ onChanged }) {
   const { base, me, cellLabel, community } = useCommunity();
   const staff = me.isAdmin || me.isLeader;
   const { data, reload } = useApi(staff ? `${base}/join-requests` : null);
-  const needsCells = me.isAdmin && data?.some((r) => !r.req_cell_id);
+  const needsCells = me.isAdmin && data?.some((r) => !r.req_cell_id && !r.req_pastor && !r.req_unit_id);
   const { data: cells } = useApi(needsCells ? `${base}/cells` : null);
   if (!data?.length) return null;
 
@@ -39,16 +39,27 @@ export default function JoinRequests({ onChanged }) {
 function RequestRow({ r, base, cellLabel, groupLabel, cells, onDone }) {
   const [cellId, setCellId] = useState('');
   const [busy, setBusy] = useState(false);
-  const wanted = [
-    r.group_name && groupLabel ? r.group_name : null,
-    r.cell_name ? (r.leader_name ? `${r.leader_name} ${cellLabel}장 (${r.cell_name})` : r.cell_name) : null,
-  ]
-    .filter(Boolean)
-    .join(' · ');
+  // 교역자 and 총무단 need no 셀 picked.
+  const placed = !!(r.req_cell_id || r.req_pastor || r.req_unit_id);
+  const wanted = r.req_pastor
+    ? '교역자'
+    : [
+        r.group_name && groupLabel && !(r.unit_name || '').startsWith(r.group_name) ? r.group_name : null,
+        r.unit_name || null,
+        r.cell_name ? (r.leader_name ? `${r.leader_name} ${cellLabel}장 (${r.cell_name})` : r.cell_name) : null,
+      ]
+        .filter(Boolean)
+        .join(' · ');
   const options = cells.filter((c) => !r.req_group_id || c.group_id === r.req_group_id);
 
   const act = async (what) => {
-    if (what === 'reject' && !(await confirmDialog(`${r.name}님의 요청을 거절할까요?`, { detail: `공동체에는 남고 ${cellLabel}만 정해지지 않아요.` }))) return;
+    if (
+      what === 'reject' &&
+      !(await confirmDialog(`${r.name}님의 요청을 거절할까요?`, {
+        detail: r.req_pastor ? '공동체에는 구성원으로 남아요.' : `공동체에는 남고 ${r.req_unit_id ? r.unit_name : cellLabel}만 정해지지 않아요.`,
+      }))
+    )
+      return;
     setBusy(true);
     try {
       await api(`${base}/join-requests/${r.id}/${what}`, { method: 'POST', body: cellId ? { cell_id: Number(cellId) } : {} });
@@ -67,7 +78,7 @@ function RequestRow({ r, base, cellLabel, groupLabel, cells, onDone }) {
         <p className="muted small">희망 · {wanted || '-'}</p>
       </div>
       <div className="row gap-8">
-        {!r.req_cell_id && (
+        {!placed && (
           <select className="select input-sm" value={cellId} onChange={(e) => setCellId(e.target.value)} aria-label={`배정할 ${cellLabel}`}>
             <option value="">{cellLabel} 고르기</option>
             {options.map((c) => (
@@ -77,7 +88,7 @@ function RequestRow({ r, base, cellLabel, groupLabel, cells, onDone }) {
             ))}
           </select>
         )}
-        <Button size="sm" loading={busy} disabled={!r.req_cell_id && !cellId} onClick={() => act('approve')}>
+        <Button size="sm" loading={busy} disabled={!placed && !cellId} onClick={() => act('approve')}>
           승인
         </Button>
         <Button size="sm" variant="ghost" disabled={busy} onClick={() => act('reject')}>
