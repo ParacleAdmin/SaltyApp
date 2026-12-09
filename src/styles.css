@@ -2030,6 +2030,51 @@ a.list-item:hover {
   color: #fff;
   background: var(--line-2);
 }
+/* 출석 시트: 교구 · 셀 · 이름 stay on the left, each as wide as it needs */
+.table.sheet {
+  width: auto;
+}
+.sheet .lc {
+  position: sticky;
+  z-index: 1;
+  background: var(--surface);
+  box-sizing: border-box;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.sheet thead .lc {
+  z-index: 3;
+  background: var(--surface-2);
+}
+.sheet .lc-g {
+  left: 0;
+  width: 64px;
+  min-width: 64px;
+  max-width: 64px;
+}
+.sheet .lc-c {
+  left: 0;
+  width: 76px;
+  min-width: 76px;
+  max-width: 76px;
+}
+.sheet .lc-n {
+  left: 76px;
+  width: 104px;
+  min-width: 104px;
+  max-width: 104px;
+  font-weight: 650;
+  border-right: 1px solid var(--line);
+}
+.sheet.has-group .lc-c {
+  left: 64px;
+}
+.sheet.has-group .lc-n {
+  left: 140px;
+}
+.sheet-check tr.band td.lc {
+  background: #f6f8e9;
+}
 /* 출석 시트, 체크박스 보기 */
 .sheet-check th,
 .sheet-check td {

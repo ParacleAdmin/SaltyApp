@@ -156,14 +156,20 @@ export default function AttendanceSheet() {
         </p>
       ) : view === 'check' ? (
         <div className="table-wrap">
-          <table className="table sheet-check">
+          <table className={`table sheet sheet-check ${groupLabel ? 'has-group' : ''}`}>
             <thead>
               <tr>
-                <th className="sticky-col" rowSpan={2}>
+                {groupLabel && (
+                  <th className="lc lc-g" rowSpan={2}>
+                    {groupLabel}
+                  </th>
+                )}
+                <th className="lc lc-c" rowSpan={2}>
+                  {cellLabel}
+                </th>
+                <th className="lc lc-n" rowSpan={2}>
                   이름
                 </th>
-                {groupLabel && <th rowSpan={2}>{groupLabel}</th>}
-                <th rowSpan={2}>{cellLabel}</th>
                 {data.services.map((s) => (
                   <th key={s.id} colSpan={2} className="center svc" title={s.title}>
                     {fmtShort(s.date)} <span style={{ fontWeight: 500 }}>{s.title.slice(0, 6)}</span>
@@ -194,9 +200,9 @@ export default function AttendanceSheet() {
                 const sts = data.services.map((s) => data.matrix[`${s.id}:${m.id}`]);
                 return (
                   <tr key={m.id} className={band.get(m.id) ? 'band' : ''}>
-                    <td className="sticky-col">{m.name}</td>
-                    {groupLabel && <td className="muted small">{groupName.get(m.cell_id) || '-'}</td>}
-                    <td className="muted small">{cellName.get(m.cell_id) || '-'}</td>
+                    {groupLabel && <td className="lc lc-g muted small">{groupName.get(m.cell_id) || '-'}</td>}
+                    <td className="lc lc-c muted small">{cellName.get(m.cell_id) || '-'}</td>
+                    <td className="lc lc-n">{m.name}</td>
                     {data.services.map((s, i) => {
                       const st = sts[i];
                       const box = (part, on, label) => (
@@ -224,12 +230,12 @@ export default function AttendanceSheet() {
         </div>
       ) : (
         <div className="table-wrap">
-          <table className="table">
+          <table className={`table sheet ${groupLabel ? 'has-group' : ''}`}>
             <thead>
               <tr>
-                <th className="sticky-col">이름</th>
-                {groupLabel && <th>{groupLabel}</th>}
-                <th>{cellLabel}</th>
+                {groupLabel && <th className="lc lc-g">{groupLabel}</th>}
+                <th className="lc lc-c">{cellLabel}</th>
+                <th className="lc lc-n">이름</th>
                 {data.services.map((s) => (
                   <th key={s.id} className="center" title={s.title}>
                     {fmtShort(s.date)}
@@ -245,9 +251,9 @@ export default function AttendanceSheet() {
                 const n = data.services.filter((s) => ATTENDED.has(data.matrix[`${s.id}:${m.id}`])).length;
                 return (
                   <tr key={m.id}>
-                    <td className="sticky-col">{m.name}</td>
-                    {groupLabel && <td className="muted small">{groupName.get(m.cell_id) || '-'}</td>}
-                    <td className="muted small">{cellName.get(m.cell_id) || '-'}</td>
+                    {groupLabel && <td className="lc lc-g muted small">{groupName.get(m.cell_id) || '-'}</td>}
+                    <td className="lc lc-c muted small">{cellName.get(m.cell_id) || '-'}</td>
+                    <td className="lc lc-n">{m.name}</td>
                     {data.services.map((s) => {
                       const st = data.matrix[`${s.id}:${m.id}`];
                       return (
