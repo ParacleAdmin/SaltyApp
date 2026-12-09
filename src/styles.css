@@ -2055,6 +2055,10 @@ a.list-item:hover {
   font-weight: 650;
   border-right: 1px solid var(--line);
 }
+/* 예배 dates, their 예배 · 셀 counts and the totals sit in the middle of their columns */
+.sheet thead th:not(.lc) {
+  text-align: center;
+}
 /* 교구 · 셀 title row above its people */
 .sheet tr.group-row td {
   background: var(--surface-2);
