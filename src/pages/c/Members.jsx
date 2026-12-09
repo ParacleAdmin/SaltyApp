@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Archive, ArchiveRestore, Download, Phone, Search, Smartphone, Upload, UserPlus, Users } from 'lucide-react';
 import { useCommunity } from '../../components/CommunityLayout.jsx';
-import { api, cellTitle, downloadCsv, formatPhone, josa, useApi, hasText } from '../../lib.js';
+import { api, birthdayText, cellTitle, downloadCsv, formatBirthday, formatPhone, josa, useApi, hasText } from '../../lib.js';
 import { sheetsOfExcel, sheetsOfText, withoutDuplicates } from '../../rosterImport.js';
 import { Avatar, Badge, Button, Empty, ErrorBox, Field, Loading, Modal, PageHeader, Segmented, confirmDialog, toast } from '../../components/ui.jsx';
 
@@ -157,7 +157,7 @@ export default function Members() {
                     )}
                   </div>
                   <div className="list-sub">
-                    {[cellOf(m), m.phone, m.birthday && `🎂 ${m.birthday.slice(-5).replace('-', '/')}`].filter(Boolean).join(' · ') || `${cellLabel} 미배정`}
+                    {[cellOf(m), m.phone, m.birthday && `🎂 ${birthdayText(m.birthday)}`].filter(Boolean).join(' · ') || `${cellLabel} 미배정`}
                   </div>
                 </div>
                 {m.phone && (
@@ -428,8 +428,15 @@ function MemberModal({ member, cells, onClose, onSaved }) {
               placeholder="010-0000-0000"
             />
           </Field>
-          <Field label="생일" hint="2010-03-15 또는 03-15">
-            <input className="input" value={form.birthday} onChange={set('birthday')} placeholder="YYYY-MM-DD" />
+          <Field label="생일" hint="연도까지 적어 주세요. 19881102처럼 숫자만 쳐도 돼요.">
+            <input
+              className="input"
+              inputMode="numeric"
+              value={form.birthday}
+              onChange={(e) => setForm({ ...form, birthday: formatBirthday(e.target.value) })}
+              placeholder="1988-11-02"
+              maxLength={10}
+            />
           </Field>
         </div>
         <Field label="성별">

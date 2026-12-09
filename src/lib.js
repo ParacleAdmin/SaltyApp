@@ -282,6 +282,21 @@ export function josa(word, pair) {
 }
 
 /**
+ * 생일 with hyphens added as it is typed: 19881102 → 1988-11-02. Only what starts with a 4-digit
+ * year is changed, so a 생일 kept without its year (03-15) stays as it is.
+ */
+export function formatBirthday(value) {
+  const s = String(value ?? '');
+  if (!/^\d{4}[\d-]*$/.test(s)) return s;
+  const d = s.replace(/-/g, '').slice(0, 8);
+  if (d.length <= 4) return d;
+  return `${d.slice(0, 4)}-${d.slice(4, 6)}${d.length > 6 ? `-${d.slice(6)}` : ''}`;
+}
+
+/** 생일 to show: 1988/11/02, or 11/02 when the year is not known. */
+export const birthdayText = (b) => (b ? b.replaceAll('-', '/') : '');
+
+/**
  * A phone number with hyphens added as it is typed: 01012345678 → 010-1234-5678,
  * 0212345678 → 02-1234-5678. Anything but digits is dropped.
  */

@@ -73,6 +73,11 @@ export function normBirthday(v) {
   if (m) return `${m[1].padStart(2, '0')}-${m[2].padStart(2, '0')}`;
   return null;
 }
+/** The roster's 생일 unless it lacks the year and the file has the same day with one. */
+function fullBirthday(cur, file) {
+  if (!cur) return file;
+  return cur.length === 5 && file?.length === 10 && file.slice(5) === cur ? file : cur;
+}
 function normGender(v) {
   const s = String(v || '')
     .trim()
@@ -836,7 +841,8 @@ communityRouter.post('/members/import', requireCan('members', 'edit'), async (re
         };
         const fill = {
           phone: cur.phone || phone,
-          birthday: cur.birthday || normBirthday(r.birthday),
+          // A 생일 kept without its year takes the file's full date of the same day.
+          birthday: fullBirthday(cur.birthday, normBirthday(r.birthday)),
           gender: cur.gender || normGender(r.gender),
           cell_id: cellId || cur.cell_id,
           // The file's 셀 brings its 교구; without one, the file's 교구 is taken when they have no 셀 either.
