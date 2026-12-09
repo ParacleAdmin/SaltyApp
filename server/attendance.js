@@ -257,7 +257,7 @@ async function loadRange(req, weeks) {
   );
   const sc = await attendanceScope(req);
   // 관리자 see everyone; others the 칸 and 셀 they manage. cell_id=u12 is the 칸 12.
-  members = withUnits(sc, req.isAdmin ? members : members.filter((m) => sc.unitOf.has(m.id) ? sc.sees(m) : req.leaderCellIds.includes(m.cell_id)));
+  members = withUnits(sc, req.isAdmin ? members.filter(sc.sees) : members.filter((m) => (sc.unitOf.has(m.id) ? sc.sees(m) : sc.sees(m) && req.leaderCellIds.includes(m.cell_id))));
   const unitFilter = /^u\d+$/.test(String(req.query.cell_id || '')) ? Number(String(req.query.cell_id).slice(1)) : null;
   if (unitFilter) members = members.filter((m) => m.unit_id === unitFilter);
   else if (cellFilter) members = members.filter((m) => m.cell_id === cellFilter && m.unit_id == null);
@@ -323,7 +323,15 @@ attendanceRouter.get('/attendance/stats', requireStaff, async (req, res) => {
     return { ...m, attended, eligible, rate: eligible ? attended / eligible : null, absentStreak: streak, lastAttended: last };
   });
 
-  const cells = await q.all('SELECT id, name FROM cells WHERE community_id = ? AND archived = 0 ORDER BY sort, id', req.c.id);
+  // 셀 named with their 교구 (1교구 사랑셀), 교구 by 교구, when the community has 교구.
+  const cells = (
+    await q.all(
+      'SELECT c.id, c.name, g.name AS group_name FROM cells c LEFT JOIN cell_groups g ON g.id = c.group_id AND g.archived = 0 WHERE c.community_id = ? AND c.archived = 0 ORDER BY c.sort, c.id',
+      req.c.id,
+    )
+  )
+    .map((c) => ({ ...c, name: req.c.group_label && c.group_name ? `${c.group_name} ${c.name}` : c.name }))
+    .sort((a, b) => (req.c.group_label ? (a.group_name || '힣').localeCompare(b.group_name || '힣', 'ko', { numeric: true }) : 0));
   // 칸 first (회장단, 총무단 …), then the 셀; someone in a 칸 counts only there.
   const rateOf = (ms) => {
     const att = ms.reduce((a, m) => a + m.attended, 0);

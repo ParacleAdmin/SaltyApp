@@ -5,7 +5,7 @@ import { copyText, fmtDate, fmtShort, pct, useApi } from '../../lib.js';
 import { Badge, Button, ErrorBox, Loading, PageHeader, Progress, Segmented, toast } from '../../components/ui.jsx';
 
 export default function AttendanceStats() {
-  const { base, me, cellLabel } = useCommunity();
+  const { base, me, cellLabel, community } = useCommunity();
   const [weeks, setWeeks] = useState(12);
   const [cellId, setCellId] = useState('');
   const { data: cells } = useApi(`${base}/cells`);
@@ -54,7 +54,7 @@ export default function AttendanceStats() {
             ))}
             {myCells.map((c) => (
               <option key={c.id} value={c.id}>
-                {c.name}
+                {community.group_label && c.group_name ? `${c.group_name} ${c.name}` : c.name}
               </option>
             ))}
           </select>
