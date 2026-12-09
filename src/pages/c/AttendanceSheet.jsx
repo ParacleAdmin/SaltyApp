@@ -1,16 +1,26 @@
 import { useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { Download } from 'lucide-react';
+import { Check, Download } from 'lucide-react';
 import { useCommunity } from '../../components/CommunityLayout.jsx';
 import { api, ATTENDED, downloadCsv, fmtShort, STATUS, STATUS_ORDER, statusLabel, useApi } from '../../lib.js';
 import { Button, ErrorBox, Loading, PageHeader, Segmented, toast } from '../../components/ui.jsx';
 
 const CYCLE = [undefined, 'present', 'both', 'cell', 'absent'];
+// 체크박스 보기: each 예배 has a box for 예배 and one for 셀 모임; the two make the status.
+const WORSHIP = new Set(['present', 'both', 'late', 'online']);
+const MEETING = new Set(['both', 'cell']);
+const statusOf = (worship, meeting) => (worship ? (meeting ? 'both' : 'present') : meeting ? 'cell' : 'absent');
+const VIEW_KEY = 'attendanceSheetView';
 
 export default function AttendanceSheet() {
   const { base, cellLabel, community } = useCommunity();
   const groupLabel = community.group_label;
   const [weeks, setWeeks] = useState(8);
+  const [view, setViewState] = useState(() => localStorage.getItem(VIEW_KEY) || 'check');
+  const setView = (v) => {
+    setViewState(v);
+    localStorage.setItem(VIEW_KEY, v);
+  };
   const { data, error, loading, reload, setData } = useApi(`${base}/attendance/sheet?weeks=${weeks}`);
   const { data: cells } = useApi(`${base}/cells`);
 
@@ -29,12 +39,8 @@ export default function AttendanceSheet() {
 
   const editable = (m) => data.editableCellIds === 'all' || data.editableCellIds.includes(m.cell_id);
 
-  const cycle = async (s, m) => {
+  const save = async (s, m, next) => {
     const key = `${s.id}:${m.id}`;
-    const cur = data.matrix[key];
-    // An old 지각·온라인 goes on as if it were 출석.
-    const at = CYCLE.indexOf(cur === 'late' || cur === 'online' ? 'present' : cur);
-    const next = CYCLE[(at + 1) % CYCLE.length] ?? null;
     setData((d) => {
       const matrix = { ...d.matrix };
       if (next) matrix[key] = next;
@@ -48,6 +54,35 @@ export default function AttendanceSheet() {
       reload();
     }
   };
+
+  const cycle = (s, m) => {
+    const cur = data.matrix[`${s.id}:${m.id}`];
+    // An old 지각·온라인 goes on as if it were 출석.
+    const at = CYCLE.indexOf(cur === 'late' || cur === 'online' ? 'present' : cur);
+    save(s, m, CYCLE[(at + 1) % CYCLE.length] ?? null);
+  };
+
+  /** Ticks or clears the 예배 ('worship') or 셀 모임 ('meeting') box. */
+  const toggle = (s, m, part) => {
+    const cur = data.matrix[`${s.id}:${m.id}`];
+    const worship = WORSHIP.has(cur) !== (part === 'worship');
+    const meeting = MEETING.has(cur) !== (part === 'meeting');
+    save(s, m, statusOf(worship, meeting));
+  };
+
+  // 셀 by 셀, each in its own band of colour, as on a paper roster.
+  const band = useMemo(() => {
+    const out = new Map();
+    let i = -1;
+    let prev;
+    for (const m of members) {
+      if (m.cell_id !== prev || i < 0) i++;
+      prev = m.cell_id;
+      out.set(m.id, i % 2);
+    }
+    return out;
+  }, [members]);
+  const ticks = (s, set) => members.filter((m) => set.has(data.matrix[`${s.id}:${m.id}`])).length;
 
   const exportCsv = () => {
     const rows = [
@@ -66,7 +101,11 @@ export default function AttendanceSheet() {
       <PageHeader
         back={`${base}/attendance`}
         title="출석 시트"
-        sub={`칸을 누르면 출석 → 출석+${cellLabel} → ${cellLabel} 모임만 → 결석 순으로 바뀌어요.`}
+        sub={
+          view === 'check'
+            ? `예배와 ${cellLabel} 모임을 따로 체크해요. 둘 다 체크하면 출석+${cellLabel}이에요.`
+            : `칸을 누르면 출석 → 출석+${cellLabel} → ${cellLabel} 모임만 → 결석 순으로 바뀌어요.`
+        }
         actions={
           data && (
             <Button size="sm" variant="secondary" icon={Download} onClick={exportCsv}>
@@ -86,14 +125,24 @@ export default function AttendanceSheet() {
             { value: 26, label: '6개월' },
           ]}
         />
-        <div className="stat-chips">
-          {STATUS_ORDER.map((k) => [k, STATUS[k]]).map(([k, v]) => (
-            <span key={k} className="stat-chip">
-              <span className="dot" style={{ background: v.color }} />
-              {statusLabel(k, cellLabel)}
-            </span>
-          ))}
-        </div>
+        <Segmented
+          value={view}
+          onChange={setView}
+          options={[
+            { value: 'check', label: '체크박스' },
+            { value: 'color', label: '색' },
+          ]}
+        />
+        {view === 'color' && (
+          <div className="stat-chips">
+            {STATUS_ORDER.map((k) => [k, STATUS[k]]).map(([k, v]) => (
+              <span key={k} className="stat-chip">
+                <span className="dot" style={{ background: v.color }} />
+                {statusLabel(k, cellLabel)}
+              </span>
+            ))}
+          </div>
+        )}
       </div>
       <ErrorBox error={error} onRetry={reload} />
       {!data ? (
@@ -105,6 +154,74 @@ export default function AttendanceSheet() {
             예배 만들기
           </Link>
         </p>
+      ) : view === 'check' ? (
+        <div className="table-wrap">
+          <table className="table sheet-check">
+            <thead>
+              <tr>
+                <th className="sticky-col" rowSpan={2}>
+                  이름
+                </th>
+                {groupLabel && <th rowSpan={2}>{groupLabel}</th>}
+                <th rowSpan={2}>{cellLabel}</th>
+                {data.services.map((s) => (
+                  <th key={s.id} colSpan={2} className="center svc" title={s.title}>
+                    {fmtShort(s.date)} <span style={{ fontWeight: 500 }}>{s.title.slice(0, 6)}</span>
+                  </th>
+                ))}
+                <th className="center" rowSpan={2}>
+                  출석
+                </th>
+                <th className="center" rowSpan={2}>
+                  {cellLabel}
+                </th>
+              </tr>
+              <tr>
+                {data.services.map((s) => [
+                  <th key={`${s.id}w`} className="center sub svc">
+                    예배
+                    <b>{ticks(s, WORSHIP)}</b>
+                  </th>,
+                  <th key={`${s.id}m`} className="center sub">
+                    {cellLabel}
+                    <b>{ticks(s, MEETING)}</b>
+                  </th>,
+                ])}
+              </tr>
+            </thead>
+            <tbody>
+              {members.map((m) => {
+                const sts = data.services.map((s) => data.matrix[`${s.id}:${m.id}`]);
+                return (
+                  <tr key={m.id} className={band.get(m.id) ? 'band' : ''}>
+                    <td className="sticky-col">{m.name}</td>
+                    {groupLabel && <td className="muted small">{groupName.get(m.cell_id) || '-'}</td>}
+                    <td className="muted small">{cellName.get(m.cell_id) || '-'}</td>
+                    {data.services.map((s, i) => {
+                      const st = sts[i];
+                      const box = (part, on, label) => (
+                        <td key={part} className={`boxcell ${part === 'worship' ? 'svc' : ''}`}>
+                          <button
+                            className={`tick ${part} ${on ? 'on' : ''}`}
+                            disabled={!editable(m)}
+                            onClick={() => toggle(s, m, part)}
+                            aria-pressed={on}
+                            aria-label={`${m.name} ${s.date} ${label}`}
+                          >
+                            {on && <Check size={14} strokeWidth={3.5} />}
+                          </button>
+                        </td>
+                      );
+                      return [box('worship', WORSHIP.has(st), '예배'), box('meeting', MEETING.has(st), `${cellLabel} 모임`)];
+                    })}
+                    <td className="center strong num">{sts.filter((st) => WORSHIP.has(st)).length}</td>
+                    <td className="center strong num">{sts.filter((st) => MEETING.has(st)).length}</td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
       ) : (
         <div className="table-wrap">
           <table className="table">

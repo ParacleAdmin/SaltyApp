@@ -2030,6 +2030,65 @@ a.list-item:hover {
   color: #fff;
   background: var(--line-2);
 }
+/* 출석 시트, 체크박스 보기 */
+.sheet-check th,
+.sheet-check td {
+  padding: 6px 8px;
+}
+.sheet-check thead tr:first-child th {
+  height: 34px;
+  box-sizing: border-box;
+}
+.sheet-check thead tr:nth-child(2) th {
+  top: 34px;
+}
+.sheet-check th.sub {
+  font-weight: 600;
+  font-size: 11px;
+}
+.sheet-check th.sub b {
+  display: block;
+  font-size: 13px;
+  color: var(--text);
+}
+.sheet-check .svc {
+  border-left: 1px solid var(--line);
+}
+.sheet-check td.boxcell {
+  text-align: center;
+  padding: 4px 6px;
+}
+.sheet-check tr.band td {
+  background: #f6f8e9;
+}
+.sheet-check tr.band td.sticky-col {
+  background: #f6f8e9;
+}
+.tick {
+  width: 22px;
+  height: 22px;
+  border-radius: 5px;
+  border: 1.5px solid #b9c2cc;
+  background: var(--surface);
+  color: #fff;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  cursor: pointer;
+}
+.tick.worship.on {
+  background: var(--st-present);
+  border-color: var(--st-present);
+}
+.tick.meeting.on {
+  background: var(--st-cell);
+  border-color: var(--st-cell);
+}
+.tick:disabled {
+  cursor: default;
+  opacity: 0.6;
+}
 .mark:disabled {
   cursor: default;
 }
