@@ -267,7 +267,6 @@ function QtEditor({ date: firstDate, qt: firstQt, onClose, onSaved, onMove }) {
   const [error, setError] = useState(null);
   const set = (k) => (e) => setForm({ ...form, [k]: e.target.value });
   const dirty = JSON.stringify([form, images]) !== JSON.stringify([formOf(qt), qt?.images || []]);
-  const toNext = useRef(false); // set by 저장하고 다음 날
   /** Saves this day and stays on it (the window stays open). */
   const save = async () => {
     const saved = await api(`${base}/qts/date/${date}`, { method: 'PUT', body: { ...form, images } });
@@ -289,13 +288,10 @@ function QtEditor({ date: firstDate, qt: firstQt, onClose, onSaved, onMove }) {
   };
   const submit = async (e) => {
     e.preventDefault();
-    const thenNext = toNext.current;
-    toNext.current = false;
     setBusy(true);
     setError(null);
     try {
       await save();
-      if (thenNext) await go(1);
     } catch (err) {
       setError(err);
     } finally {
@@ -367,11 +363,8 @@ function QtEditor({ date: firstDate, qt: firstQt, onClose, onSaved, onMove }) {
               삭제
             </Button>
           )}
-          <Button type="submit" variant="secondary" loading={busy} disabled={uploading || moving}>
+          <Button type="submit" block loading={busy} disabled={uploading || moving}>
             저장
-          </Button>
-          <Button type="submit" block disabled={busy || uploading || moving} onClick={() => (toNext.current = true)}>
-            저장하고 다음 날 →
           </Button>
         </div>
       </form>
