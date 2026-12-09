@@ -57,7 +57,7 @@ export async function seedDemo() {
     }
 
     const names = [
-      ['김사랑', '사역자', null, '010-1000-0001', adminId],
+      ['김사랑', '교역자', null, '010-1000-0001', adminId],
       ['이믿음', '리더', 0, '010-1000-0002', leaderId],
       ['박소망', '청년', 0, '010-1000-0003', memberId],
       ['최은혜', '리더', 1],

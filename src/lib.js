@@ -329,3 +329,18 @@ export function hasText(text, word) {
   const w = String(word ?? '').trim().toLowerCase();
   return !w || String(text ?? '').toLowerCase().includes(w);
 }
+
+/** 권한 in a community: memberships.role → its name and badge tone. */
+export const ROLES = {
+  admin: { label: '관리자', tone: 'blue' },
+  pastor: { label: '교역자', tone: 'purple' },
+  member: { label: '구성원', tone: 'gray' },
+};
+export const roleOf = (role) => ROLES[role] || ROLES.member;
+
+/** How someone shows in a community: 관리자, 교역자, 셀 리더 or 구성원. */
+export function meLabel(me, cellLabel) {
+  if (me.isAdmin) return '관리자';
+  if (me.isPastor) return '교역자';
+  return me.isLeader ? `${cellLabel} 리더` : '구성원';
+}

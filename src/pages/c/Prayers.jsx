@@ -10,7 +10,7 @@ const scopesOf = (cellLabel) => [
   { value: 'all', label: '공동체 전체', tone: 'blue' },
   { value: 'cell', label: `우리 ${cellLabel}`, tone: 'green', needCell: true },
   { value: 'leader', label: `${cellLabel} 리더만`, tone: 'orange', needCell: true },
-  { value: 'pastor', label: '사역자(관리자)만', tone: 'purple' },
+  { value: 'pastor', label: '교역자만', tone: 'purple' },
 ];
 
 export default function Prayers() {
@@ -107,7 +107,7 @@ export default function Prayers() {
 
 /**
  * 기도제목 for someone on the 명부, written by their leader (from 출석). It belongs to that person's 셀;
- * it starts as 셀 리더만 when they have a 셀, else 사역자만.
+ * it starts as 셀 리더만 when they have a 셀, else 교역자만.
  */
 export function MemberPrayerModal({ member, onClose }) {
   const { base, cellLabel } = useCommunity();

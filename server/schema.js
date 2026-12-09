@@ -386,6 +386,11 @@ export async function migrate(q) {
     await q.run('UPDATE communities SET units = NULL WHERE id = ?', c.id);
   }
   await q.run('CREATE UNIQUE INDEX IF NOT EXISTS idx_services_repeat ON services(repeat_id, date)');
+  // The 역할 사역자 became 교역자 (as supabase/migrations/20261226000000_pastor.sql).
+  await q.run("UPDATE members SET position = '교역자' WHERE position = '사역자'");
+  await q.run(
+    "UPDATE communities SET positions = replace(positions, '\"사역자\"', '\"교역자\"') WHERE positions IS NOT NULL AND positions NOT LIKE '%\"교역자\"%'",
+  );
   // Demo data seeded before usernames existed.
   for (const a of DEMO_ACCOUNTS) {
     if (await q.get('SELECT 1 AS x FROM users WHERE username = ?', a.username)) continue;

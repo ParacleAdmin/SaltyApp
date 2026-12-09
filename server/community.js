@@ -96,7 +96,7 @@ publicCommunityRouter.post('/communities', requireAuth, async (req, res) => {
   const church = str(req.body.church_name, 60);
   const kind = KINDS.includes(req.body.kind) ? req.body.kind : '기타';
   const cellLabel = str(req.body.cell_label, 12) || (['교육부', '중고등부'].includes(kind) ? '반' : '셀');
-  const myPosition = str(req.body.position, 20) || '사역자';
+  const myPosition = str(req.body.position, 20) || '교역자';
   const id = await tx(async () => {
     const { id: cid } = await q.run(
       'INSERT INTO communities (name, church_name, kind, cell_label, invite_code, created_by) VALUES (?, ?, ?, ?, ?, ?)',
@@ -220,6 +220,7 @@ communityRouter.get('/', async (req, res) => {
     me: {
       role: req.mem.role,
       isAdmin: req.isAdmin,
+      isPastor: req.isPastor,
       isLeader: req.isLeader,
       member: req.myMember,
       cellId: req.myCellId,
@@ -251,9 +252,9 @@ communityRouter.patch('/', requireAdmin, async (req, res) => {
   res.json(await q.get('SELECT * FROM communities WHERE id = ?', req.c.id));
 });
 
-/* ---------- 역할: the roles members get on 명부 (사역자, 교사 …), set by admins ---------- */
+/* ---------- 역할: the roles members get on 명부 (교역자, 교사 …), set by admins ---------- */
 
-const DEFAULT_POSITIONS = ['사역자', '교사', '임원', '리더', '청년', '학생', '어린이', '새가족'];
+const DEFAULT_POSITIONS = ['교역자', '교사', '임원', '리더', '청년', '학생', '어린이', '새가족'];
 
 /** The community's 역할 list. */
 export function positionsOf(c) {
@@ -485,7 +486,7 @@ communityRouter.get('/users', requireAdmin, async (req, res) => {
       `SELECT u.id, u.name, u.email, u.phone, ms.role, ms.member_id, ms.joined_at, m.name AS member_name
        FROM memberships ms JOIN users u ON u.id = ms.user_id
        LEFT JOIN members m ON m.id = ms.member_id
-       WHERE ms.community_id = ? ORDER BY ms.role = 'admin' DESC, u.name`,
+       WHERE ms.community_id = ? ORDER BY ms.role = 'admin' DESC, ms.role = 'pastor' DESC, u.name`,
       req.c.id,
     ),
   );
@@ -496,7 +497,7 @@ communityRouter.patch('/users/:uid', requireAdmin, async (req, res) => {
   const ms = await q.get('SELECT * FROM memberships WHERE community_id = ? AND user_id = ?', req.c.id, uid);
   if (!ms) fail(404, '구성원을 찾을 수 없어요.');
   if (req.body.role !== undefined) {
-    const role = req.body.role === 'admin' ? 'admin' : 'member';
+    const role = ['admin', 'pastor'].includes(req.body.role) ? req.body.role : 'member';
     if (ms.role === 'admin' && role !== 'admin') {
       const admins = (await q.get("SELECT COUNT(*) n FROM memberships WHERE community_id = ? AND role = 'admin'", req.c.id)).n;
       if (admins <= 1) fail(400, '관리자가 최소 한 명은 있어야 해요.');

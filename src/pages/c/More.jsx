@@ -3,6 +3,7 @@ import { ChevronRight, LogOut, Plus, UserRound } from 'lucide-react';
 import { useAuth } from '../../auth.jsx';
 import { navItems, useCommunity } from '../../components/CommunityLayout.jsx';
 import { Avatar, PageHeader } from '../../components/ui.jsx';
+import { meLabel } from '../../lib.js';
 
 export default function More() {
   const ctx = useCommunity();
@@ -20,7 +21,7 @@ export default function More() {
         <div className="grow">
           <p className="strong">{user.name}</p>
           <p className="muted small">
-            {ctx.me.isAdmin ? '관리자' : ctx.me.isLeader ? `${ctx.cellLabel} 리더` : '구성원'} · {user.email}
+            {meLabel(ctx.me, ctx.cellLabel)} · {user.email}
           </p>
         </div>
         <ChevronRight size={18} color="var(--text-3)" />

@@ -4,7 +4,7 @@ import QRCode from 'qrcode';
 import { Copy, Hash, LogOut, Plus, QrCode, RefreshCw, Tag, Users } from 'lucide-react';
 import { useAuth } from '../../auth.jsx';
 import { useCommunity } from '../../components/CommunityLayout.jsx';
-import { api, appUrl, copyText, josa, useApi } from '../../lib.js';
+import { api, appUrl, copyText, josa, roleOf, useApi } from '../../lib.js';
 import { Avatar, Badge, Button, ErrorBox, Field, Modal, PageHeader, confirmDialog, toast } from '../../components/ui.jsx';
 
 const KINDS = ['교육부', '중고등부', '청년부', '장년부', '찬양팀', '기타'];
@@ -27,7 +27,7 @@ export default function Settings() {
 
   return (
     <div className="page">
-      <PageHeader title="공동체 설정" sub={me.isAdmin ? '공동체 정보, 참여 방식, 사역팀·역할·태그를 관리해요.' : '이 공동체에서 나갈 수 있어요.'} />
+      <PageHeader title="공동체 설정" sub={me.isAdmin ? '공동체 정보, 참여 방식, 사역팀·역할·태그·권한을 관리해요.' : '이 공동체에서 나갈 수 있어요.'} />
       {me.isAdmin && (
         <>
           <InfoForm community={community} onSaved={() => (reload(), refresh())} />
@@ -224,7 +224,7 @@ const NAME_LISTS = {
     title: '역할',
     icon: Tag,
     help: '명부의 구성원 정보에서 고르는 역할이에요. 이름을 바꾸면 그 역할을 가진 사람도 함께 바뀌어요.',
-    example: '예) 사역자, 교사, 임원',
+    example: '예) 교역자, 교사, 임원',
     placeholder: '예) 임원',
   },
   tags: {
@@ -433,36 +433,52 @@ function InviteCard({ community, onChanged }) {
   );
 }
 
+/** 권한: who has more than 구성원 (관리자, 교역자); 권한 주기 picks anyone using the app. */
 function UsersCard({ me }) {
-  const { base, reload: reloadCommunity } = useCommunity();
+  const { base, cellLabel, reload: reloadCommunity } = useCommunity();
   const { data, error, reload } = useApi(`${base}/users`);
   const { data: members } = useApi(`${base}/members`);
   const [editing, setEditing] = useState(null);
+  const [picking, setPicking] = useState(false);
+  const staff = (data || []).filter((u) => u.role === 'admin' || u.role === 'pastor');
 
   return (
     <>
       <div className="section-title">
-        <h2>앱 사용자 · 권한 {data && <span className="muted">{data.length}명</span>}</h2>
+        <h2>권한 {data && <span className="muted">{staff.length}명</span>}</h2>
+        <Button size="sm" variant="secondary" icon={Plus} onClick={() => setPicking(true)} disabled={!data}>
+          권한 주기
+        </Button>
       </div>
       <ErrorBox error={error} onRetry={reload} />
       <div className="list">
-        {data?.map((u) => (
+        {staff.map((u) => (
           <button key={u.id} className="list-item" onClick={() => setEditing(u)}>
             <Avatar name={u.name} />
             <div className="grow">
               <div className="list-title">
                 {u.name} {u.id === me.id && <span className="muted small">(나)</span>}
               </div>
-              <div className="list-sub">
-                {u.email}
-                {u.member_name ? ` · 명부: ${u.member_name}` : ' · 명부 연결 안 됨'}
-              </div>
+              <div className="list-sub">{u.member_name ? `명부: ${u.member_name}` : '명부 연결 안 됨'}</div>
             </div>
-            <Badge tone={u.role === 'admin' ? 'blue' : 'gray'}>{u.role === 'admin' ? '관리자' : '구성원'}</Badge>
+            <Badge tone={roleOf(u.role).tone}>{roleOf(u.role).label}</Badge>
           </button>
         ))}
       </div>
-      <p className="muted small mt-8">셀 리더는 셀 관리에서 리더로 지정하면 자동으로 담당 셀의 출석을 체크할 수 있어요.</p>
+      <p className="muted small mt-8">
+        관리자는 모든 메뉴와 설정을, 교역자는 모든 {cellLabel}의 출석 체크·기도제목('교역자만' 포함)·연락처·가입 승인을 맡아요. {cellLabel} 리더와
+        조직도의 칸에 있는 사람은 자기 아래 {josa(cellLabel, '을/를')} 자동으로 맡아요. 앱을 쓰는 사람은 명부에서 볼 수 있어요.
+      </p>
+      {picking && (
+        <UserPicker
+          users={data || []}
+          onClose={() => setPicking(false)}
+          onPick={(u) => {
+            setPicking(false);
+            setEditing(u);
+          }}
+        />
+      )}
       {editing && (
         <UserModal
           user={editing}
@@ -476,6 +492,30 @@ function UsersCard({ me }) {
         />
       )}
     </>
+  );
+}
+
+/** Everyone using the app in the community, to give one of them a 권한. */
+function UserPicker({ users, onClose, onPick }) {
+  const [q, setQ] = useState('');
+  const list = users.filter((u) => !q || u.name.includes(q) || (u.member_name || '').includes(q));
+  return (
+    <Modal title="권한 주기" onClose={onClose}>
+      <input className="input mb-12" value={q} onChange={(e) => setQ(e.target.value)} placeholder="이름 검색" autoFocus />
+      <div className="list picker-list">
+        {list.map((u) => (
+          <button key={u.id} className="list-item" onClick={() => onPick(u)}>
+            <Avatar name={u.name} />
+            <div className="grow">
+              <div className="list-title">{u.name}</div>
+              <div className="list-sub">{u.member_name ? `명부: ${u.member_name}` : '명부 연결 안 됨'}</div>
+            </div>
+            <Badge tone={roleOf(u.role).tone}>{roleOf(u.role).label}</Badge>
+          </button>
+        ))}
+        {!list.length && <p className="muted small">앱을 쓰는 사람 중에 찾는 이름이 없어요.</p>}
+      </div>
+    </Modal>
   );
 }
 
@@ -513,10 +553,7 @@ function UserModal({ user, isSelf, members, onClose, onSaved }) {
       <p className="muted mb-16">{user.email}</p>
       <Field label="권한">
         <div className="chips">
-          {[
-            ['admin', '관리자'],
-            ['member', '구성원'],
-          ].map(([v, l]) => (
+          {['admin', 'pastor', 'member'].map((v) => [v, roleOf(v).label]).map(([v, l]) => (
             <button key={v} type="button" className={`chip ${role === v ? 'active' : ''}`} onClick={() => setRole(v)}>
               {l}
             </button>

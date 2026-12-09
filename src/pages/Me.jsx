@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { ChevronRight, KeyRound, LogOut, Plus, ShieldCheck } from 'lucide-react';
 import { homePath, useAuth } from '../auth.jsx';
-import { api, formatPhone, useApi } from '../lib.js';
+import { api, formatPhone, roleOf, useApi } from '../lib.js';
 import { changePassword, needsCurrentPassword } from '../account.js';
 import { Avatar, Badge, Button, ErrorBox, Field, Logo, Modal, PageHeader, confirmDialog, toast } from '../components/ui.jsx';
 import { BirthdayInput, GenderInput } from './Auth.jsx';
@@ -98,7 +98,7 @@ export default function Me() {
                 <div className="list-title">{c.name}</div>
                 <div className="list-sub">{c.church_name || c.kind}</div>
               </div>
-              <Badge tone={c.role === 'admin' ? 'blue' : 'gray'}>{c.role === 'admin' ? '관리자' : '구성원'}</Badge>
+              <Badge tone={roleOf(c.role).tone}>{roleOf(c.role).label}</Badge>
               <ChevronRight size={18} color="var(--text-3)" />
             </Link>
           ))}

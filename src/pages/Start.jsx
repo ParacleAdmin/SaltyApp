@@ -14,14 +14,14 @@ const KINDS = [
   { value: '기타', label: '기타', desc: '선교회 · 소모임', cell: '셀' },
 ];
 const CELL_LABELS = ['셀', '반', '목장', '구역', '조', '팀'];
-const POSITIONS = ['사역자', '교사', '임원', '리더'];
+const POSITIONS = ['교역자', '교사', '임원', '리더'];
 
 export default function Start() {
   const { user, communities, refresh } = useAuth();
   const navigate = useNavigate();
   const [mode, setMode] = useState(null); // 'create' | 'join'
   const [step, setStep] = useState(1);
-  const [form, setForm] = useState({ kind: '', church_name: '', name: '', cell_label: '셀', position: '사역자' });
+  const [form, setForm] = useState({ kind: '', church_name: '', name: '', cell_label: '셀', position: '교역자' });
   const [created, setCreated] = useState(null);
   const [code, setCode] = useState('');
   const [error, setError] = useState(null);
@@ -81,7 +81,7 @@ export default function Start() {
                 </span>
                 <span>
                   <h3>새 공동체 만들기</h3>
-                  <p>사역자·교사·임원이라면 공동체를 만들고 구성원을 초대하세요.</p>
+                  <p>교역자·교사·임원이라면 공동체를 만들고 구성원을 초대하세요.</p>
                 </span>
               </button>
               <button className="choice" onClick={() => setMode('join')}>

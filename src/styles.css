@@ -3965,3 +3965,9 @@ body.org-dragging {
   font-size: 12.5px;
   cursor: pointer;
 }
+
+/* 설정 · 권한 주기: the list of app users scrolls inside the window */
+.picker-list {
+  max-height: 55vh;
+  overflow-y: auto;
+}

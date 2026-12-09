@@ -5,8 +5,9 @@ import { settleRoles } from './roles.js';
 
 /**
  * Loads the community from :cid and the caller's membership.
- * Sets req.c, req.mem, req.isAdmin, req.myMember, req.myCellId, req.leaderCellIds, req.isLeader.
- * leaderCellIds are the 셀 the caller looks after (see managedCells), not only those they lead.
+ * Sets req.c, req.mem, req.isAdmin, req.isPastor, req.myMember, req.myCellId, req.leaderCellIds, req.isLeader.
+ * leaderCellIds are the 셀 the caller looks after (see managedCells), not only those they lead:
+ * every 셀 for 교역자 (권한 'pastor').
  */
 export async function loadCommunity(req, _res, next) {
   const cid = Number(req.params.cid);
@@ -18,9 +19,14 @@ export async function loadCommunity(req, _res, next) {
   req.c = c;
   req.mem = mem;
   req.isAdmin = mem.role === 'admin';
+  req.isPastor = mem.role === 'pastor';
   req.myMember = myMember;
   req.myCellId = myMember?.cell_id ?? null;
-  req.leaderCellIds = myMember ? await managedCells(c, myMember) : [];
+  req.leaderCellIds = req.isPastor
+    ? (await q.all('SELECT id FROM cells WHERE community_id = ? AND archived = 0', cid)).map((r) => r.id)
+    : myMember
+      ? await managedCells(c, myMember)
+      : [];
   req.isLeader = req.leaderCellIds.length > 0;
   // 반복 예배: today's services appear for whoever opens the community first.
   await makeDueServices(cid);
@@ -173,7 +179,7 @@ export async function orgTree(cid) {
 /** Where the caller stands: their 단계 number (1 is the top), Infinity for none. */
 async function myRank(req) {
   if (req._rank !== undefined) return req._rank;
-  let rank = Infinity;
+  let rank = req.isPastor ? 1 : Infinity; // 교역자 stand with the top 칸
   const m = req.myMember;
   if (m) {
     const mine = new Set((await q.all('SELECT unit_id FROM org_members WHERE member_id = ?', m.id)).map((r) => r.unit_id));
@@ -244,5 +250,5 @@ export function canSeePrayer(req, p) {
   if (p.scope === 'all') return true;
   if (p.scope === 'cell') return p.cell_id != null && (p.cell_id === req.myCellId || req.leaderCellIds.includes(p.cell_id));
   if (p.scope === 'leader') return p.cell_id != null && req.leaderCellIds.includes(p.cell_id);
-  return false; // 'pastor': admins only
+  return req.isPastor; // 'pastor': 교역자 (and admins)
 }

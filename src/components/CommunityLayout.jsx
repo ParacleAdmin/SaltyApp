@@ -22,11 +22,11 @@ import {
   Wallet,
 } from 'lucide-react';
 import { rememberCommunity, useAuth } from '../auth.jsx';
-import { useApi } from '../lib.js';
+import { meLabel, useApi } from '../lib.js';
 import { ErrorBox, Loading, Logo } from './ui.jsx';
 
 const CommunityCtx = createContext(null);
-/** { community, me: {role, isAdmin, isLeader, member, cellId, leaderCellIds}, counts, base, cellLabel, reload } */
+/** { community, me: {role, isAdmin, isPastor, isLeader, member, cellId, leaderCellIds}, counts, base, cellLabel, reload } */
 export const useCommunity = () => useContext(CommunityCtx);
 
 export function navItems(ctx) {
@@ -151,7 +151,7 @@ export default function CommunityLayout() {
             <UserRound size={18} />
             <span>
               {user.name}
-              <small>{data.me.isAdmin ? '관리자' : data.me.isLeader ? `${ctx.cellLabel} 리더` : '구성원'}</small>
+              <small>{meLabel(data.me, ctx.cellLabel)}</small>
             </span>
           </Link>
         </aside>
