@@ -7,8 +7,8 @@ import { api, appUrl, ATTENDED, copyText, fmtDate, STATUS, STATUS_ORDER, statusC
 import { Button, ErrorBox, IconButton, Loading, Modal, PageHeader, confirmDialog, toast } from '../../components/ui.jsx';
 import { ServiceModal } from './Attendance.jsx';
 
-// A tap: 출석 ↔ 결석 (any other status goes to 결석). A long press picks 출석+셀 or 셀 모임만.
-const NEXT = { undefined: 'present', present: 'absent', absent: 'present', both: 'absent', late: 'absent', online: 'absent', cell: 'absent' };
+// A tap: 출석 → 출석+셀 → 결석 → 출석 … (an old 지각·온라인 goes on as 출석). A long press also picks 셀 모임만.
+const NEXT = { undefined: 'present', present: 'both', both: 'absent', absent: 'present', late: 'both', online: 'both', cell: 'absent' };
 
 export default function ServiceCheck() {
   const { sid } = useParams();
@@ -200,7 +200,7 @@ export default function ServiceCheck() {
       </div>
 
       <p className="muted small mb-12">
-        이름을 누르면 출석 ↔ 결석, 길게 누르면 출석+{cellLabel} · {cellLabel} 모임만을 고를 수 있어요.
+        이름을 누를 때마다 출석 → 출석+{cellLabel} → 결석 순으로 바뀌고, 길게 누르면 {cellLabel} 모임만도 고를 수 있어요.
       </p>
 
       {!data.members.length && <p className="muted">명부에 등록된 구성원이 없어요. 명부에서 먼저 구성원을 추가해 주세요.</p>}
