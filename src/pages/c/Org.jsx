@@ -84,6 +84,14 @@ export default function Org() {
   const [drag, setDrag] = useState(null); // { src: { kind, id, key }, label, x, y }
   const [over, setOver] = useState(null); // { key, id, zone: 'inside' | 'before' | 'after' }
   const targetAt = (src, x, y) => {
+    if (src.kind === 'person') {
+      const box = document.elementFromPoint(x, y)?.closest('[data-pdrop]');
+      const key = box?.dataset.pdrop;
+      if (!key || key === src.from) return null;
+      if (key[0] === 'c' && !me.can.cells.edit) return null;
+      if (key[0] === 't' && !me.isAdmin) return null;
+      return { key, id: Number(key.slice(1)), zone: 'inside' };
+    }
     const el = document.elementFromPoint(x, y)?.closest('[data-drop]');
     if (!el) return null;
     const key = el.dataset.drop;
@@ -138,8 +146,18 @@ export default function Org() {
       document.body.classList.remove('org-dragging');
       setDrag(null);
       setOver(null);
+      if (started) {
+        // The click that ends a drag does not open the box it ends on.
+        const stop = (ce) => {
+          ce.stopPropagation();
+          ce.preventDefault();
+        };
+        window.addEventListener('click', stop, { capture: true, once: true });
+        setTimeout(() => window.removeEventListener('click', stop, { capture: true }), 0);
+      }
       if (started && ev.type === 'pointerup') {
-        if (target) dropOn(src, target);
+        if (src.kind === 'person') target && dropPerson(src, target);
+        else if (target) dropOn(src, target);
         else dropFree(src, ev.clientX, ev.clientY, off);
       }
     };
@@ -235,6 +253,96 @@ export default function Org() {
       toast(err.message, 'error');
     }
   };
+  /*
+   * One person dragged by their name onto a 칸, 셀 or 사역팀 box. Onto the same kind of box they came
+   * from, they move (out of the old, into the new, keeping their 직책); onto another kind they are
+   * added and stay where they were, as a 칸, a 셀 and a 사역팀 are apart. Someone has one 셀, so onto
+   * a 셀 they always move. A 셀장 or 팀장 is changed by opening their box instead.
+   */
+  const dropPerson = async (src, t) => {
+    const mid = src.id;
+    const all = members || [];
+    const m = all.find((x) => x.id === mid);
+    if (!m) return;
+    const kind = t.key[0];
+    const same = src.from?.[0] === kind;
+    const fromId = src.from ? Number(src.from.slice(1)) : null;
+    const putUnit = (id, people) => api(`${base}/org/units/${id}/members`, { method: 'PUT', body: { members: people } });
+    const inTeam = (x, tid) => (x.team_ids || []).includes(tid);
+    const titleIn = (x, tid) => (x.team_titles || []).find((y) => y.team_id === tid)?.title || '';
+    let done;
+    try {
+      if (kind === 'u') {
+        const tu = unitById.get(t.id);
+        if (!tu) return;
+        const there = tu.people.some((x) => x.member_id === mid);
+        if (there && !same) return toast(`${m.name}님은 이미 ${tu.name}에 있어요`);
+        let title = '';
+        if (same) {
+          const fu = unitById.get(fromId);
+          title = fu?.people.find((x) => x.member_id === mid)?.title || '';
+          if (fu)
+            await putUnit(
+              fu.id,
+              fu.people.filter((x) => x.member_id !== mid).map((x) => ({ member_id: x.member_id, title: x.title || '' })),
+            );
+        }
+        if (!there) await putUnit(tu.id, [...tu.people.map((x) => ({ member_id: x.member_id, title: x.title || '' })), { member_id: mid, title }]);
+        done = same ? `${m.name}님을 ${tu.name}(으)로 옮겼어요` : `${m.name}님을 ${tu.name}에 넣었어요`;
+      } else if (kind === 'c') {
+        const tc = (cells || []).find((c) => c.id === t.id);
+        if (!tc) return;
+        if (m.cell_id === tc.id) return toast(`${m.name}님은 이미 ${tc.name}에 있어요`);
+        const old = m.cell_id ? (cells || []).find((c) => c.id === m.cell_id) : null;
+        if (old?.leader_member_id === mid) return toast(`${cellLabel}장은 ${old.name}을 눌러서 바꿔 주세요`);
+        if (old) {
+          const rest = all.filter((x) => x.cell_id === old.id && x.id !== mid);
+          await api(`${base}/cells/${old.id}/members`, {
+            method: 'PUT',
+            body: { member_ids: rest.map((x) => x.id), deputy_ids: rest.filter((x) => x.deputy).map((x) => x.id) },
+          });
+        }
+        const ids = all.filter((x) => x.cell_id === tc.id).map((x) => x.id);
+        await api(`${base}/cells/${tc.id}/members`, { method: 'PUT', body: { member_ids: [...ids, mid] } });
+        done = `${m.name}님을 ${tc.name}(으)로 옮겼어요`;
+      } else if (kind === 't') {
+        const tt = (teams || []).find((x) => x.id === t.id);
+        if (!tt) return;
+        if (inTeam(m, tt.id)) return toast(`${m.name}님은 이미 ${tt.name}에 있어요`);
+        let title = '';
+        if (same) {
+          const ft = (teams || []).find((x) => x.id === fromId);
+          if (ft?.leader_member_id === mid) return toast(`팀장은 ${ft.name}을 눌러서 바꿔 주세요`);
+          title = titleIn(m, fromId);
+          if (ft)
+            await api(`${base}/teams/${ft.id}/members`, {
+              method: 'PUT',
+              body: { member_ids: all.filter((x) => inTeam(x, ft.id) && x.id !== mid).map((x) => x.id) },
+            });
+        }
+        const keep = [...all.filter((x) => inTeam(x, tt.id)).map((x) => x.id), mid];
+        const titles = Object.fromEntries(keep.map((id) => [id, id === mid ? title : titleIn(all.find((x) => x.id === id) || {}, tt.id)]));
+        await api(`${base}/teams/${tt.id}/members`, { method: 'PUT', body: { member_ids: keep, titles } });
+        done = same ? `${m.name}님을 ${tt.name}(으)로 옮겼어요` : `${m.name}님을 ${tt.name}에 넣었어요`;
+      }
+      toast(done);
+    } catch (err) {
+      toast(err.message, 'error');
+    }
+    refresh();
+    reloadMembers();
+    reloadCells();
+    reloadTeams();
+  };
+  /** What a name needs to be dragged: from is the box it sits in (u1, c2, t3) or null. */
+  const personDrag = (p, from) =>
+    canEdit
+      ? {
+          className: 'org-person',
+          title: '끌어서 다른 칸·셀·팀으로 옮기기',
+          onPointerDown: startDrag({ kind: 'person', id: p.id, from, key: `p${from}-${p.id}` }, p.name),
+        }
+      : {};
   // The classes a box gets while something is dragged: the one dragged, and where it would land.
   const dragCls = (key) => [drag?.src.key === key ? 'dragging' : '', over && over.key === key ? `drop-${over.zone}` : ''].join(' ');
   const grip = (src, label) =>
@@ -265,7 +373,15 @@ export default function Org() {
   const linked = new Set(units.map((u) => u.group_id).filter(Boolean));
   const cellItem = (c) => ({
     key: `c${c.id}`,
-    box: <CellBox cell={c} members={members || []} onOpen={me.can.cells.edit ? () => setEditingCell(c) : null} />,
+    box: (
+      <CellBox
+        cell={c}
+        members={members || []}
+        onOpen={me.can.cells.edit ? () => setEditingCell(c) : null}
+        personDrag={personDrag}
+        className={dragCls(`c${c.id}`)}
+      />
+    ),
     children: [],
   });
   const cellsOf = (gid) => (cells || []).filter((c) => (gid === null ? !c.group_id : c.group_id === gid));
@@ -273,7 +389,7 @@ export default function Org() {
   const inCell = new Set((cells || []).map((c) => c.id));
   const looseOf = (gid) => {
     const list = (members || []).filter((m) => m.group_id === gid && !inCell.has(m.cell_id));
-    return list.length ? [{ key: `go${gid}`, box: <LooseBox title={`${cellLabel} 미배정`} people={list} />, children: [] }] : [];
+    return list.length ? [{ key: `go${gid}`, box: <LooseBox title={`${cellLabel} 미배정`} people={list} personDrag={personDrag} />, children: [] }] : [];
   };
   const groupKids = (gid) => [...cellsOf(gid).map(cellItem), ...looseOf(gid)];
   // 교구·셀 not held by a 칸, under one box where the admin put them.
@@ -319,7 +435,15 @@ export default function Org() {
     box: <AutoBox title="사역팀" sub={`${(teams || []).length}개 팀`} grip={grip({ kind: 'teams', key: 'teams' }, '사역팀')} className={dragCls('teams')} />,
     children: (teams || []).map((t) => ({
       key: `t${t.id}`,
-      box: <TeamBox team={t} members={members || []} onOpen={me.isAdmin ? () => setEditingTeam(t) : null} />,
+      box: (
+        <TeamBox
+          team={t}
+          members={members || []}
+          onOpen={me.isAdmin ? () => setEditingTeam(t) : null}
+          personDrag={personDrag}
+          className={dragCls(`t${t.id}`)}
+        />
+      ),
       children: [],
     })),
   });
@@ -331,6 +455,7 @@ export default function Org() {
         <div
           className={`org-card ${canEdit ? 'org-clickable' : ''} ${dragCls(`u${u.id}`)}`}
           data-drop={`u${u.id}`}
+          data-pdrop={`u${u.id}`}
           role={canEdit ? 'button' : undefined}
           tabIndex={canEdit ? 0 : undefined}
           title={canEdit ? '눌러서 이름·사람·직책 정하기' : undefined}
@@ -341,7 +466,7 @@ export default function Org() {
           <p className="org-card-title">{u.name}</p>
           <div className="org-people">
             {u.people.map((p) => (
-              <span key={p.member_id}>
+              <span key={p.member_id} {...personDrag({ id: p.member_id, name: p.name }, `u${u.id}`)}>
                 {p.title && <b>{p.title} </b>}
                 {p.name}
               </span>
@@ -370,7 +495,7 @@ export default function Org() {
         title="조직도"
         sub={
           canEdit
-            ? '칸을 누르면 사람과 직책을 정해요. ⠿ 손잡이를 끌어 칸 가운데에 놓으면 그 아래로, 왼쪽·오른쪽 끝에 놓으면 옆으로 들어가고, 빈 곳에 놓으면 그 자리에 놓여요.'
+            ? '칸을 누르면 사람과 직책을 정해요. ⠿ 손잡이를 끌어 칸 가운데에 놓으면 그 아래로, 왼쪽·오른쪽 끝에 놓으면 옆으로 들어가고, 빈 곳에 놓으면 그 자리에 놓여요. 이름을 끌어 다른 칸·셀·팀에 놓으면 그 사람만 옮겨요.'
             : '칸에 있는 사람과 직책이에요.'
         }
         actions={
@@ -394,7 +519,7 @@ export default function Org() {
       ) : (
         <>
           {/* While dragging, a bar floats near the top: dropped there a box goes back to its own place. */}
-          {drag && (
+          {drag && drag.src.kind !== 'person' && (
             <div className={`org-topdrop ${over?.key === 'top' ? 'on' : ''}`} data-drop="top">
               {drag.src.kind === 'group'
                 ? `여기에 놓으면 ${josa(groupLabel || '', '과/와')} 칸의 연결을 풀어요`
@@ -433,7 +558,16 @@ export default function Org() {
             </div>
           </div>
           {!units.length && canEdit && <p className="muted small mt-8">칸 만들기로 회장단, 총무단 같은 칸을 만들어 보세요.</p>}
-          {members && cells && teams && <Unplaced members={members} cells={cells} groups={groupLabel ? groups || [] : []} cellLabel={cellLabel} groupLabel={groupLabel} />}
+          {members && cells && teams && (
+            <Unplaced
+              members={members}
+              cells={cells}
+              groups={groupLabel ? groups || [] : []}
+              cellLabel={cellLabel}
+              groupLabel={groupLabel}
+              personDrag={personDrag}
+            />
+          )}
         </>
       )}
       {me.isAdmin && <AccessCard key={JSON.stringify(community.access?.menus)} units={units} />}
@@ -603,7 +737,7 @@ function AutoBox({ title, sub, grip, className = '' }) {
  * Everyone in no 교구 and no 셀, at the bottom: a 칸 or a 사역팀 alone does not count, so someone
  * only in a 사역팀 shows here too. One who leads a 셀 counts as in it.
  */
-function Unplaced({ members, cells, groups, cellLabel, groupLabel }) {
+function Unplaced({ members, cells, groups, cellLabel, groupLabel, personDrag }) {
   const inCell = new Set(cells.map((c) => c.id));
   const leads = new Set(cells.map((c) => c.leader_member_id).filter(Boolean));
   const inGroup = new Set(groups.map((g) => g.id));
@@ -618,28 +752,36 @@ function Unplaced({ members, cells, groups, cellLabel, groupLabel }) {
       <p className="muted small mt-4">어느 {where}에도 들어 있지 않은 사람이에요. 사역팀이나 칸에만 있는 사람도 여기에 보여요.</p>
       <div className="org-unplaced">
         <div className="org-card org-auto org-unplaced-box">
-          <div className="org-people">{left.map((m) => m.name).join(', ')}</div>
+          <div className="org-people">
+            {left.map((m) => (
+              <span key={m.id} {...personDrag(m, null)}>
+                {m.name}
+              </span>
+            ))}
+          </div>
         </div>
       </div>
     </div>
   );
 }
 
-function LooseBox({ title, people }) {
+function LooseBox({ title, people, personDrag }) {
   return (
     <div className="org-card org-auto org-leaf org-loose">
       <p className="org-card-title">{title}</p>
       <p className="muted small">{people.length}명</p>
       <div className="org-people">
         {people.map((m) => (
-          <span key={m.id}>{m.name}</span>
+          <span key={m.id} {...personDrag(m, null)}>
+            {m.name}
+          </span>
         ))}
       </div>
     </div>
   );
 }
 
-function CellBox({ cell, members, onOpen }) {
+function CellBox({ cell, members, onOpen, personDrag, className = '' }) {
   const { cellLabel } = useCommunity();
   // The 셀장 and 부셀장 on their own coloured lines; the rest of the 셀원 below.
   const mine = members.filter((m) => m.cell_id === cell.id && m.id !== cell.leader_member_id);
@@ -647,7 +789,8 @@ function CellBox({ cell, members, onOpen }) {
   const people = mine.filter((m) => !m.deputy);
   return (
     <div
-      className={`org-card org-auto org-leaf ${onOpen ? 'org-clickable' : ''}`}
+      className={`org-card org-auto org-leaf ${onOpen ? 'org-clickable' : ''} ${className}`}
+      data-pdrop={`c${cell.id}`}
       role={onOpen ? 'button' : undefined}
       tabIndex={onOpen ? 0 : undefined}
       title={onOpen ? `눌러서 구성원과 ${cellLabel}장·부${cellLabel}장 정하기` : undefined}
@@ -663,18 +806,26 @@ function CellBox({ cell, members, onOpen }) {
         <p className="muted small">{cellLabel}장 미지정</p>
       )}
       {deputies.map((m) => (
-        <p key={m.id} className="org-role org-role-deputy" title={`부${cellLabel}장`}>
+        <p key={m.id} {...personDrag(m, `c${cell.id}`)} className={`org-role org-role-deputy ${personDrag(m, '').className || ''}`}>
           {m.name}
         </p>
       ))}
       <div className="org-people">
-        {people.length ? people.map((m) => <span key={m.id}>{m.name}</span>) : <span className="muted">{deputies.length ? '' : '구성원 없음'}</span>}
+        {people.length ? (
+          people.map((m) => (
+            <span key={m.id} {...personDrag(m, `c${cell.id}`)}>
+              {m.name}
+            </span>
+          ))
+        ) : (
+          <span className="muted">{deputies.length ? '' : '구성원 없음'}</span>
+        )}
       </div>
     </div>
   );
 }
 
-function TeamBox({ team, members, onOpen }) {
+function TeamBox({ team, members, onOpen, personDrag, className = '' }) {
   const titleOf = (m) => (m.team_titles || []).find((x) => x.team_id === team.id)?.title || '';
   // 직책 holders first, then the rest by name.
   const people = members
@@ -682,7 +833,8 @@ function TeamBox({ team, members, onOpen }) {
     .sort((a, b) => (titleOf(a) ? 0 : 1) - (titleOf(b) ? 0 : 1));
   return (
     <div
-      className={`org-card org-auto org-leaf ${onOpen ? 'org-clickable' : ''}`}
+      className={`org-card org-auto org-leaf ${onOpen ? 'org-clickable' : ''} ${className}`}
+      data-pdrop={`t${team.id}`}
       role={onOpen ? 'button' : undefined}
       tabIndex={onOpen ? 0 : undefined}
       title={onOpen ? '눌러서 팀원·팀장·직책 정하기' : undefined}
@@ -700,7 +852,7 @@ function TeamBox({ team, members, onOpen }) {
       <div className="org-people">
         {people.length ? (
           people.map((m) => (
-            <span key={m.id}>
+            <span key={m.id} {...personDrag(m, `t${team.id}`)}>
               {titleOf(m) && <b>{titleOf(m)} </b>}
               {m.name}
             </span>

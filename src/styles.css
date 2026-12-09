@@ -3387,6 +3387,19 @@ body.org-dragging {
 .org-unplaced-box .org-people {
   display: block;
 }
+.org-unplaced-box .org-people span:not(:last-child)::after {
+  content: ', ';
+}
+/* A name that can be dragged on its own to another 칸, 셀 or 사역팀 */
+.org-person {
+  cursor: grab;
+  border-radius: 5px;
+  user-select: none;
+}
+.org-person:hover {
+  background: var(--primary-weak);
+  color: var(--text);
+}
 /* A 칸's people on one line, side by side; a 셀's or 팀's people one under another. */
 .org-card:not(.org-auto) {
   max-width: none;
