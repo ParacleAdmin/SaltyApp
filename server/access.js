@@ -35,8 +35,8 @@ export async function loadCommunity(req, _res, next) {
 }
 
 /**
- * The 셀 someone looks after: the ones they are 셀장 or 부셀장 of, and, for each 관리 주체 칸 they are in
- * (회장단, 총무단 …), every 셀 that hangs below that 칸 in the 조직도. A 교구 hangs under the 칸
+ * The 셀 someone looks after: the ones they are 셀장 or 부셀장 of, and, for each 조직도 칸 they are in
+ * (회장단, 총무단 …), every 셀 that hangs below that 칸. A 교구 hangs under the 칸
  * linked to it, else (with 셀 outside any 교구) under the 칸 the 교구·셀 are placed under.
  * So 회장단 over all 총무단 looks after every 셀, 1교구 총무단 after those of 1교구.
  */
@@ -45,7 +45,7 @@ async function managedCells(c, member) {
   for (const r of await q.all('SELECT id FROM cells WHERE community_id = ? AND leader_member_id = ? AND archived = 0', c.id, member.id)) out.add(r.id);
   if (member.deputy_cell_id != null && member.deputy_cell_id === member.cell_id) out.add(member.cell_id);
   const mine = await q.all(
-    'SELECT om.unit_id FROM org_members om JOIN org_units u ON u.id = om.unit_id WHERE om.member_id = ? AND u.community_id = ? AND u.manages = 1',
+    'SELECT om.unit_id FROM org_members om JOIN org_units u ON u.id = om.unit_id WHERE om.member_id = ? AND u.community_id = ?',
     member.id,
     c.id,
   );
@@ -151,7 +151,7 @@ export function orgPositions(v) {
 
 /** The 조직도's 칸 in tree order (parents first, siblings by sort) with their depth (top = 1). */
 export async function orgTree(cid) {
-  const rows = await q.all('SELECT id, parent_id, group_id, manages, name, sort FROM org_units WHERE community_id = ? ORDER BY sort, id', cid);
+  const rows = await q.all('SELECT id, parent_id, group_id, name, sort FROM org_units WHERE community_id = ? ORDER BY sort, id', cid);
   const ids = new Set(rows.map((r) => r.id));
   const kids = new Map();
   for (const r of rows) {

@@ -123,7 +123,7 @@ CREATE TABLE IF NOT EXISTS org_units (
   community_id INTEGER NOT NULL REFERENCES communities(id) ON DELETE CASCADE,
   parent_id INTEGER REFERENCES org_units(id) ON DELETE SET NULL,
   group_id INTEGER REFERENCES cell_groups(id) ON DELETE SET NULL, -- the 교구 whose 셀 hang under this 칸
-  manages INTEGER NOT NULL DEFAULT 0, -- 관리 주체: its people look after the 교구 · 셀 below it
+  manages INTEGER NOT NULL DEFAULT 0, -- unused: every 칸's people look after the 교구 · 셀 below it
   name TEXT NOT NULL,
   sort INTEGER NOT NULL DEFAULT 0,
   created_at TEXT NOT NULL DEFAULT (datetime('now','localtime'))
@@ -354,7 +354,7 @@ const ADDED_COLUMNS = [
   ['members', 'deputy_cell_id', 'INTEGER REFERENCES cells(id) ON DELETE SET NULL'],
   // 기도제목 for someone on the 명부, written by their leader (user_id stays the writer).
   ['prayers', 'member_id', 'INTEGER REFERENCES members(id) ON DELETE SET NULL'],
-  // 관리 주체: people in such a 칸 look after the 교구 · 셀 below it (see access.js managedCells).
+  // Unused since every 칸 looks after what is below it (see access.js managedCells); kept to match the DB.
   ['org_units', 'manages', 'INTEGER NOT NULL DEFAULT 0'],
 ];
 

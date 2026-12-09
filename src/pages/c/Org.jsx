@@ -486,10 +486,7 @@ export default function Org() {
           onKeyDown={(e) => canEdit && e.key === 'Enter' && e.target === e.currentTarget && setEditing(u)}
         >
           {grip({ kind: 'unit', id: u.id, key: `u${u.id}` }, u.name)}
-          <p className="org-card-title">
-            {u.name}
-            {!!u.manages && <span className="org-manage-tag">관리</span>}
-          </p>
+          <p className="org-card-title">{u.name}</p>
           <div className="org-people">
             {u.people.map((p) => (
               <span key={p.member_id} {...personDrag({ id: p.member_id, name: p.name }, `u${u.id}`)}>
@@ -1007,7 +1004,6 @@ function UnitModal({ unit, units, members, groups, onClose, onSaved }) {
   const [name, setName] = useState(unit.name || '');
   const [parentId, setParentId] = useState(unit.parent_id ?? '');
   const [groupId, setGroupId] = useState(unit.group_id ?? '');
-  const [manages, setManages] = useState(!!unit.manages);
   const { community, cellLabel } = useCommunity();
   // member_id → 직책 ('' for none), in the order they show in the 칸
   const [picked, setPicked] = useState(() => new Map((unit.people || []).map((p) => [p.member_id, p.title || ''])));
@@ -1045,7 +1041,7 @@ function UnitModal({ unit, units, members, groups, onClose, onSaved }) {
     try {
       let id = unit.id;
       const parent_id = parentId ? Number(parentId) : null;
-      const body = { name, parent_id, manages, ...(groups.length ? { group_id: groupId ? Number(groupId) : null } : {}) };
+      const body = { name, parent_id, ...(groups.length ? { group_id: groupId ? Number(groupId) : null } : {}) };
       if (id) await api(`${base}/org/units/${id}`, { method: 'PATCH', body });
       else id = (await api(`${base}/org/units`, { method: 'POST', body })).id;
       await api(`${base}/org/units/${id}/members`, {
@@ -1109,17 +1105,7 @@ function UnitModal({ unit, units, members, groups, onClose, onSaved }) {
             </select>
           </Field>
         )}
-        <label className="check manage-check">
-          <input type="checkbox" checked={manages} onChange={(e) => setManages(e.target.checked)} />
-          <span>
-            <b>관리 주체</b>
-            <span className="muted small">
-              이 칸의 사람들이 조직도에서 이 칸 아래에 있는 {community.group_label ? `${community.group_label}·` : ''}
-              {josa(cellLabel, '을/를')} 관리해요: 출석 체크, 기도제목·연락처 보기, 가입 승인. 예) 회장단, 1교구 총무단
-            </span>
-          </span>
-        </label>
-        <Field label={`사람 · ${picked.size}명`} hint="칸에는 이 순서대로 보여요. 화살표로 순서를 바꾸고, 직책(예: 회장, 총무)을 쓰면 태그로도 보여요.">
+        <Field label={`사람 · ${picked.size}명`} hint="이 칸의 사람들은 조직도에서 이 칸 아래에 있는 셀을 관리해요(출석 체크, 기도제목·연락처 보기, 가입 승인). 칸에는 이 순서대로 보여요. 화살표로 순서를 바꾸고, 직책(예: 회장, 총무)을 쓰면 태그로도 보여요.">
           {picked.size > 0 && (
             <div className="order-list">
               {[...picked].map(([id, title], i) => (

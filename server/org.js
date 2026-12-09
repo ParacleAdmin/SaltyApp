@@ -128,12 +128,11 @@ orgRouter.post('/org/units', editOrg, async (req, res) => {
   const name = await unitName(req, req.body.name);
   const parentId = await parentFor(req, req.body.parent_id);
   const { id } = await q.run(
-    'INSERT INTO org_units (community_id, parent_id, name, sort, manages) VALUES (?, ?, ?, ?, ?)',
+    'INSERT INTO org_units (community_id, parent_id, name, sort) VALUES (?, ?, ?, ?)',
     req.c.id,
     parentId,
     name,
     await nextSort(req, parentId),
-    req.body.manages ? 1 : 0,
   );
   if (req.body.group_id) await linkGroup(req, id, req.body.group_id);
   res.status(201).json({ id });
@@ -141,7 +140,7 @@ orgRouter.post('/org/units', editOrg, async (req, res) => {
 
 /**
  * { name?, parent_id?, index? (its place among the new siblings, 0 first), group_id? (교구 whose 셀 hang
- * under it), manages? (관리 주체), move?: -1 | 1 (up or down among its siblings) }
+ * under it), move?: -1 | 1 (up or down among its siblings) }
  */
 orgRouter.patch('/org/units/:id', editOrg, async (req, res) => {
   const u = await own(req, 'org_units', req.params.id);
@@ -160,7 +159,6 @@ orgRouter.patch('/org/units/:id', editOrg, async (req, res) => {
       if (parentId !== u.parent_id) await q.run('UPDATE org_units SET parent_id = ?, sort = ? WHERE id = ?', parentId, await nextSort(req, parentId), u.id);
     }
     if (req.body.group_id !== undefined) await linkGroup(req, u.id, req.body.group_id);
-    if (req.body.manages !== undefined) await q.run('UPDATE org_units SET manages = ? WHERE id = ?', req.body.manages ? 1 : 0, u.id);
     if (req.body.move === 1 || req.body.move === -1) {
       const me = (await orgTree(req.c.id)).find((x) => x.id === u.id);
       const siblings = (await orgTree(req.c.id)).filter((x) => x.parent_id === me.parent_id);

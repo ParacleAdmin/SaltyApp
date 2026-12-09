@@ -2043,30 +2043,6 @@ a.list-item:hover {
   color: #fff;
   background: var(--line-2);
 }
-/* 조직도: a 관리 주체 칸 */
-.manage-check {
-  align-items: flex-start;
-  gap: 10px;
-  margin: 4px 0 16px;
-  padding: 12px;
-  border: 1px solid var(--line);
-  border-radius: var(--radius-sm);
-}
-.manage-check > span {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-}
-.org-manage-tag {
-  margin-left: 6px;
-  padding: 1px 6px;
-  border-radius: 999px;
-  background: var(--primary-weak);
-  color: var(--primary);
-  font-size: 11px;
-  font-weight: 700;
-  vertical-align: middle;
-}
 /* 출석: the 기도제목 button under the statuses */
 .status-opt.status-prayer {
   color: var(--primary);
