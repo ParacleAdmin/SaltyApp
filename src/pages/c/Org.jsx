@@ -1192,7 +1192,7 @@ function AccessCard({ units }) {
     { key: 'org', label: '조직도', actions: ['view', 'edit'] },
   ];
   const optionsFor = (menu, action, cur) => {
-    const opts = [{ value: 'admin', label: '관리자만' }, ...rungs];
+    const opts = [{ value: 'admin', label: '관리자만' }, { value: 'pastor', label: '관리자·교역자만' }, ...rungs];
     if (action === 'view') opts.push({ value: 'all', label: menu === 'members' ? '모든 구성원 (간단한 정보만)' : '모든 구성원' });
     // A 단계 that no longer exists (its 칸 were moved or removed) still shows until changed.
     if (!opts.some((o) => o.value === cur)) opts.splice(1, 0, { value: cur, label: `${cur.slice(1)}단계까지 (지금은 칸 없음)` });
@@ -1215,7 +1215,7 @@ function AccessCard({ units }) {
       <p className="card-title">메뉴 권한</p>
       <p className="muted mt-4">
         조직도에서 위에 있는 칸일수록 높은 단계예요. 메뉴마다 어느 단계까지 보고 바꿀 수 있는지 정해요. 관리자는 언제나 모든 메뉴를 보고 바꿀 수 있고, 바꿀 수
-        있는 사람은 볼 수도 있어요.
+        있는 사람은 볼 수도 있어요. 교역자는 1단계와 같아서 '1단계까지'부터는 다 쓸 수 있고, '관리자·교역자만'은 교역자에게만 열어요.
       </p>
       <ErrorBox error={error} />
       {rows.map((r) => (

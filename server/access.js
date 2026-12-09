@@ -88,7 +88,7 @@ export function requireAdmin(req, _res, next) {
  * 권한 follows the 조직도. Each 칸 has a 단계 by its depth (top 칸 = 1단계, their children 2단계 …);
  * someone in several stands at the highest. Below every 칸 come those who lead a 셀 or a 사역팀
  * ('leaders'). Each menu names the lowest 단계 that may see it and the one that may edit it:
- * 'admin' is admins only, 'dN' down to the Nth 단계, 'leaders' down to 셀리더·팀장, 'all' (seeing
+ * 'admin' is admins only, 'pastor' admins and 교역자 (who otherwise count as 1단계), 'dN' down to the Nth 단계, 'leaders' down to 셀리더·팀장, 'all' (seeing
  * only) everyone. Admins can always do everything, and whoever may edit may also see.
  */
 export const MENUS = {
@@ -133,7 +133,7 @@ export function accessOf(c) {
     for (const action of actions) {
       let v = raw?.menus?.[menu]?.[action] ?? DEFAULT_MENUS[menu][action];
       if (v === 'leader') v = 'leaders'; // the first 권한 settings
-      menus[menu][action] = (v === 'all' && action === 'view') || v === 'leaders' || v === 'admin' || /^d\d{1,2}$/.test(v) ? v : 'admin';
+      menus[menu][action] = (v === 'all' && action === 'view') || v === 'leaders' || v === 'admin' || v === 'pastor' || /^d\d{1,2}$/.test(v) ? v : 'admin';
     }
   }
   const unitId = (v) => (Number.isInteger(v) && v > 0 ? v : null);
@@ -194,6 +194,7 @@ async function myRank(req) {
 }
 
 async function reaches(req, need) {
+  if (need === 'pastor') return req.isPastor; // 관리자·교역자만 (관리자 may do everything anyway)
   const reach = reachOf(need);
   if (reach === Infinity) return true;
   if (reach < 0) return false;
