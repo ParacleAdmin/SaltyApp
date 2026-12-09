@@ -156,8 +156,11 @@ export default function Org() {
         setTimeout(() => window.removeEventListener('click', stop, { capture: true }), 0);
       }
       if (started && ev.type === 'pointerup') {
-        if (src.kind === 'person') target && dropPerson(src, target);
-        else if (target) dropOn(src, target);
+        if (src.kind === 'person') {
+          if (target) dropPerson(src, target, ev.ctrlKey || ev.metaKey);
+          // Onto no box at all (not back onto its own): out of the 사역팀 it came from.
+          else if (!document.elementFromPoint(ev.clientX, ev.clientY)?.closest('[data-pdrop]')) leaveTeam(src);
+        } else if (target) dropOn(src, target);
         else dropFree(src, ev.clientX, ev.clientY, off);
       }
     };
@@ -259,7 +262,7 @@ export default function Org() {
    * added and stay where they were, as a 칸, a 셀 and a 사역팀 are apart. Someone has one 셀, so onto
    * a 셀 they always move. A 셀장 or 팀장 is changed by opening their box instead.
    */
-  const dropPerson = async (src, t) => {
+  const dropPerson = async (src, t, copy = false) => {
     const mid = src.id;
     const all = members || [];
     const m = all.find((x) => x.id === mid);
@@ -310,7 +313,8 @@ export default function Org() {
         if (!tt) return;
         if (inTeam(m, tt.id)) return toast(`${m.name}님은 이미 ${tt.name}에 있어요`);
         let title = '';
-        if (same) {
+        // A copy comes in without the 직책 it has in the other team.
+        if (same && !copy) {
           const ft = (teams || []).find((x) => x.id === fromId);
           if (ft?.leader_member_id === mid) return toast(`팀장은 ${ft.name}을 눌러서 바꿔 주세요`);
           title = titleIn(m, fromId);
@@ -323,7 +327,7 @@ export default function Org() {
         const keep = [...all.filter((x) => inTeam(x, tt.id)).map((x) => x.id), mid];
         const titles = Object.fromEntries(keep.map((id) => [id, id === mid ? title : titleIn(all.find((x) => x.id === id) || {}, tt.id)]));
         await api(`${base}/teams/${tt.id}/members`, { method: 'PUT', body: { member_ids: keep, titles } });
-        done = same ? `${m.name}님을 ${tt.name}(으)로 옮겼어요` : `${m.name}님을 ${tt.name}에 넣었어요`;
+        done = same && !copy ? `${m.name}님을 ${tt.name}(으)로 옮겼어요` : `${m.name}님을 ${tt.name}에 넣었어요`;
       }
       toast(done);
     } catch (err) {
@@ -332,6 +336,25 @@ export default function Org() {
     refresh();
     reloadMembers();
     reloadCells();
+    reloadTeams();
+  };
+  /** A 팀원 dragged out onto empty space leaves that 사역팀 (the 팀장 is changed in the team itself). */
+  const leaveTeam = async (src) => {
+    if (src.from?.[0] !== 't' || !me.isAdmin) return;
+    const ft = (teams || []).find((x) => x.id === Number(src.from.slice(1)));
+    const all = members || [];
+    const m = all.find((x) => x.id === src.id);
+    if (!ft || !m) return;
+    if (ft.leader_member_id === m.id) return toast(`팀장은 ${ft.name}을 눌러서 바꿔 주세요`);
+    if (!(await confirmDialog(`${m.name}님을 ${ft.name}에서 뺄까요?`, { danger: true, okText: '빼기' }))) return;
+    try {
+      const keep = all.filter((x) => (x.team_ids || []).includes(ft.id) && x.id !== m.id).map((x) => x.id);
+      await api(`${base}/teams/${ft.id}/members`, { method: 'PUT', body: { member_ids: keep } });
+      toast(`${m.name}님을 ${ft.name}에서 뺐어요`);
+    } catch (err) {
+      toast(err.message, 'error');
+    }
+    reloadMembers();
     reloadTeams();
   };
   /** What a name needs to be dragged: from is the box it sits in (u1, c2, t3) or null. */
@@ -531,6 +554,11 @@ export default function Org() {
           {drag && (
             <div className="org-ghost" style={{ left: drag.x, top: drag.y }}>
               {drag.label}
+              {drag.src.kind === 'person' && drag.src.from?.[0] === 't' && me.isAdmin && (
+                <span className="org-ghost-sub">
+                  {over?.key?.[0] === 't' ? 'Ctrl을 누른 채 놓으면 원래 팀에도 남아요' : !over ? '빈 곳에 놓으면 팀에서 빠져요' : ''}
+                </span>
+              )}
             </div>
           )}
           {(cells || []).length > 0 && (

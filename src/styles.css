@@ -3367,6 +3367,17 @@ a.list-item:hover {
   white-space: nowrap;
   box-shadow: var(--shadow);
 }
+/* What dropping a 팀원 will do, under their name */
+.org-ghost-sub {
+  display: block;
+  margin-top: 2px;
+  font-size: 12px;
+  font-weight: 500;
+  opacity: 0.9;
+}
+.org-ghost-sub:empty {
+  display: none;
+}
 body.org-dragging {
   user-select: none;
   -webkit-user-select: none;
