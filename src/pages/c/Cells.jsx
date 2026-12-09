@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { Archive, ArchiveRestore, LayoutGrid, MapPin, Plus, Search, Users } from 'lucide-react';
 import { useCommunity } from '../../components/CommunityLayout.jsx';
 import JoinRequests from '../../components/JoinRequests.jsx';
-import { api, cellTitle, josa, useApi } from '../../lib.js';
+import { api, cellTitle, josa, useApi, hasText } from '../../lib.js';
 import { Badge, Button, Empty, ErrorBox, Field, Loading, Modal, PageHeader, Segmented, confirmDialog, toast } from '../../components/ui.jsx';
 
 export default function Cells() {
@@ -367,7 +367,7 @@ export function CellModal({ cell, members, groups, cells, onClose, onSaved }) {
 /** Whether a member fits the search: by name, or by where they are (교구, 셀). */
 export function matches(m, q, placeOf) {
   const t = q.trim();
-  return !t || m.name.includes(t) || placeOf(m).includes(t);
+  return !t || hasText(m.name, t) || hasText(placeOf(m), t);
 }
 
 /** 전체 선택 for the people shown (those that can be picked). */

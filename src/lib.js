@@ -303,3 +303,9 @@ export function formatPhone(value) {
 
 /** A 셀 as people see it: '1교구 · 1셀' when the community has the 교구 level, else '1셀'. */
 export const cellTitle = (cell, groupLabel) => (groupLabel && cell?.group_name ? `${cell.group_name} · ${cell.name}` : cell?.name ?? '');
+
+/** Whether text holds the search word, big and small letters alike (Kim finds kim, KIM …). */
+export function hasText(text, word) {
+  const w = String(word ?? '').trim().toLowerCase();
+  return !w || String(text ?? '').toLowerCase().includes(w);
+}

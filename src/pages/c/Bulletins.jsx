@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { ChevronRight, Newspaper, Plus, Search } from 'lucide-react';
 import { useCommunity } from '../../components/CommunityLayout.jsx';
-import { api, fmtDate, nextSunday, useApi } from '../../lib.js';
+import { api, fmtDate, nextSunday, useApi, hasText } from '../../lib.js';
 import { Badge, Button, Empty, ErrorBox, Field, Loading, Modal, PageHeader } from '../../components/ui.jsx';
 
 export default function Bulletins() {
@@ -12,7 +12,7 @@ export default function Bulletins() {
   const [q, setQ] = useState('');
 
   const list = (data || []).filter(
-    (b) => !q || [b.title, b.sermonTitle, b.reference, b.date].some((v) => v && v.includes(q.trim())),
+    (b) => !q || [b.title, b.sermonTitle, b.reference, b.date].some((v) => v && hasText(v, q)),
   );
 
   return (

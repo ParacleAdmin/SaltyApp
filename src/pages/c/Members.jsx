@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Archive, ArchiveRestore, Download, Phone, Search, Smartphone, Upload, UserPlus, Users } from 'lucide-react';
 import { useCommunity } from '../../components/CommunityLayout.jsx';
-import { api, cellTitle, downloadCsv, formatPhone, josa, useApi } from '../../lib.js';
+import { api, cellTitle, downloadCsv, formatPhone, josa, useApi, hasText } from '../../lib.js';
 import { sheetsOfExcel, sheetsOfText, withoutDuplicates } from '../../rosterImport.js';
 import { Avatar, Badge, Button, Empty, ErrorBox, Field, Loading, Modal, PageHeader, Segmented, confirmDialog, toast } from '../../components/ui.jsx';
 
@@ -33,7 +33,7 @@ export default function Members() {
     const s = q.trim();
     if (s)
       l = l.filter((m) =>
-        [m.name, m.phone, m.position, cellOf(m), ...titlesOf(m), ...(m.team_ids || []).map((id) => teamNames.get(id))].some((v) => v && v.includes(s)),
+        [m.name, m.phone, m.position, cellOf(m), ...titlesOf(m), ...(m.team_ids || []).map((id) => teamNames.get(id))].some((v) => v && hasText(v, s)),
       );
     return l;
   }, [data, cellFilter, q, cellNames, teamNames]);

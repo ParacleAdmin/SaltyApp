@@ -1,7 +1,7 @@
 import { Fragment, useMemo, useState } from 'react';
 import { ChevronDown, ChevronRight, Layers, LayoutGrid, List, MapPin, Search, Tag, UserPlus, Users } from 'lucide-react';
 import { useCommunity } from '../../components/CommunityLayout.jsx';
-import { useApi } from '../../lib.js';
+import { useApi, hasText } from '../../lib.js';
 import { Badge, Button, Empty, ErrorBox, Loading, PageHeader } from '../../components/ui.jsx';
 
 /** '1999-03-12' → '1999.03.12', '03-12' → '03.12'. */
@@ -128,7 +128,7 @@ function PeopleTable() {
     return list
       .filter((m) => current.key !== 'new' || m.position === NEW_FAMILY)
       .filter((m) => !team || (m.team_ids || []).includes(Number(team)))
-      .filter((m) => !word || [m.name, m.groupName, m.cellName, m.position || '', ...m.units, ...m.teamNames, ...m.allTags].some((t) => t.includes(word)));
+      .filter((m) => !word || [m.name, m.groupName, m.cellName, m.position || '', ...m.units, ...m.teamNames, ...m.allTags].some((t) => hasText(t, word)));
   }, [people, current.key, q, team]);
 
   // Grouped views: the groups of the rows; with one picked, only that group.

@@ -2,7 +2,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { ArrowDown, ArrowUp, GripVertical, Network, Plus, Search, X } from 'lucide-react';
 import { useCommunity } from '../../components/CommunityLayout.jsx';
 import { CellModal, SelectAll, matches } from './Cells.jsx';
-import { api, josa, useApi } from '../../lib.js';
+import { api, josa, useApi, hasText } from '../../lib.js';
 import { Button, Empty, ErrorBox, Field, Loading, Modal, PageHeader, confirmDialog, toast } from '../../components/ui.jsx';
 
 /**
@@ -851,7 +851,7 @@ function UnitModal({ unit, units, members, groups, onClose, onSaved }) {
       return new Map(a);
     });
   const nameOf = new Map(members.map((m) => [m.id, m.name]));
-  const list = members.filter((m) => !q || m.name.includes(q.trim()));
+  const list = members.filter((m) => !q || hasText(m.name, q));
 
   const submit = async (e) => {
     e.preventDefault();
