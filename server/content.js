@@ -1,6 +1,6 @@
 import { Router } from 'express';
 import { q } from './db.js';
-import { canCheckMember, canSeePrayer, own, requireAdmin } from './access.js';
+import { canCheckMember, canSeePrayer, own, requireAdmin, requirePastor } from './access.js';
 import { addDays, fail, isDate, localDate, localStamp, randomToken, required, saveImage, str } from './util.js';
 
 /* Mounted under /api/c/:cid (community already loaded). */
@@ -92,13 +92,14 @@ function imagesOf(qt) {
 }
 
 /** One picture for a 큐티, sent before the 큐티 is saved: { image: data URL } → { url }. */
-contentRouter.post('/qts/images', requireAdmin, async (req, res) => {
+contentRouter.post('/qts/images', requirePastor, async (req, res) => {
   if (!req.body.image) fail(400, '이미지를 골라 주세요.');
   res.json({ url: await saveImage(req.body.image) });
 });
 
-/** Whether the caller may see this day's 묵상: admins see every day, everyone else up to today. */
-const qtOpen = (req, date) => req.isAdmin || date <= localDate();
+/** Who writes the 묵상 본문: 관리자 and 교역자. They see every day, everyone else up to today. */
+const qtWriter = (req) => req.isAdmin || req.isPastor;
+const qtOpen = (req, date) => qtWriter(req) || date <= localDate();
 
 contentRouter.get('/qts', async (req, res) => {
   const month = /^\d{4}-\d{2}$/.test(req.query.month) ? req.query.month : localDate().slice(0, 7);
@@ -107,11 +108,11 @@ contentRouter.get('/qts', async (req, res) => {
       `SELECT t.id, t.date, t.title, t.passage,
          (SELECT COUNT(*) FROM qt_notes n WHERE n.qt_id = t.id) AS note_count,
          CASE WHEN EXISTS (SELECT 1 FROM qt_notes n WHERE n.qt_id = t.id AND n.user_id = ?) THEN 1 ELSE 0 END AS done
-       FROM qts t WHERE t.community_id = ? AND substr(t.date, 1, 7) = ? ${req.isAdmin ? '' : 'AND t.date <= ?'} ORDER BY t.date`,
+       FROM qts t WHERE t.community_id = ? AND substr(t.date, 1, 7) = ? ${qtWriter(req) ? '' : 'AND t.date <= ?'} ORDER BY t.date`,
       req.user.id,
       req.c.id,
       month,
-      ...(req.isAdmin ? [] : [localDate()]),
+      ...(qtWriter(req) ? [] : [localDate()]),
     ),
   );
 });
@@ -134,7 +135,7 @@ contentRouter.get('/qts/date/:date', async (req, res) => {
   });
 });
 
-contentRouter.put('/qts/date/:date', requireAdmin, async (req, res) => {
+contentRouter.put('/qts/date/:date', requirePastor, async (req, res) => {
   if (!isDate(req.params.date)) fail(400, '날짜 형식이 올바르지 않아요.');
   const passage = required(req.body.passage, '본문', 100);
   const given = Array.isArray(req.body.images) ? req.body.images : [];
@@ -158,7 +159,7 @@ contentRouter.put('/qts/date/:date', requireAdmin, async (req, res) => {
   res.json({ ...saved, images: imagesOf(saved) });
 });
 
-contentRouter.delete('/qts/:id', requireAdmin, async (req, res) => {
+contentRouter.delete('/qts/:id', requirePastor, async (req, res) => {
   const qt = await own(req, 'qts', req.params.id);
   await q.run('DELETE FROM qts WHERE id = ?', qt.id);
   res.json({ ok: true });

@@ -84,6 +84,12 @@ export function requireAdmin(req, _res, next) {
   next();
 }
 
+/** 관리자 or 교역자: e.g. 묵상 본문. */
+export function requirePastor(req, _res, next) {
+  if (!req.isAdmin && !req.isPastor) fail(403, '관리자나 교역자만 할 수 있어요.');
+  next();
+}
+
 /**
  * 권한 follows the 조직도. Each 칸 has a 단계 by its depth (top 칸 = 1단계, their children 2단계 …);
  * someone in several stands at the highest. Below every 칸 come those who lead a 셀 or a 사역팀

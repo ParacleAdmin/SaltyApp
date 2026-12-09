@@ -27,8 +27,9 @@ export default function Qt() {
   const { data: list2, reload: reloadList2 } = useApi(m2 !== m1 ? `${base}/qts?month=${m2}` : null);
   const { data, error, loading, reload } = useApi(`${base}/qts/date/${date}`);
   const [editing, setEditing] = useState(false);
-  // Only admins look ahead: everyone else sees 묵상 up to today.
-  const shut = (d) => !me.isAdmin && d > today();
+  // 관리자 and 교역자 write the 본문 and look ahead: everyone else sees 묵상 up to today.
+  const writer = me.isAdmin || me.isPastor;
+  const shut = (d) => !writer && d > today();
 
   const byDate = new Map([...(list1 || []), ...(m2 !== m1 ? list2 || [] : [])].map((q) => [q.date, q]));
   const refreshAll = () => {
@@ -43,7 +44,7 @@ export default function Qt() {
         title="묵상"
         sub="말씀을 묵상하고 서로의 은혜를 나눠요."
         actions={
-          me.isAdmin && (
+          writer && (
             <Button size="sm" icon={data?.qt ? Pencil : Plus} variant={data?.qt ? 'secondary' : 'primary'} onClick={() => setEditing(true)}>
               {data?.qt ? '본문 수정' : '본문 올리기'}
             </Button>
@@ -82,14 +83,14 @@ export default function Qt() {
             icon={BookOpen}
             title={`${fmtDate(date)} 묵상이 없어요`}
             action={
-              me.isAdmin && (
+              writer && (
                 <Button icon={Plus} onClick={() => setEditing(true)}>
                   본문 올리기
                 </Button>
               )
             }
           >
-            {me.isAdmin ? '오늘의 본문과 묵상 질문을 올려 주세요.' : '리더가 본문을 올리면 여기에서 묵상할 수 있어요.'}
+            {writer ? '오늘의 본문과 묵상 질문을 올려 주세요.' : '리더가 본문을 올리면 여기에서 묵상할 수 있어요.'}
           </Empty>
         </div>
       ) : (

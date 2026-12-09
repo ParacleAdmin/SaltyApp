@@ -84,7 +84,7 @@ export default function Home() {
                 </>
               ) : (
                 <p className="mt-8" style={{ fontSize: 17, fontWeight: 700 }}>
-                  {me.isAdmin ? '오늘의 묵상 본문을 올려 주세요 →' : '아직 오늘의 묵상이 올라오지 않았어요'}
+                  {me.isAdmin || me.isPastor ? '오늘의 묵상 본문을 올려 주세요 →' : '아직 오늘의 묵상이 올라오지 않았어요'}
                 </p>
               )}
             </Link>
