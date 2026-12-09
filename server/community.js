@@ -218,13 +218,16 @@ communityRouter.get('/', async (req, res) => {
        (SELECT COUNT(*) FROM members WHERE community_id = ? AND archived = 0) AS members,
        (SELECT COUNT(*) FROM cells WHERE community_id = ? AND archived = 0) AS cells,
        (SELECT COUNT(*) FROM memberships WHERE community_id = ?) AS users,
-       (SELECT COUNT(*) FROM reports WHERE community_id = ? AND status = 'new') AS reports`,
+       (SELECT COUNT(*) FROM reports WHERE community_id = ? AND status = 'new') AS reports,
+       (SELECT COUNT(*) FROM prayers WHERE community_id = ? AND approved = 0) AS prayers_pending`,
+    req.c.id,
     req.c.id,
     req.c.id,
     req.c.id,
     req.c.id,
   );
   if (!req.isAdmin) delete counts.reports; // 문제 알림 are for admins
+  if (!req.isAdmin && !req.isPastor) delete counts.prayers_pending; // 기도제목 승인 for 관리자·교역자
   const c = { ...req.c, positions: positionsOf(req.c), auto_roles: autoRoles(req.c), tags: namesOf(req.c, 'tags') };
   // The 조직도 칸 in tree order: units (names) for 소속, org_units for pickers.
   c.org_units = (await orgTree(req.c.id)).map(({ id, name, depth }) => ({ id, name, depth }));

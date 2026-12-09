@@ -335,8 +335,9 @@ contentRouter.get('/prayers', async (req, res) => {
     out.push({
       ...p,
       mine,
-      author: p.anonymous && !mine ? '익명' : p.author,
-      user_id: p.anonymous && !mine ? null : p.user_id,
+      // 익명: others see 익명; 관리자 still see who wrote it.
+      author: p.anonymous && !mine && !req.isAdmin ? '익명' : p.author,
+      user_id: p.anonymous && !mine && !req.isAdmin ? null : p.user_id,
       prayers: mine
         ? (
             await q.all(
@@ -368,7 +369,9 @@ contentRouter.post('/prayers', async (req, res) => {
     member ? 0 : req.body.anonymous ? 1 : 0,
     member?.id ?? null,
   );
-  res.status(201).json({ id });
+  // 공동체 전체 waits for a 관리자 or 교역자 unless one of them wrote it.
+  if (scope === 'all' && !req.isAdmin && !req.isPastor) await q.run('UPDATE prayers SET approved = 0 WHERE id = ?', id);
+  res.status(201).json({ id, pending: scope === 'all' && !req.isAdmin && !req.isPastor });
 });
 
 contentRouter.patch('/prayers/:id', async (req, res) => {
@@ -380,6 +383,13 @@ contentRouter.patch('/prayers/:id', async (req, res) => {
     req.body.answered !== undefined ? (req.body.answered ? 1 : 0) : p.answered,
     p.id,
   );
+  res.json({ ok: true });
+});
+
+/** 관리자 or 교역자 lets a 공동체 전체 기도제목 be seen by everyone. */
+contentRouter.post('/prayers/:id/approve', requirePastor, async (req, res) => {
+  const p = await own(req, 'prayers', req.params.id);
+  await q.run('UPDATE prayers SET approved = 1 WHERE id = ?', p.id);
   res.json({ ok: true });
 });
 

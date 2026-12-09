@@ -5,12 +5,12 @@ import { api, timeAgo, useApi } from '../../lib.js';
 import { Avatar, Badge, Button, Empty, ErrorBox, IconButton, Loading, Modal, PageHeader, Segmented, confirmDialog, toast } from '../../components/ui.jsx';
 import { ShareTabs } from './Board.jsx';
 
-/** Who may see a 기도제목. */
+/** Who may see a 기도제목. 교역자만 is only for those written from 출석 for someone without a 셀. */
 const scopesOf = (cellLabel) => [
+  { value: 'cell', label: `${cellLabel} 공유`, tone: 'green', needCell: true },
+  { value: 'leader', label: '리더 공유', tone: 'orange', needCell: true },
   { value: 'all', label: '공동체 전체', tone: 'blue' },
-  { value: 'cell', label: `우리 ${cellLabel}`, tone: 'green', needCell: true },
-  { value: 'leader', label: `${cellLabel} 리더만`, tone: 'orange', needCell: true },
-  { value: 'pastor', label: '교역자만', tone: 'purple' },
+  { value: 'pastor', label: '교역자만', tone: 'purple', memberOnly: true },
 ];
 
 export default function Prayers() {
@@ -31,6 +31,11 @@ export default function Prayers() {
     await api(`${base}/prayers/${p.id}`, { method: 'PATCH', body: { answered: !p.answered } });
     reload();
   };
+  const approve = async (p) => {
+    await api(`${base}/prayers/${p.id}/approve`, { method: 'POST' });
+    toast('승인했어요. 이제 모두에게 보여요.');
+    reload();
+  };
   const remove = async (p) => {
     if (!(await confirmDialog('기도제목을 삭제할까요?', { danger: true, okText: '삭제' }))) return;
     await api(`${base}/prayers/${p.id}`, { method: 'DELETE' });
@@ -41,7 +46,7 @@ export default function Prayers() {
     <div className="page">
       <PageHeader title="기도제목" sub="공개 범위를 골라 마음 편히 나눠요." />
       <ShareTabs />
-      <PrayerComposer scopes={SCOPES.filter((s) => !s.needCell || me.cellId)} onPosted={reload} />
+      <PrayerComposer scopes={SCOPES.filter((s) => !s.memberOnly && (!s.needCell || me.cellId))} onPosted={reload} />
       <div className="row between mb-12 mt-16">
         <Segmented
           value={tab}
@@ -75,6 +80,8 @@ export default function Prayers() {
                   {p.member_name && ` · ${p.author} 작성`}
                 </p>
               </div>
+              {p.scope === 'all' && p.approved === 0 && <Badge tone="orange">승인 대기</Badge>}
+              {p.anonymous && !p.mine && me.isAdmin && <Badge tone="gray">익명 · 관리자만 보여요</Badge>}
               {p.scope !== 'all' && (
                 <Badge tone={scopeInfo[p.scope]?.tone}>
                   <Lock size={11} /> {scopeInfo[p.scope]?.label}
@@ -88,6 +95,11 @@ export default function Prayers() {
                 <HandHeart size={15} /> {p.iprayed ? '함께 기도했어요' : '함께 기도하기'} {p.prayed > 0 && p.prayed}
               </button>
               <span className="grow" />
+              {p.scope === 'all' && p.approved === 0 && (me.isAdmin || me.isPastor) && (
+                <Button size="sm" icon={CheckCircle2} onClick={() => approve(p)}>
+                  승인
+                </Button>
+              )}
               {p.mine && (
                 <Button size="sm" variant="ghost" icon={CheckCircle2} onClick={() => markAnswered(p)}>
                   {p.answered ? '응답 취소' : '응답됨'}
@@ -151,7 +163,7 @@ export function MemberPrayerModal({ member, onClose }) {
 }
 
 function PrayerComposer({ scopes, onPosted }) {
-  const { base } = useCommunity();
+  const { base, me } = useCommunity();
   const [body, setBody] = useState('');
   const [scope, setScope] = useState('all');
   const [anonymous, setAnonymous] = useState(false);
@@ -160,10 +172,10 @@ function PrayerComposer({ scopes, onPosted }) {
     if (!body.trim()) return;
     setBusy(true);
     try {
-      await api(`${base}/prayers`, { method: 'POST', body: { body, scope, anonymous } });
+      const r = await api(`${base}/prayers`, { method: 'POST', body: { body, scope, anonymous } });
       setBody('');
       setAnonymous(false);
-      toast('기도제목을 나눴어요');
+      toast(r.pending ? '올렸어요. 관리자나 교역자가 승인하면 모두에게 보여요.' : '기도제목을 나눴어요');
       onPosted();
     } catch (err) {
       toast(err.message, 'error');
@@ -188,6 +200,11 @@ function PrayerComposer({ scopes, onPosted }) {
             익명
           </label>
         </div>
+        {scope === 'all' && !me.isAdmin && !me.isPastor && (
+          <p className="muted small" style={{ width: '100%' }}>
+            관리자나 교역자가 승인하면 모두에게 보여요. 그 전에는 나와 관리자·교역자만 볼 수 있어요.
+          </p>
+        )}
         <Button size="sm" icon={Send} loading={busy} disabled={!body.trim()} onClick={submit}>
           나누기
         </Button>

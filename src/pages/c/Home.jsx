@@ -47,6 +47,21 @@ export default function Home() {
             </Link>
           )}
 
+          {(me.isAdmin || me.isPastor) && counts.prayers_pending > 0 && (
+            <Link to={`${base}/prayers`} className="card card-link card-notice mb-12" style={{ display: 'block' }}>
+              <div className="row gap-12">
+                <div className="choice-icon">
+                  <HandHeart size={20} />
+                </div>
+                <div className="grow">
+                  <p className="strong">승인을 기다리는 기도제목이 {counts.prayers_pending}건 있어요</p>
+                  <p className="muted">공동체 전체로 올라온 기도제목이에요. 눌러서 승인해 주세요.</p>
+                </div>
+                <ChevronRight size={18} color="var(--text-3)" />
+              </div>
+            </Link>
+          )}
+
           {me.isAdmin && counts.reports > 0 && (
             <Link to={`${base}/settings#reports`} className="card card-link card-notice mb-12" style={{ display: 'block' }}>
               <div className="row gap-12">
