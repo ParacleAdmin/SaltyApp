@@ -2,11 +2,12 @@ import { Router } from 'express';
 import { q, tx } from './db.js';
 import { requireAuth } from './auth.js';
 import { canCheckMember, own, requireAdmin, requireStaff } from './access.js';
-import { addDays, fail, isDate, localDate, localMinutes, localStamp, randomToken, required, str, weekdayOf } from './util.js';
+import { addDays, fail, isDate, localDate, localStamp, randomToken, required, str, weekdayOf } from './util.js';
 import { makeDueServices, nextDate, repeatInput } from './repeats.js';
 
-export const STATUSES = ['present', 'late', 'online', 'cell', 'absent'];
-const ATTENDED = new Set(['present', 'late', 'online']);
+// 출석 (예배만), 출석+셀 (예배와 셀 모임), 셀 모임만, 결석. 지각·온라인 are no longer picked, but old records keep them.
+export const STATUSES = ['present', 'both', 'cell', 'absent'];
+const ATTENDED = new Set(['present', 'both', 'late', 'online']);
 
 /* Mounted under /api/c/:cid (community already loaded). */
 export const attendanceRouter = Router({ mergeParams: true });
@@ -15,6 +16,7 @@ async function serviceWithCounts(cid, where = '', ...params) {
   return await q.all(
     `SELECT s.id, s.title, s.date, s.time, s.memo, s.checkin_open,
        COUNT(CASE WHEN a.status = 'present' THEN 1 END) AS present,
+       COUNT(CASE WHEN a.status = 'both' THEN 1 END) AS "both",
        COUNT(CASE WHEN a.status = 'late' THEN 1 END) AS late,
        COUNT(CASE WHEN a.status = 'online' THEN 1 END) AS online,
        COUNT(CASE WHEN a.status = 'cell' THEN 1 END) AS cell,
@@ -31,7 +33,9 @@ async function serviceWithCounts(cid, where = '', ...params) {
 
 attendanceRouter.get('/services', requireStaff, async (req, res) => {
   const limit = Math.min(Math.max(Math.trunc(Number(req.query.limit)) || 30, 1), 200);
-  res.json(await serviceWithCounts(req.c.id, `AND s.id IN (SELECT id FROM services WHERE community_id = ? ORDER BY date DESC, id DESC LIMIT ${limit})`, req.c.id));
+  res.json(
+    await serviceWithCounts(req.c.id, `AND s.id IN (SELECT id FROM services WHERE community_id = ? ORDER BY date DESC, id DESC LIMIT ${limit})`, req.c.id),
+  );
 });
 
 attendanceRouter.get('/services/templates', requireStaff, async (req, res) => {
@@ -140,8 +144,7 @@ attendanceRouter.get('/services/:sid', requireStaff, async (req, res) => {
     s.id,
   );
   const records = {};
-  for (const r of await q.all('SELECT member_id, status, method, checked_at FROM attendance WHERE service_id = ?', s.id))
-    records[r.member_id] = r;
+  for (const r of await q.all('SELECT member_id, status, method, checked_at FROM attendance WHERE service_id = ?', s.id)) records[r.member_id] = r;
   res.json({
     service: req.isAdmin ? s : { ...s, checkin_token: undefined },
     members,
@@ -264,13 +267,13 @@ attendanceRouter.get('/attendance/stats', requireStaff, async (req, res) => {
 
   const perService = services.map((s) => {
     const eligible = members.filter((m) => m.since <= s.date);
-    const counts = { present: 0, late: 0, online: 0, cell: 0, absent: 0, unchecked: 0 };
+    const counts = { present: 0, both: 0, late: 0, online: 0, cell: 0, absent: 0, unchecked: 0 };
     for (const m of eligible) {
       const st = recs.get(`${s.id}:${m.id}`);
       if (st) counts[st]++;
       else counts.unchecked++;
     }
-    const attended = counts.present + counts.late + counts.online;
+    const attended = counts.present + counts.both + counts.late + counts.online;
     return { ...s, ...counts, attended, eligible: eligible.length, rate: eligible.length ? attended / eligible.length : 0 };
   });
   // Today's service may still be in progress: count it only once at least half is checked.
@@ -320,9 +323,7 @@ attendanceRouter.get('/attendance/stats', requireStaff, async (req, res) => {
     avgRate: counted.length ? counted.reduce((a, s) => a + s.rate, 0) / counted.length : null,
     avgAttended: counted.length ? counted.reduce((a, s) => a + s.attended, 0) / counted.length : null,
     services: perService,
-    longAbsent: perMember
-      .filter((m) => m.absentStreak >= 3)
-      .sort((a, b) => b.absentStreak - a.absentStreak || a.name.localeCompare(b.name, 'ko')),
+    longAbsent: perMember.filter((m) => m.absentStreak >= 3).sort((a, b) => b.absentStreak - a.absentStreak || a.name.localeCompare(b.name, 'ko')),
     regulars: perMember
       .filter((m) => m.attended > 0)
       .sort((a, b) => b.attended - a.attended || b.rate - a.rate)
@@ -354,9 +355,7 @@ async function lookupCheckin(req) {
 
 checkinRouter.get('/:token', async (req, res) => {
   const { s, c, ms } = await lookupCheckin(req);
-  const rec = ms?.member_id
-    ? await q.get('SELECT status, checked_at FROM attendance WHERE service_id = ? AND member_id = ?', s.id, ms.member_id)
-    : null;
+  const rec = ms?.member_id ? await q.get('SELECT status, checked_at FROM attendance WHERE service_id = ? AND member_id = ?', s.id, ms.member_id) : null;
   res.json({
     service: { id: s.id, title: s.title, date: s.date, time: s.time },
     community: c,
@@ -376,11 +375,7 @@ checkinRouter.post('/:token', async (req, res) => {
   if (s.date !== localDate()) fail(400, '오늘 예배의 QR 코드가 아니에요.');
   const existing = await q.get('SELECT status FROM attendance WHERE service_id = ? AND member_id = ?', s.id, ms.member_id);
   if (existing && existing.status !== 'absent') return res.json({ status: existing.status, already: true });
-  let status = 'present';
-  if (s.time && /^\d{2}:\d{2}$/.test(s.time)) {
-    const [h, m] = s.time.split(':').map(Number);
-    if (localMinutes() > h * 60 + m + 10) status = 'late';
-  }
+  const status = 'present';
   await q.run(
     `INSERT INTO attendance (service_id, member_id, status, method, checked_by, checked_at) VALUES (?, ?, ?, 'qr', ?, ?)
      ON CONFLICT (service_id, member_id) DO UPDATE SET status = excluded.status, method = 'qr',

@@ -21,6 +21,7 @@
   --st-late: #e8890c;
   --st-online: #7c5cf0;
   --st-cell: #1798b5;
+  --st-both: #3a6ee0;
   --st-absent: #e5484d;
   --st-none: #c5ccd4;
 
@@ -1863,6 +1864,13 @@ a.list-item:hover {
 }
 .name-card[data-st='online'] .st {
   color: var(--st-online);
+}
+.name-card[data-st='both'] {
+  background: #eaf0fd;
+  border-color: var(--st-both);
+}
+.name-card[data-st='both'] .st {
+  color: var(--st-both);
 }
 .name-card[data-st='cell'] {
   background: #e7f6fa;

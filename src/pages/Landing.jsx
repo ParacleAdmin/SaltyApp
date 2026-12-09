@@ -15,8 +15,8 @@ import { IS_DEMO } from '../lib.js';
 
 const FEATURES = [
   { icon: Users, title: '명부 · 셀 관리', body: '구성원을 셀(반)별로 정리하고, 엑셀에서 저장한 CSV로 한 번에 가져와요. 앱을 쓰지 않는 아이들도 이름만으로 관리할 수 있어요.' },
-  { icon: ClipboardCheck, title: '이름만 눌러 출석', body: '예배를 만들고 이름 카드를 누르면 출석. 길게 누르면 지각·온라인·셀 모임만·결석을 고를 수 있어요.' },
-  { icon: QrCode, title: 'QR 셀프 체크인', body: '예배당 입구에 QR을 띄워 두면 구성원이 직접 찍고 출석이 기록돼요. 시작 10분 뒤부터는 지각으로 남아요.' },
+  { icon: ClipboardCheck, title: '이름만 눌러 출석', body: '예배를 만들고 이름 카드를 누르면 출석. 길게 누르면 출석+셀·셀 모임만·결석을 고를 수 있어요.' },
+  { icon: QrCode, title: 'QR 셀프 체크인', body: '예배당 입구에 QR을 띄워 두면 구성원이 직접 찍고 출석이 기록돼요.' },
   { icon: ChartColumn, title: '출석 통계', body: '기간별 평균 출석률, 예배별 추이, 연속 결석자와 성실 출석자를 자동으로 보여줘요.' },
   { icon: Newspaper, title: '모바일 주보', body: '말씀·예배 순서·찬양 콘티·광고 블록을 조립해 발행하고, 링크와 QR로 바로 나눠요. 지난주 주보 복사도 한 번에.' },
   { icon: BookOpen, title: '묵상 나눔', body: '리더가 오늘의 본문을 올리면 구성원이 묵상을 적고 서로의 나눔을 읽어요.' },

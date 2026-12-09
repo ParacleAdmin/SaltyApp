@@ -255,17 +255,22 @@ export function parseCsv(text) {
   return rows.filter((r) => r.some((c) => c.trim()));
 }
 
+/** Every status a record may have; 지각·온라인 are only on old records and are no longer picked. */
 export const STATUS = {
   present: { label: '출석', short: '출', color: 'var(--st-present)' },
-  late: { label: '지각', short: '지', color: 'var(--st-late)' },
-  online: { label: '온라인', short: '온', color: 'var(--st-online)' },
+  both: { label: '출석+셀', short: '출+', color: 'var(--st-both)' },
   cell: { label: '셀 모임만', short: '셀', color: 'var(--st-cell)' },
   absent: { label: '결석', short: '결', color: 'var(--st-absent)' },
+  late: { label: '지각', short: '지', color: 'var(--st-late)' },
+  online: { label: '온라인', short: '온', color: 'var(--st-online)' },
 };
-/** Status label; 'cell' follows the community's small-group name (셀/반/목장...). */
-export const statusLabel = (st, cellLabel = '셀') => (st === 'cell' ? `${cellLabel} 모임만` : STATUS[st]?.label);
-export const STATUS_ORDER = ['present', 'late', 'online', 'cell', 'absent'];
-export const ATTENDED = new Set(['present', 'late', 'online']);
+/** Status label; 셀 follows the community's small-group name (셀/반/목장...). */
+export const statusLabel = (st, cellLabel = '셀') => (st === 'cell' ? `${cellLabel} 모임만` : st === 'both' ? `출석+${cellLabel}` : STATUS[st]?.label);
+/** The statuses one can pick: 출석 (예배만), 출석+셀, 셀 모임만, 결석. */
+export const STATUS_ORDER = ['present', 'both', 'cell', 'absent'];
+export const ATTENDED = new Set(['present', 'both', 'late', 'online']);
+/** A count for each status, all at 0. */
+export const statusCounts = () => Object.fromEntries(Object.keys(STATUS).map((k) => [k, 0]));
 
 /**
  * A word with the Korean particle that fits it: josa('교구', '을/를') → '교구를',

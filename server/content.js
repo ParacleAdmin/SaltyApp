@@ -49,7 +49,7 @@ contentRouter.get('/home', async (req, res) => {
   if (req.isAdmin || req.isLeader) {
     lastService = await q.get(
       `SELECT s.id, s.title, s.date,
-         COUNT(CASE WHEN a.status IN ('present','late','online') THEN 1 END) AS attended, COUNT(a.member_id) AS checked,
+         COUNT(CASE WHEN a.status IN ('present','both','late','online') THEN 1 END) AS attended, COUNT(a.member_id) AS checked,
          (SELECT COUNT(*) FROM guests g WHERE g.service_id = s.id) AS guests
        FROM services s LEFT JOIN attendance a ON a.service_id = s.id
        WHERE s.community_id = ? AND s.date <= ? GROUP BY s.id, s.title, s.date ORDER BY s.date DESC, s.id DESC LIMIT 1`,

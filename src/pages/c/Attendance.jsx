@@ -11,7 +11,7 @@ export default function Attendance() {
 }
 
 function ServiceList() {
-  const { base, me } = useCommunity();
+  const { base, me, cellLabel } = useCommunity();
   const { data, error, loading, reload } = useApi(`${base}/services?limit=60`);
   const [creating, setCreating] = useState(false);
 
@@ -57,7 +57,8 @@ function ServiceList() {
       ) : (
         <div className="list">
           {data?.map((s) => {
-            const attended = (s.present || 0) + (s.late || 0) + (s.online || 0);
+            const attended = (s.present || 0) + (s.both || 0) + (s.late || 0) + (s.online || 0);
+            const meet = (s.both || 0) + (s.cell || 0);
             return (
               <Link key={s.id} to={`${base}/attendance/${s.id}`} className="list-item service-card">
                 <div className="service-date">
@@ -75,8 +76,12 @@ function ServiceList() {
                       <span className="dot" style={{ background: STATUS.present.color }} />
                       출석 {attended}
                     </span>
-                    {s.late > 0 && <span className="stat-chip">지각 {s.late}</span>}
-                    {s.online > 0 && <span className="stat-chip">온라인 {s.online}</span>}
+                    {meet > 0 && (
+                      <span className="stat-chip">
+                        <span className="dot" style={{ background: STATUS.cell.color }} />
+                        {cellLabel} 모임 {meet}
+                      </span>
+                    )}
                     {s.absent > 0 && (
                       <span className="stat-chip">
                         <span className="dot" style={{ background: STATUS.absent.color }} />
@@ -222,7 +227,7 @@ function RepeatModal({ repeat, onClose, onSaved }) {
         <Field label="반복 요일" required>
           <WeekdayPicker value={days} onChange={setDays} />
         </Field>
-        <Field label="시작 시간" hint="QR 출석 시 10분 뒤부터 지각">
+        <Field label="시작 시간">
           <input className="input" type="time" value={form.time} onChange={(e) => setForm({ ...form, time: e.target.value })} />
         </Field>
         <Field label="메모">
@@ -263,9 +268,7 @@ export function ServiceModal({ onClose, service, onSaved }) {
   const [days, setDays] = useState(() => new Set([0]));
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState(null);
-  const tpl = [...(templates || []), ...DEFAULT_TEMPLATES].filter(
-    (t, i, arr) => arr.findIndex((x) => x.title === t.title) === i,
-  ).slice(0, 6);
+  const tpl = [...(templates || []), ...DEFAULT_TEMPLATES].filter((t, i, arr) => arr.findIndex((x) => x.title === t.title) === i).slice(0, 6);
 
   const submit = async (e) => {
     e.preventDefault();
@@ -279,7 +282,13 @@ export function ServiceModal({ onClose, service, onSaved }) {
       } else {
         if (repeat) {
           const past = pastServiceCount(form.date, days);
-          if (past && !(await confirmDialog(`지난 예배 ${past}개가 한꺼번에 만들어져요`, { okText: '만들기', detail: `시작 날짜(${fmtDate(form.date)})부터 어제까지 고른 요일마다 예배가 생겨요. 지난 출석을 기록하려는 게 아니면 시작 날짜를 오늘 이후로 바꿔 주세요.` }))) {
+          if (
+            past &&
+            !(await confirmDialog(`지난 예배 ${past}개가 한꺼번에 만들어져요`, {
+              okText: '만들기',
+              detail: `시작 날짜(${fmtDate(form.date)})부터 어제까지 고른 요일마다 예배가 생겨요. 지난 출석을 기록하려는 게 아니면 시작 날짜를 오늘 이후로 바꿔 주세요.`,
+            }))
+          ) {
             setBusy(false);
             return;
           }
@@ -360,7 +369,7 @@ export function ServiceModal({ onClose, service, onSaved }) {
           <Field label={repeat ? '시작 날짜' : '날짜'} required>
             <input className="input" type="date" value={form.date} onChange={(e) => setForm({ ...form, date: e.target.value })} required />
           </Field>
-          <Field label="시작 시간" hint="QR 출석 시 10분 뒤부터 지각">
+          <Field label="시작 시간">
             <input className="input" type="time" value={form.time} onChange={(e) => setForm({ ...form, time: e.target.value })} />
           </Field>
         </div>

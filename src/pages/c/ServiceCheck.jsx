@@ -3,11 +3,12 @@ import { useNavigate, useParams } from 'react-router-dom';
 import QRCode from 'qrcode';
 import { Copy, Pencil, QrCode, RefreshCw, Trash2, UserPlus, X } from 'lucide-react';
 import { useCommunity } from '../../components/CommunityLayout.jsx';
-import { api, appUrl, ATTENDED, copyText, fmtDate, STATUS, STATUS_ORDER, statusLabel, useApi } from '../../lib.js';
+import { api, appUrl, ATTENDED, copyText, fmtDate, STATUS, STATUS_ORDER, statusCounts, statusLabel, useApi } from '../../lib.js';
 import { Button, ErrorBox, IconButton, Loading, Modal, PageHeader, confirmDialog, toast } from '../../components/ui.jsx';
 import { ServiceModal } from './Attendance.jsx';
 
-const NEXT = { undefined: 'present', present: 'absent', absent: 'present', late: 'absent', online: 'absent', cell: 'absent' };
+// A tap: 출석 ↔ 결석 (any other status goes to 결석). A long press picks 출석+셀 or 셀 모임만.
+const NEXT = { undefined: 'present', present: 'absent', absent: 'present', both: 'absent', late: 'absent', online: 'absent', cell: 'absent' };
 
 export default function ServiceCheck() {
   const { sid } = useParams();
@@ -36,9 +37,7 @@ export default function ServiceCheck() {
 
   const groups = useMemo(() => {
     if (filter !== 'all' || !cells) return [{ key: 'flat', title: null, members: visible }];
-    const out = cells
-      .map((c) => ({ key: c.id, title: c.name, members: visible.filter((m) => m.cell_id === c.id) }))
-      .filter((g) => g.members.length);
+    const out = cells.map((c) => ({ key: c.id, title: c.name, members: visible.filter((m) => m.cell_id === c.id) })).filter((g) => g.members.length);
     const none = visible.filter((m) => m.cell_id == null || !cells.some((c) => c.id === m.cell_id));
     if (none.length) out.push({ key: 'none', title: `${cellLabel} 미배정`, members: none });
     return out;
@@ -53,9 +52,9 @@ export default function ServiceCheck() {
     );
 
   const { service, records, guests } = data;
-  const counts = { present: 0, late: 0, online: 0, cell: 0, absent: 0, none: 0 };
+  const counts = { ...statusCounts(), none: 0 };
   for (const m of visible) counts[records[m.id]?.status || 'none']++;
-  const attended = counts.present + counts.late + counts.online;
+  const attended = counts.present + counts.both + counts.late + counts.online;
   const total = visible.length;
 
   const setStatus = async (memberIds, status) => {
@@ -67,8 +66,7 @@ export default function ServiceCheck() {
     }
     setData((d) => ({ ...d, records: nextRecords }));
     try {
-      if (memberIds.length === 1)
-        await api(`${base}/services/${sid}/attendance/${memberIds[0]}`, { method: 'PUT', body: { status } });
+      if (memberIds.length === 1) await api(`${base}/services/${sid}/attendance/${memberIds[0]}`, { method: 'PUT', body: { status } });
       else await api(`${base}/services/${sid}/attendance`, { method: 'PUT', body: { member_ids: memberIds, status } });
     } catch (e) {
       setData((d) => ({ ...d, records: prev }));
@@ -102,15 +100,12 @@ export default function ServiceCheck() {
   const copyReport = async () => {
     const all = data.members;
     const lines = [`[${service.title}] ${fmtDate(service.date)}`];
-    const allCounts = { present: 0, late: 0, online: 0, cell: 0, absent: 0 };
+    const allCounts = statusCounts();
     for (const m of all) if (records[m.id]) allCounts[records[m.id].status]++;
-    const att = allCounts.present + allCounts.late + allCounts.online;
-    const extra = [allCounts.late && `지각 ${allCounts.late}`, allCounts.online && `온라인 ${allCounts.online}`]
-      .filter(Boolean)
-      .join(' · ');
-    lines.push(
-      `출석 ${att}명${extra ? ` (${extra})` : ''} / 결석 ${allCounts.absent}명${guests.length ? ` / 새 얼굴 ${guests.length}명` : ''}`,
-    );
+    const att = allCounts.present + allCounts.both + allCounts.late + allCounts.online;
+    const meet = allCounts.both + allCounts.cell;
+    const extra = meet ? `${cellLabel} 모임 ${meet}명` : '';
+    lines.push(`출석 ${att}명${extra ? ` / ${extra}` : ''} / 결석 ${allCounts.absent}명${guests.length ? ` / 새 얼굴 ${guests.length}명` : ''}`);
     const groupsAll = [
       ...(cells || []).map((c) => ({ title: c.name, members: all.filter((m) => m.cell_id === c.id) })),
       { title: `${cellLabel} 미배정`, members: all.filter((m) => m.cell_id == null) },
@@ -128,8 +123,7 @@ export default function ServiceCheck() {
   };
 
   const remove = async () => {
-    if (!(await confirmDialog('이 예배와 출석 기록을 삭제할까요?', { danger: true, okText: '삭제', detail: '삭제하면 되돌릴 수 없어요.' })))
-      return;
+    if (!(await confirmDialog('이 예배와 출석 기록을 삭제할까요?', { danger: true, okText: '삭제', detail: '삭제하면 되돌릴 수 없어요.' }))) return;
     await api(`${base}/services/${sid}`, { method: 'DELETE' });
     toast('삭제했어요');
     navigate(`${base}/attendance`, { replace: true });
@@ -137,9 +131,7 @@ export default function ServiceCheck() {
 
   const cellChips = [
     ...(me.isAdmin || !me.leaderCellIds.length ? [{ value: 'all', label: '전체' }] : []),
-    ...(cells || [])
-      .filter((c) => me.isAdmin || me.leaderCellIds.includes(c.id))
-      .map((c) => ({ value: c.id, label: c.name })),
+    ...(cells || []).filter((c) => me.isAdmin || me.leaderCellIds.includes(c.id)).map((c) => ({ value: c.id, label: c.name })),
     ...(me.isAdmin && data.members.some((m) => m.cell_id == null) ? [{ value: 'none', label: '미배정' }] : []),
   ];
   if (!me.isAdmin && me.leaderCellIds.length) cellChips.push({ value: 'all', label: '전체 보기' });
@@ -175,7 +167,7 @@ export default function ServiceCheck() {
           ))}
         </div>
         <div className="summary-bar" aria-hidden="true">
-          {STATUS_ORDER.map((st) => (
+          {Object.keys(STATUS).map((st) => (
             <span key={st} style={{ width: total ? `${(counts[st] / total) * 100}%` : 0, background: STATUS[st].color }} />
           ))}
         </div>
@@ -184,12 +176,14 @@ export default function ServiceCheck() {
             <span className="stat-chip strong" style={{ fontSize: 14, color: 'var(--text)' }}>
               출석 {attended} / {total}
             </span>
-            {STATUS_ORDER.filter((s) => s !== 'present' && counts[s]).map((s) => (
-              <span key={s} className="stat-chip">
-                <span className="dot" style={{ background: STATUS[s].color }} />
-                {statusLabel(s, cellLabel)} {counts[s]}
-              </span>
-            ))}
+            {Object.keys(STATUS)
+              .filter((s) => s !== 'present' && counts[s])
+              .map((s) => (
+                <span key={s} className="stat-chip">
+                  <span className="dot" style={{ background: STATUS[s].color }} />
+                  {statusLabel(s, cellLabel)} {counts[s]}
+                </span>
+              ))}
             {counts.none > 0 && <span className="stat-chip muted">미체크 {counts.none}</span>}
           </div>
           {counts.none > 0 && (
@@ -205,7 +199,9 @@ export default function ServiceCheck() {
         </div>
       </div>
 
-      <p className="muted small mb-12">이름을 누르면 출석 ↔ 결석, 길게 누르면 지각 · 온라인 · {cellLabel} 모임만을 고를 수 있어요.</p>
+      <p className="muted small mb-12">
+        이름을 누르면 출석 ↔ 결석, 길게 누르면 출석+{cellLabel} · {cellLabel} 모임만을 고를 수 있어요.
+      </p>
 
       {!data.members.length && <p className="muted">명부에 등록된 구성원이 없어요. 명부에서 먼저 구성원을 추가해 주세요.</p>}
 
@@ -241,13 +237,7 @@ export default function ServiceCheck() {
       </div>
       <div className="card">
         <form onSubmit={addGuest} className="row gap-8">
-          <input
-            className="input"
-            placeholder="이름을 입력하고 추가"
-            value={guestName}
-            onChange={(e) => setGuestName(e.target.value)}
-            maxLength={40}
-          />
+          <input className="input" placeholder="이름을 입력하고 추가" value={guestName} onChange={(e) => setGuestName(e.target.value)} maxLength={40} />
           <Button type="submit" icon={UserPlus} variant="secondary">
             추가
           </Button>
@@ -296,9 +286,7 @@ export default function ServiceCheck() {
         </Modal>
       )}
       {qrOpen && <QrModal service={service} onClose={() => setQrOpen(false)} onChange={(s) => setData((d) => ({ ...d, service: s }))} />}
-      {editOpen && (
-        <ServiceModal service={service} onClose={() => setEditOpen(false)} onSaved={(s) => setData((d) => ({ ...d, service: s }))} />
-      )}
+      {editOpen && <ServiceModal service={service} onClose={() => setEditOpen(false)} onSaved={(s) => setData((d) => ({ ...d, service: s }))} />}
     </div>
   );
 }

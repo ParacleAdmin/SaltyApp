@@ -2,10 +2,10 @@ import { useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { Download } from 'lucide-react';
 import { useCommunity } from '../../components/CommunityLayout.jsx';
-import { api, ATTENDED, downloadCsv, fmtShort, STATUS, statusLabel, useApi } from '../../lib.js';
+import { api, ATTENDED, downloadCsv, fmtShort, STATUS, STATUS_ORDER, statusLabel, useApi } from '../../lib.js';
 import { Button, ErrorBox, Loading, PageHeader, Segmented, toast } from '../../components/ui.jsx';
 
-const CYCLE = [undefined, 'present', 'late', 'online', 'cell', 'absent'];
+const CYCLE = [undefined, 'present', 'both', 'cell', 'absent'];
 
 export default function AttendanceSheet() {
   const { base, cellLabel, community } = useCommunity();
@@ -32,7 +32,9 @@ export default function AttendanceSheet() {
   const cycle = async (s, m) => {
     const key = `${s.id}:${m.id}`;
     const cur = data.matrix[key];
-    const next = CYCLE[(CYCLE.indexOf(cur) + 1) % CYCLE.length] ?? null;
+    // An old 지각·온라인 goes on as if it were 출석.
+    const at = CYCLE.indexOf(cur === 'late' || cur === 'online' ? 'present' : cur);
+    const next = CYCLE[(at + 1) % CYCLE.length] ?? null;
     setData((d) => {
       const matrix = { ...d.matrix };
       if (next) matrix[key] = next;
@@ -64,7 +66,7 @@ export default function AttendanceSheet() {
       <PageHeader
         back={`${base}/attendance`}
         title="출석 시트"
-        sub={`칸을 누르면 출석 → 지각 → 온라인 → ${cellLabel} 모임만 → 결석 순으로 바뀌어요.`}
+        sub={`칸을 누르면 출석 → 출석+${cellLabel} → ${cellLabel} 모임만 → 결석 순으로 바뀌어요.`}
         actions={
           data && (
             <Button size="sm" variant="secondary" icon={Download} onClick={exportCsv}>
@@ -85,7 +87,7 @@ export default function AttendanceSheet() {
           ]}
         />
         <div className="stat-chips">
-          {Object.entries(STATUS).map(([k, v]) => (
+          {STATUS_ORDER.map((k) => [k, STATUS[k]]).map(([k, v]) => (
             <span key={k} className="stat-chip">
               <span className="dot" style={{ background: v.color }} />
               {statusLabel(k, cellLabel)}
@@ -98,7 +100,10 @@ export default function AttendanceSheet() {
         loading && <Loading />
       ) : !data.services.length ? (
         <p className="muted">
-          이 기간에 예배가 없어요. <Link to={`${base}/attendance`} className="text-primary">예배 만들기</Link>
+          이 기간에 예배가 없어요.{' '}
+          <Link to={`${base}/attendance`} className="text-primary">
+            예배 만들기
+          </Link>
         </p>
       ) : (
         <div className="table-wrap">
