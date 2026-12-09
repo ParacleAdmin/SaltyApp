@@ -82,6 +82,28 @@ export default function AttendanceSheet() {
     }
     return out;
   }, [members]);
+  // 교구 · 셀 go in a row of their own above their people, so the name is the only column on the left.
+  const groupTitle = (m) => {
+    const cell = cellName.get(m.cell_id);
+    if (!cell) return `${cellLabel} 미배정`;
+    const group = groupLabel && groupName.get(m.cell_id);
+    return group ? `${group} ${cell}` : cell;
+  };
+  const groupSize = useMemo(() => {
+    const out = new Map();
+    for (const m of members) out.set(m.cell_id ?? null, (out.get(m.cell_id ?? null) || 0) + 1);
+    return out;
+  }, [members]);
+  const groupRow = (m, i, span) =>
+    i === 0 || members[i - 1].cell_id !== m.cell_id ? (
+      <tr key={`g${m.cell_id ?? 'none'}`} className="group-row">
+        <td colSpan={span}>
+          <span>
+            {groupTitle(m)} <small>{groupSize.get(m.cell_id ?? null)}명</small>
+          </span>
+        </td>
+      </tr>
+    ) : null;
   const ticks = (s, set) => members.filter((m) => set.has(data.matrix[`${s.id}:${m.id}`])).length;
 
   const exportCsv = () => {
@@ -156,17 +178,9 @@ export default function AttendanceSheet() {
         </p>
       ) : view === 'check' ? (
         <div className="table-wrap">
-          <table className={`table sheet sheet-check ${groupLabel ? 'has-group' : ''}`}>
+          <table className={`table sheet sheet-check`}>
             <thead>
               <tr>
-                {groupLabel && (
-                  <th className="lc lc-g" rowSpan={2}>
-                    {groupLabel}
-                  </th>
-                )}
-                <th className="lc lc-c" rowSpan={2}>
-                  {cellLabel}
-                </th>
                 <th className="lc lc-n" rowSpan={2}>
                   이름
                 </th>
@@ -196,12 +210,11 @@ export default function AttendanceSheet() {
               </tr>
             </thead>
             <tbody>
-              {members.map((m) => {
+              {members.map((m, idx) => {
                 const sts = data.services.map((s) => data.matrix[`${s.id}:${m.id}`]);
-                return (
+                return [
+                  groupRow(m, idx, data.services.length * 2 + 3),
                   <tr key={m.id} className={band.get(m.id) ? 'band' : ''}>
-                    {groupLabel && <td className="lc lc-g muted small">{groupName.get(m.cell_id) || '-'}</td>}
-                    <td className="lc lc-c muted small">{cellName.get(m.cell_id) || '-'}</td>
                     <td className="lc lc-n">{m.name}</td>
                     {data.services.map((s, i) => {
                       const st = sts[i];
@@ -222,19 +235,17 @@ export default function AttendanceSheet() {
                     })}
                     <td className="center strong num">{sts.filter((st) => WORSHIP.has(st)).length}</td>
                     <td className="center strong num">{sts.filter((st) => MEETING.has(st)).length}</td>
-                  </tr>
-                );
+                  </tr>,
+                ];
               })}
             </tbody>
           </table>
         </div>
       ) : (
         <div className="table-wrap">
-          <table className={`table sheet ${groupLabel ? 'has-group' : ''}`}>
+          <table className={`table sheet`}>
             <thead>
               <tr>
-                {groupLabel && <th className="lc lc-g">{groupLabel}</th>}
-                <th className="lc lc-c">{cellLabel}</th>
                 <th className="lc lc-n">이름</th>
                 {data.services.map((s) => (
                   <th key={s.id} className="center" title={s.title}>
@@ -247,12 +258,11 @@ export default function AttendanceSheet() {
               </tr>
             </thead>
             <tbody>
-              {members.map((m) => {
+              {members.map((m, idx) => {
                 const n = data.services.filter((s) => ATTENDED.has(data.matrix[`${s.id}:${m.id}`])).length;
-                return (
+                return [
+                  groupRow(m, idx, data.services.length + 2),
                   <tr key={m.id}>
-                    {groupLabel && <td className="lc lc-g muted small">{groupName.get(m.cell_id) || '-'}</td>}
-                    <td className="lc lc-c muted small">{cellName.get(m.cell_id) || '-'}</td>
                     <td className="lc lc-n">{m.name}</td>
                     {data.services.map((s) => {
                       const st = data.matrix[`${s.id}:${m.id}`];
@@ -271,8 +281,8 @@ export default function AttendanceSheet() {
                       );
                     })}
                     <td className="center strong num">{n}</td>
-                  </tr>
-                );
+                  </tr>,
+                ];
               })}
             </tbody>
           </table>

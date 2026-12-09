@@ -2047,31 +2047,31 @@ a.list-item:hover {
   z-index: 3;
   background: var(--surface-2);
 }
-.sheet .lc-g {
-  left: 0;
-  width: 64px;
-  min-width: 64px;
-  max-width: 64px;
-}
-.sheet .lc-c {
-  left: 0;
-  width: 76px;
-  min-width: 76px;
-  max-width: 76px;
-}
 .sheet .lc-n {
-  left: 76px;
+  left: 0;
   width: 104px;
   min-width: 104px;
   max-width: 104px;
   font-weight: 650;
   border-right: 1px solid var(--line);
 }
-.sheet.has-group .lc-c {
-  left: 64px;
+/* 교구 · 셀 title row above its people */
+.sheet tr.group-row td {
+  background: var(--surface-2);
+  padding: 7px 12px;
+  font-size: 13px;
+  font-weight: 750;
+  color: var(--text);
+  border-top: 1px solid var(--line);
 }
-.sheet.has-group .lc-n {
-  left: 140px;
+.sheet tr.group-row span {
+  position: sticky;
+  left: 12px;
+}
+.sheet tr.group-row small {
+  font-weight: 500;
+  color: var(--text-3);
+  margin-left: 4px;
 }
 .sheet-check tr.band td.lc {
   background: #f6f8e9;
