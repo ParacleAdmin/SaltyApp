@@ -96,7 +96,7 @@ export default function Qt() {
         <QtBody key={data.qt.id} data={data} onChanged={refreshAll} />
       )}
 
-      {editing && <QtEditor date={date} qt={data?.qt} onClose={() => setEditing(false)} onSaved={refreshAll} />}
+      {editing && <QtEditor date={date} qt={data?.qt} onClose={() => setEditing(false)} onSaved={refreshAll} onMove={setDate} />}
     </div>
   );
 }
@@ -249,33 +249,84 @@ function QtBody({ data, onChanged }) {
   );
 }
 
-function QtEditor({ date, qt, onClose, onSaved }) {
+const formOf = (qt) => ({ passage: qt?.passage || '', title: qt?.title || '', body: qt?.body || '', question: qt?.question || '' });
+
+/**
+ * Writing a day's 묵상. The arrows by the date step to the day before or after without closing, so
+ * a week can be filled in one go; changes not yet saved are saved first, if the admin wants.
+ */
+function QtEditor({ date: firstDate, qt: firstQt, onClose, onSaved, onMove }) {
   const { base } = useCommunity();
-  const [form, setForm] = useState({
-    passage: qt?.passage || '',
-    title: qt?.title || '',
-    body: qt?.body || '',
-    question: qt?.question || '',
-  });
-  const [images, setImages] = useState(qt?.images || []);
+  const [date, setDate] = useState(firstDate);
+  const [qt, setQt] = useState(firstQt);
+  const [form, setForm] = useState(formOf(firstQt));
+  const [images, setImages] = useState(firstQt?.images || []);
   const [uploading, setUploading] = useState(false);
   const [busy, setBusy] = useState(false);
+  const [moving, setMoving] = useState(false);
   const [error, setError] = useState(null);
   const set = (k) => (e) => setForm({ ...form, [k]: e.target.value });
+  const dirty = JSON.stringify([form, images]) !== JSON.stringify([formOf(qt), qt?.images || []]);
+  const toNext = useRef(false); // set by 저장하고 다음 날
+  /** Saves this day and stays on it (the window stays open). */
+  const save = async () => {
+    const saved = await api(`${base}/qts/date/${date}`, { method: 'PUT', body: { ...form, images } });
+    setQt(saved);
+    setForm(formOf(saved));
+    setImages(saved.images || []);
+    toast(`${fmtDate(date)} 묵상을 올렸어요`);
+    onSaved();
+  };
+  /** Opens another day in this window. */
+  const go = async (step) => {
+    const next = addDays(date, step);
+    const got = await api(`${base}/qts/date/${next}`);
+    setDate(next);
+    setQt(got.qt);
+    setForm(formOf(got.qt));
+    setImages(got.qt?.images || []);
+    onMove(next);
+  };
   const submit = async (e) => {
     e.preventDefault();
+    const thenNext = toNext.current;
+    toNext.current = false;
     setBusy(true);
     setError(null);
     try {
-      await api(`${base}/qts/date/${date}`, { method: 'PUT', body: { ...form, images } });
-      toast('묵상을 올렸어요');
-      onSaved();
-      onClose();
+      await save();
+      if (thenNext) await go(1);
     } catch (err) {
       setError(err);
+    } finally {
       setBusy(false);
     }
   };
+  const move = async (step) => {
+    if (dirty) {
+      if (!form.passage.trim()) {
+        if (!(await confirmDialog('저장하지 않은 내용이 있어요.', { okText: '버리고 넘어가기', detail: '본문을 적어야 저장할 수 있어요.' }))) return;
+      } else if (!(await confirmDialog('바꾼 내용을 저장하고 넘어갈까요?', { okText: '저장하고 넘어가기' }))) return;
+    }
+    setMoving(true);
+    setError(null);
+    try {
+      if (dirty && form.passage.trim()) await save();
+      await go(step);
+    } catch (err) {
+      setError(err);
+    } finally {
+      setMoving(false);
+    }
+  };
+  const stuck = moving || busy || uploading;
+  const title = (
+    <span className="qt-edit-day">
+      <IconButton icon={ChevronLeft} label="전날" size={18} disabled={stuck} onClick={() => move(-1)} />
+      <span>{fmtDate(date)} 묵상</span>
+      <IconButton icon={ChevronRight} label="다음 날" size={18} disabled={stuck} onClick={() => move(1)} />
+    </span>
+  );
   const remove = async () => {
     if (!(await confirmDialog('이 날의 묵상을 삭제할까요?', { danger: true, okText: '삭제', detail: '구성원들이 적은 묵상·기도도 함께 삭제돼요.' }))) return;
     await api(`${base}/qts/${qt.id}`, { method: 'DELETE' });
@@ -283,7 +334,7 @@ function QtEditor({ date, qt, onClose, onSaved }) {
     onClose();
   };
   return (
-    <Modal title={`${fmtDate(date)} 묵상`} onClose={onClose}>
+    <Modal title={title} onClose={onClose}>
       <form onSubmit={submit}>
         <ErrorBox error={error} />
         <Field
@@ -316,8 +367,11 @@ function QtEditor({ date, qt, onClose, onSaved }) {
               삭제
             </Button>
           )}
-          <Button type="submit" block loading={busy} disabled={uploading}>
+          <Button type="submit" variant="secondary" loading={busy} disabled={uploading || moving}>
             저장
+          </Button>
+          <Button type="submit" block disabled={busy || uploading || moving} onClick={() => (toNext.current = true)}>
+            저장하고 다음 날 →
           </Button>
         </div>
       </form>

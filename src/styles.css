@@ -1008,6 +1008,13 @@ a.list-item:hover {
   font-size: 18px;
   font-weight: 750;
 }
+/* The 묵상 editor's date, with arrows to the day before and after */
+.qt-edit-day {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  margin-left: -8px;
+}
 .modal-body {
   padding: 12px 20px 20px;
   overflow-y: auto;
