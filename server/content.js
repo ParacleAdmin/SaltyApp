@@ -1,6 +1,6 @@
 import { Router } from 'express';
 import { q } from './db.js';
-import { canSeePrayer, own, requireAdmin } from './access.js';
+import { canCheckMember, canSeePrayer, own, requireAdmin } from './access.js';
 import { addDays, fail, isDate, localDate, localStamp, randomToken, required, saveImage, str } from './util.js';
 
 /* Mounted under /api/c/:cid (community already loaded). */
@@ -269,10 +269,10 @@ const SCOPES = ['all', 'cell', 'leader', 'pastor'];
 
 contentRouter.get('/prayers', async (req, res) => {
   const rows = await q.all(
-    `SELECT p.*, u.name AS author, c.name AS cell_name,
+    `SELECT p.*, u.name AS author, c.name AS cell_name, mm.name AS member_name,
        (SELECT COUNT(*) FROM prayer_marks k WHERE k.prayer_id = p.id) AS prayed,
        CASE WHEN EXISTS (SELECT 1 FROM prayer_marks k WHERE k.prayer_id = p.id AND k.user_id = ?) THEN 1 ELSE 0 END AS iprayed
-     FROM prayers p JOIN users u ON u.id = p.user_id LEFT JOIN cells c ON c.id = p.cell_id
+     FROM prayers p JOIN users u ON u.id = p.user_id LEFT JOIN cells c ON c.id = p.cell_id LEFT JOIN members mm ON mm.id = p.member_id
      WHERE p.community_id = ? ORDER BY p.answered, p.id DESC LIMIT 200`,
     req.user.id,
     req.c.id,
@@ -300,16 +300,21 @@ contentRouter.get('/prayers', async (req, res) => {
 
 contentRouter.post('/prayers', async (req, res) => {
   const scope = SCOPES.includes(req.body.scope) ? req.body.scope : 'all';
-  if ((scope === 'cell' || scope === 'leader') && !req.myCellId)
+  // member_id: a 기도제목 the caller writes for someone on the 명부 (only those they may check in 출석).
+  const member = req.body.member_id ? await own(req, 'members', req.body.member_id) : null;
+  if (member && !canCheckMember(req, member)) fail(403, `담당 ${req.c.cell_label}의 구성원만 기도제목을 적을 수 있어요.`);
+  const cellId = member ? member.cell_id : req.myCellId;
+  if ((scope === 'cell' || scope === 'leader') && !cellId)
     fail(400, `소속된 ${req.c.cell_label}이 없어서 이 공개 범위를 쓸 수 없어요.`);
   const { id } = await q.run(
-    'INSERT INTO prayers (community_id, user_id, cell_id, body, scope, anonymous) VALUES (?, ?, ?, ?, ?, ?)',
+    'INSERT INTO prayers (community_id, user_id, cell_id, body, scope, anonymous, member_id) VALUES (?, ?, ?, ?, ?, ?, ?)',
     req.c.id,
     req.user.id,
-    req.myCellId,
+    cellId,
     required(req.body.body, '기도제목', 2000),
     scope,
-    req.body.anonymous ? 1 : 0,
+    member ? 0 : req.body.anonymous ? 1 : 0,
+    member?.id ?? null,
   );
   res.status(201).json({ id });
 });

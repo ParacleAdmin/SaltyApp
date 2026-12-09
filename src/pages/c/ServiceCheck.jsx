@@ -1,11 +1,12 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import QRCode from 'qrcode';
-import { Copy, Pencil, QrCode, RefreshCw, Trash2, UserPlus, X } from 'lucide-react';
+import { Copy, HandHeart, Pencil, QrCode, RefreshCw, Trash2, UserPlus, X } from 'lucide-react';
 import { useCommunity } from '../../components/CommunityLayout.jsx';
 import { api, appUrl, ATTENDED, copyText, fmtDate, STATUS, STATUS_ORDER, statusCounts, statusLabel, useApi } from '../../lib.js';
 import { Button, ErrorBox, FilterChips, IconButton, Loading, Modal, PageHeader, confirmDialog, toast } from '../../components/ui.jsx';
 import { ServiceModal } from './Attendance.jsx';
+import { MemberPrayerModal } from './Prayers.jsx';
 
 // A tap: 출석 → 출석+셀 → 결석 → 출석 … (an old 지각·온라인 goes on as 출석). A long press also picks 셀 모임만.
 const NEXT = { undefined: 'present', present: 'both', both: 'absent', absent: 'present', late: 'both', online: 'both', cell: 'absent' };
@@ -18,6 +19,7 @@ export default function ServiceCheck() {
   const { data: cells } = useApi(`${base}/cells`);
   const [filter, setFilter] = useState(null);
   const [menuFor, setMenuFor] = useState(null);
+  const [prayerFor, setPrayerFor] = useState(null);
   const [qrOpen, setQrOpen] = useState(false);
   const [editOpen, setEditOpen] = useState(false);
   const [guestName, setGuestName] = useState('');
@@ -276,9 +278,20 @@ export default function ServiceCheck() {
               <span className="dot" style={{ background: 'var(--st-none)' }} />
               체크 해제
             </button>
+            <button
+              className="status-opt status-prayer"
+              onClick={() => {
+                setPrayerFor(menuFor);
+                setMenuFor(null);
+              }}
+            >
+              <HandHeart size={16} />
+              기도제목
+            </button>
           </div>
         </Modal>
       )}
+      {prayerFor && <MemberPrayerModal member={prayerFor} onClose={() => setPrayerFor(null)} />}
       {qrOpen && <QrModal service={service} onClose={() => setQrOpen(false)} onChange={(s) => setData((d) => ({ ...d, service: s }))} />}
       {editOpen && <ServiceModal service={service} onClose={() => setEditOpen(false)} onSaved={(s) => setData((d) => ({ ...d, service: s }))} />}
     </div>

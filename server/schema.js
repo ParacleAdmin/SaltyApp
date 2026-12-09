@@ -351,6 +351,8 @@ const ADDED_COLUMNS = [
   ['members', 'requested_at', 'TEXT'],
   // 부셀장: the 셀 they are 부셀장 of, counted only while they are in it.
   ['members', 'deputy_cell_id', 'INTEGER REFERENCES cells(id) ON DELETE SET NULL'],
+  // 기도제목 for someone on the 명부, written by their leader (user_id stays the writer).
+  ['prayers', 'member_id', 'INTEGER REFERENCES members(id) ON DELETE SET NULL'],
 ];
 
 /** Brings an existing database up to date. `q` is the db.js helper (Node or browser). */

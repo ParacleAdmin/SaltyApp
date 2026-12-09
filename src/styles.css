@@ -2043,6 +2043,11 @@ a.list-item:hover {
   color: #fff;
   background: var(--line-2);
 }
+/* 출석: the 기도제목 button under the statuses */
+.status-opt.status-prayer {
+  color: var(--primary);
+  margin-top: 4px;
+}
 /* 출석 시트: 교구 · 셀 · 이름 stay on the left, each as wide as it needs */
 /* The table fills the box; the room left over goes to the 예배 columns, not 교구 · 셀 · 이름. */
 .table.sheet {

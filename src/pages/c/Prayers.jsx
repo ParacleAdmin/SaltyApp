@@ -2,19 +2,22 @@ import { useState } from 'react';
 import { CheckCircle2, HandHeart, Lock, Send, Trash2 } from 'lucide-react';
 import { useCommunity } from '../../components/CommunityLayout.jsx';
 import { api, timeAgo, useApi } from '../../lib.js';
-import { Avatar, Badge, Button, Empty, ErrorBox, IconButton, Loading, PageHeader, Segmented, confirmDialog, toast } from '../../components/ui.jsx';
+import { Avatar, Badge, Button, Empty, ErrorBox, IconButton, Loading, Modal, PageHeader, Segmented, confirmDialog, toast } from '../../components/ui.jsx';
 import { ShareTabs } from './Board.jsx';
+
+/** Who may see a 기도제목. */
+const scopesOf = (cellLabel) => [
+  { value: 'all', label: '공동체 전체', tone: 'blue' },
+  { value: 'cell', label: `우리 ${cellLabel}`, tone: 'green', needCell: true },
+  { value: 'leader', label: `${cellLabel} 리더만`, tone: 'orange', needCell: true },
+  { value: 'pastor', label: '사역자(관리자)만', tone: 'purple' },
+];
 
 export default function Prayers() {
   const { base, me, cellLabel } = useCommunity();
   const { data, error, loading, reload, setData } = useApi(`${base}/prayers`);
   const [tab, setTab] = useState('all');
-  const SCOPES = [
-    { value: 'all', label: '공동체 전체', tone: 'blue' },
-    { value: 'cell', label: `우리 ${cellLabel}`, tone: 'green', needCell: true },
-    { value: 'leader', label: `${cellLabel} 리더만`, tone: 'orange', needCell: true },
-    { value: 'pastor', label: '사역자(관리자)만', tone: 'purple' },
-  ];
+  const SCOPES = scopesOf(cellLabel);
   const scopeInfo = Object.fromEntries(SCOPES.map((s) => [s.value, s]));
 
   const list = (data || []).filter((p) => (tab === 'mine' ? p.mine : tab === 'answered' ? p.answered : true));
@@ -61,13 +64,16 @@ export default function Prayers() {
         list.map((p) => (
           <div key={p.id} className={`card prayer-card ${p.answered ? 'answered' : ''}`}>
             <div className="post-head">
-              <Avatar name={p.author} size={34} />
+              <Avatar name={p.member_name || p.author} size={34} />
               <div className="grow">
                 <p className="strong">
-                  {p.author}
-                  {p.cell_name && p.scope !== 'all' && <span className="muted small"> · {p.cell_name}</span>}
+                  {p.member_name || p.author}
+                  {p.cell_name && (p.scope !== 'all' || p.member_name) && <span className="muted small"> · {p.cell_name}</span>}
                 </p>
-                <p className="muted small">{timeAgo(p.created_at)}</p>
+                <p className="muted small">
+                  {timeAgo(p.created_at)}
+                  {p.member_name && ` · ${p.author} 작성`}
+                </p>
               </div>
               {p.scope !== 'all' && (
                 <Badge tone={scopeInfo[p.scope]?.tone}>
@@ -96,6 +102,51 @@ export default function Prayers() {
         ))
       )}
     </div>
+  );
+}
+
+/**
+ * 기도제목 for someone on the 명부, written by their leader (from 출석). It belongs to that person's 셀;
+ * it starts as 셀 리더만 when they have a 셀, else 사역자만.
+ */
+export function MemberPrayerModal({ member, onClose }) {
+  const { base, cellLabel } = useCommunity();
+  const scopes = scopesOf(cellLabel).filter((s) => !s.needCell || member.cell_id);
+  const [body, setBody] = useState('');
+  const [scope, setScope] = useState(member.cell_id ? 'leader' : 'pastor');
+  const [busy, setBusy] = useState(false);
+  const submit = async (e) => {
+    e.preventDefault();
+    if (!body.trim()) return;
+    setBusy(true);
+    try {
+      await api(`${base}/prayers`, { method: 'POST', body: { body, scope, member_id: member.id } });
+      toast(`${member.name}님의 기도제목을 적었어요`);
+      onClose();
+    } catch (err) {
+      toast(err.message, 'error');
+      setBusy(false);
+    }
+  };
+  return (
+    <Modal title={`${member.name}님의 기도제목`} onClose={onClose} small>
+      <form onSubmit={submit}>
+        <textarea className="textarea" rows={5} value={body} onChange={(e) => setBody(e.target.value)} placeholder="기도제목을 적어 주세요" autoFocus />
+        <div className="row between gap-8 mt-12">
+          <select className="select input-sm" style={{ width: 'auto' }} value={scope} onChange={(e) => setScope(e.target.value)} aria-label="공개 범위">
+            {scopes.map((s) => (
+              <option key={s.value} value={s.value}>
+                {s.label}
+              </option>
+            ))}
+          </select>
+          <Button type="submit" size="sm" icon={Send} loading={busy} disabled={!body.trim()}>
+            저장
+          </Button>
+        </div>
+        <p className="muted small mt-8">기도제목 메뉴에서 {member.name}님의 기도제목으로 보여요.</p>
+      </form>
+    </Modal>
   );
 }
 
