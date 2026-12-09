@@ -81,7 +81,7 @@ export default function Prayers() {
                 </p>
               </div>
               {p.scope === 'all' && p.approved === 0 && <Badge tone="orange">승인 대기</Badge>}
-              {p.anonymous && !p.mine && me.isAdmin && <Badge tone="gray">익명 · 관리자만 보여요</Badge>}
+              {!!p.anonymous && !p.mine && me.isAdmin && <Badge tone="gray">익명 · 관리자만 보여요</Badge>}
               {p.scope !== 'all' && (
                 <Badge tone={scopeInfo[p.scope]?.tone}>
                   <Lock size={11} /> {scopeInfo[p.scope]?.label}
