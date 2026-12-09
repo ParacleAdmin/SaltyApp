@@ -1,8 +1,9 @@
 import { Link } from 'react-router-dom';
-import { BookOpen, Cake, CalendarDays, ChevronRight, ClipboardCheck, HandHeart, MessageCircle, Hourglass, Newspaper, UserPlus, Users } from 'lucide-react';
+import { BookOpen, Cake, CalendarDays, ChevronRight, ClipboardCheck, HandHeart, MessageCircle, MessageSquareWarning, Hourglass, Newspaper, UserPlus, Users } from 'lucide-react';
 import { useAuth } from '../../auth.jsx';
 import { useCommunity } from '../../components/CommunityLayout.jsx';
 import JoinRequests from '../../components/JoinRequests.jsx';
+import { InstallCard } from '../../components/InstallApp.jsx';
 import TeamRequests from '../../components/TeamRequests.jsx';
 import { appUrl, eventWhen, fmtDate, parseDate, timeAgo, useApi, weekday } from '../../lib.js';
 import { Badge, ErrorBox, Loading } from '../../components/ui.jsx';
@@ -46,6 +47,22 @@ export default function Home() {
             </Link>
           )}
 
+          {me.isAdmin && counts.reports > 0 && (
+            <Link to={`${base}/settings#reports`} className="card card-link card-notice mb-12" style={{ display: 'block' }}>
+              <div className="row gap-12">
+                <div className="choice-icon">
+                  <MessageSquareWarning size={20} />
+                </div>
+                <div className="grow">
+                  <p className="strong">새 문제 알림이 {counts.reports}건 있어요</p>
+                  <p className="muted">구성원이 앱을 쓰다 겪은 문제예요. 눌러서 확인해 주세요.</p>
+                </div>
+                <ChevronRight size={18} color="var(--text-3)" />
+              </div>
+            </Link>
+          )}
+
+          <InstallCard />
           <JoinRequests />
           <TeamRequests />
           {me.request && (

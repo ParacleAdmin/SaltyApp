@@ -6,6 +6,7 @@ import { useAuth } from '../../auth.jsx';
 import { useCommunity } from '../../components/CommunityLayout.jsx';
 import { api, appUrl, copyText, josa, roleOf, useApi } from '../../lib.js';
 import { Avatar, Badge, Button, ErrorBox, Field, Modal, PageHeader, confirmDialog, toast } from '../../components/ui.jsx';
+import { ReportsCard } from '../../components/ReportProblem.jsx';
 
 const KINDS = ['교육부', '중고등부', '청년부', '장년부', '찬양팀', '기타'];
 
@@ -27,9 +28,10 @@ export default function Settings() {
 
   return (
     <div className="page">
-      <PageHeader title="공동체 설정" sub={me.isAdmin ? '공동체 정보, 참여 방식, 사역팀·역할·태그·권한을 관리해요.' : '이 공동체에서 나갈 수 있어요.'} />
+      <PageHeader title="공동체 설정" sub={me.isAdmin ? '문제 알림, 공동체 정보, 참여 방식, 사역팀·역할·태그·권한을 관리해요.' : '이 공동체에서 나갈 수 있어요.'} />
       {me.isAdmin && (
         <>
+          <ReportsCard />
           <InfoForm community={community} onSaved={() => (reload(), refresh())} />
           <JoinForm community={community} onSaved={reload} />
           <TeamsCard />

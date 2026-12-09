@@ -8,10 +8,12 @@ import {
   ChevronDown,
   ClipboardCheck,
   Contact,
+  Download,
   HandHeart,
   House,
   LayoutGrid,
   Menu,
+  MessageSquareWarning,
   MessageCircle,
   Newspaper,
   Plus,
@@ -24,6 +26,8 @@ import {
 import { rememberCommunity, useAuth } from '../auth.jsx';
 import { meLabel, useApi } from '../lib.js';
 import { ErrorBox, Loading, Logo } from './ui.jsx';
+import { ReportModal } from './ReportProblem.jsx';
+import { useInstallAction } from './InstallApp.jsx';
 
 const CommunityCtx = createContext(null);
 /** { community, me: {role, isAdmin, isPastor, isLeader, member, cellId, leaderCellIds}, counts, base, cellLabel, reload } */
@@ -95,6 +99,8 @@ export default function CommunityLayout() {
   const { user } = useAuth();
   const navigate = useNavigate();
   const { data, error, loading, reload } = useApi(`/c/${cid}`);
+  const [reporting, setReporting] = useState(false);
+  const install = useInstallAction();
 
   useEffect(() => {
     if (data) rememberCommunity(cid);
@@ -147,6 +153,14 @@ export default function CommunityLayout() {
                 </NavLink>
               ))}
           </nav>
+          {!install.installed && (
+            <button type="button" className="side-link side-report" onClick={install.start}>
+              <Download size={19} /> 앱 설치하기
+            </button>
+          )}
+          <button type="button" className="side-link side-report" onClick={() => setReporting(true)}>
+            <MessageSquareWarning size={19} /> 문제 알리기
+          </button>
           <Link to="/me" className="side-user">
             <UserRound size={18} />
             <span>
@@ -176,6 +190,8 @@ export default function CommunityLayout() {
             <span>더보기</span>
           </NavLink>
         </nav>
+        {reporting && <ReportModal base={base} onClose={() => setReporting(false)} />}
+        {install.modal}
       </div>
     </CommunityCtx.Provider>
   );

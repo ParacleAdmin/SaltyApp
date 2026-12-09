@@ -1,14 +1,19 @@
 import { Link, useNavigate } from 'react-router-dom';
-import { ChevronRight, LogOut, Plus, UserRound } from 'lucide-react';
+import { useState } from 'react';
+import { ChevronRight, Download, LogOut, MessageSquareWarning, Plus, UserRound } from 'lucide-react';
 import { useAuth } from '../../auth.jsx';
 import { navItems, useCommunity } from '../../components/CommunityLayout.jsx';
 import { Avatar, PageHeader } from '../../components/ui.jsx';
 import { meLabel } from '../../lib.js';
+import { ReportModal } from '../../components/ReportProblem.jsx';
+import { useInstallAction } from '../../components/InstallApp.jsx';
 
 export default function More() {
   const ctx = useCommunity();
   const { user } = useAuth();
   const navigate = useNavigate();
+  const [reporting, setReporting] = useState(false);
+  const install = useInstallAction();
   const items = navItems(ctx);
   const main = items.filter((i) => i.group === 'main' && !i.end);
   const manage = items.filter((i) => i.group === 'manage');
@@ -63,11 +68,31 @@ export default function More() {
       <div className="more-group mt-16">
         <h2>계정</h2>
         <div className="list">
+          {!install.installed && (
+            <button
+              className="more-item"
+              style={{ width: '100%', border: 'none', background: 'none', textAlign: 'left' }}
+              onClick={install.start}
+            >
+              <Download size={20} />
+              앱 설치하기
+              <ChevronRight size={18} className="chev" />
+            </button>
+          )}
           <Link to="/start" className="more-item">
             <Plus size={20} />
             다른 공동체 만들기 · 참여하기
             <ChevronRight size={18} className="chev" />
           </Link>
+          <button
+            className="more-item"
+            style={{ width: '100%', border: 'none', background: 'none', textAlign: 'left' }}
+            onClick={() => setReporting(true)}
+          >
+            <MessageSquareWarning size={20} />
+            문제 알리기
+            <ChevronRight size={18} className="chev" />
+          </button>
           <button
             className="more-item"
             style={{ width: '100%', border: 'none', background: 'none', textAlign: 'left' }}
@@ -78,6 +103,8 @@ export default function More() {
           </button>
         </div>
       </div>
+      {reporting && <ReportModal base={ctx.base} onClose={() => setReporting(false)} />}
+      {install.modal}
     </div>
   );
 }

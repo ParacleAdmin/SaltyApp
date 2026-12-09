@@ -213,6 +213,57 @@ contentRouter.get('/posts', async (req, res) => {
   res.json(posts);
 });
 
+/* ---------- 문제 알리기: anyone tells the admins what went wrong ---------- */
+
+const REPORT_STATUSES = ['new', 'seen', 'done'];
+
+contentRouter.post('/reports', async (req, res) => {
+  const body = required(req.body.body, '내용', 3000);
+  const recent = await q.get(
+    "SELECT COUNT(*) AS n FROM reports WHERE community_id = ? AND user_id = ? AND status = 'new'",
+    req.c.id,
+    req.user.id,
+  );
+  if (recent.n >= 20) fail(429, '아직 확인하지 않은 알림이 많아요. 관리자가 확인한 뒤에 다시 보내 주세요.');
+  const image = await saveImage(req.body.image);
+  const { id } = await q.run(
+    'INSERT INTO reports (community_id, user_id, body, image, page, device) VALUES (?, ?, ?, ?, ?, ?)',
+    req.c.id,
+    req.user.id,
+    body,
+    image,
+    str(req.body.page, 200),
+    str(req.body.device, 300),
+  );
+  res.status(201).json({ id });
+});
+
+contentRouter.get('/reports', requireAdmin, async (req, res) => {
+  res.json(
+    await q.all(
+      `SELECT r.id, r.body, r.image, r.page, r.device, r.status, r.created_at, u.name AS author, m.name AS member_name
+       FROM reports r LEFT JOIN users u ON u.id = r.user_id
+       LEFT JOIN memberships ms ON ms.community_id = r.community_id AND ms.user_id = r.user_id
+       LEFT JOIN members m ON m.id = ms.member_id
+       WHERE r.community_id = ? ORDER BY r.status = 'done', r.id DESC`,
+      req.c.id,
+    ),
+  );
+});
+
+contentRouter.patch('/reports/:id', requireAdmin, async (req, res) => {
+  const r = await own(req, 'reports', req.params.id);
+  if (!REPORT_STATUSES.includes(req.body.status)) fail(400, '상태를 다시 골라 주세요.');
+  await q.run('UPDATE reports SET status = ? WHERE id = ?', req.body.status, r.id);
+  res.json({ ok: true });
+});
+
+contentRouter.delete('/reports/:id', requireAdmin, async (req, res) => {
+  const r = await own(req, 'reports', req.params.id);
+  await q.run('DELETE FROM reports WHERE id = ?', r.id);
+  res.json({ ok: true });
+});
+
 contentRouter.post('/posts', async (req, res) => {
   const body = required(req.body.body, '내용', 5000);
   const image = await saveImage(req.body.image);

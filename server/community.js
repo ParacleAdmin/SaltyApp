@@ -191,11 +191,14 @@ communityRouter.get('/', async (req, res) => {
     `SELECT
        (SELECT COUNT(*) FROM members WHERE community_id = ? AND archived = 0) AS members,
        (SELECT COUNT(*) FROM cells WHERE community_id = ? AND archived = 0) AS cells,
-       (SELECT COUNT(*) FROM memberships WHERE community_id = ?) AS users`,
+       (SELECT COUNT(*) FROM memberships WHERE community_id = ?) AS users,
+       (SELECT COUNT(*) FROM reports WHERE community_id = ? AND status = 'new') AS reports`,
+    req.c.id,
     req.c.id,
     req.c.id,
     req.c.id,
   );
+  if (!req.isAdmin) delete counts.reports; // 문제 알림 are for admins
   const c = { ...req.c, positions: positionsOf(req.c), auto_roles: autoRoles(req.c), tags: namesOf(req.c, 'tags') };
   // The 조직도 칸 in tree order: units (names) for 소속, org_units for pickers.
   c.org_units = (await orgTree(req.c.id)).map(({ id, name, depth }) => ({ id, name, depth }));

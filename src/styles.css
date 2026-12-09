@@ -3971,3 +3971,64 @@ body.org-dragging {
   max-height: 55vh;
   overflow-y: auto;
 }
+
+/* 문제 알리기 in the sidebar, under the menus */
+.side-report {
+  width: 100%;
+  margin-top: 8px;
+  border: none;
+  background: none;
+  cursor: pointer;
+  font: inherit;
+  font-size: 14px;
+  color: var(--text-3);
+}
+
+/* 설정 · 문제 알림 */
+.report-list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.report-item {
+  padding: 12px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+}
+.report-item.done {
+  opacity: 0.6;
+}
+.report-body {
+  margin-top: 8px;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+.report-img {
+  display: block;
+  max-width: 100%;
+  max-height: 240px;
+  margin-top: 8px;
+  border-radius: 10px;
+}
+
+/* 앱 설치하기 */
+.install-steps {
+  margin: 0;
+  padding-left: 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  line-height: 1.5;
+}
+.install-card-body {
+  border: none;
+  background: none;
+  padding: 0;
+  text-align: left;
+  font: inherit;
+  color: inherit;
+  cursor: pointer;
+}
+.side-report + .side-report {
+  margin-top: 0;
+}

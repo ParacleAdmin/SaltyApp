@@ -1,0 +1,16 @@
+{
+  "name": "SaltyApp · 교회 공동체 운영",
+  "short_name": "SaltyApp",
+  "description": "명부, 출석, 모바일 주보, 묵상, 기도제목, 일정, 재정까지 — 교회 공동체 운영을 한 곳에서",
+  "lang": "ko",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#ffffff",
+  "theme_color": "#ffffff",
+  "icons": [
+    { "src": "icon-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "icon-512.png", "sizes": "512x512", "type": "image/png" },
+    { "src": "icon-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}
