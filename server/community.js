@@ -1,4 +1,5 @@
 import { Router } from 'express';
+import { autoRoles } from './roles.js';
 import { q, tx } from './db.js';
 import { requireAuth } from './auth.js';
 import { accessOf, MENUS, myAccess, orgTree, own, requireAdmin, requireCan, requireStaff } from './access.js';
@@ -190,7 +191,7 @@ communityRouter.get('/', async (req, res) => {
     req.c.id,
     req.c.id,
   );
-  const c = { ...req.c, positions: positionsOf(req.c), tags: namesOf(req.c, 'tags') };
+  const c = { ...req.c, positions: positionsOf(req.c), auto_roles: autoRoles(req.c), tags: namesOf(req.c, 'tags') };
   // The 조직도 칸 in tree order: units (names) for 소속, org_units for pickers.
   c.org_units = (await orgTree(req.c.id)).map(({ id, name, depth }) => ({ id, name, depth }));
   c.units = c.org_units.map((u) => u.name);

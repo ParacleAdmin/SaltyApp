@@ -1,6 +1,7 @@
 import { q } from './db.js';
 import { fail } from './util.js';
 import { makeDueServices } from './repeats.js';
+import { settleRoles } from './roles.js';
 
 /**
  * Loads the community from :cid and the caller's membership.
@@ -24,6 +25,13 @@ export async function loadCommunity(req, _res, next) {
   req.isLeader = req.leaderCellIds.length > 0;
   // 반복 예배: today's services appear for whoever opens the community first.
   await makeDueServices(cid);
+  // 리더·청년·새가족 follow where each person stands (see roles.js).
+  try {
+    await settleRoles(c);
+  } catch (err) {
+    // Never in the way of opening the community.
+    console.error('settleRoles', err);
+  }
   next();
 }
 
