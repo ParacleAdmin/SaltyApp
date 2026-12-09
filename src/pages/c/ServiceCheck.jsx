@@ -25,7 +25,7 @@ export default function ServiceCheck() {
   const [guestName, setGuestName] = useState('');
 
   useEffect(() => {
-    if (filter === null && data) setFilter(!me.isAdmin && me.leaderCellIds.length ? me.leaderCellIds[0] : 'all');
+    if (filter === null && data) setFilter(!me.isAdmin && !me.isPastor && me.leaderCellIds.length ? me.leaderCellIds[0] : 'all');
   }, [data, filter, me]);
 
   const editable = (m) => data?.editableCellIds === 'all' || (m.cell_id != null && data?.editableCellIds?.includes(m.cell_id));
@@ -131,12 +131,14 @@ export default function ServiceCheck() {
     navigate(`${base}/attendance`, { replace: true });
   };
 
+  // 관리자·교역자 see everyone; other leaders only the 셀 they manage (the server sends no one else).
+  const seesAll = me.isAdmin || me.isPastor;
+  const myCells = (cells || []).filter((c) => seesAll || me.leaderCellIds.includes(c.id));
   const cellChips = [
-    ...(me.isAdmin || !me.leaderCellIds.length ? [{ value: 'all', label: '전체' }] : []),
-    ...(cells || []).filter((c) => me.isAdmin || me.leaderCellIds.includes(c.id)).map((c) => ({ value: c.id, label: c.name, group: community.group_label ? c.group_name || null : null })),
-    ...(me.isAdmin && data.members.some((m) => m.cell_id == null) ? [{ value: 'none', label: '미배정' }] : []),
+    ...(seesAll ? [{ value: 'all', label: '전체' }] : myCells.length > 1 ? [{ value: 'all', label: `담당 ${cellLabel} 전체` }] : []),
+    ...myCells.map((c) => ({ value: c.id, label: c.name, group: community.group_label ? c.group_name || null : null })),
+    ...(seesAll && data.members.some((m) => m.cell_id == null) ? [{ value: 'none', label: '미배정' }] : []),
   ];
-  if (!me.isAdmin && me.leaderCellIds.length) cellChips.push({ value: 'all', label: '전체 보기' });
 
   return (
     <div className="page">

@@ -134,7 +134,7 @@ attendanceRouter.delete('/services/:sid', requireAdmin, async (req, res) => {
 
 attendanceRouter.get('/services/:sid', requireStaff, async (req, res) => {
   const s = await own(req, 'services', req.params.sid);
-  const members = await q.all(
+  let members = await q.all(
     `SELECT m.id, m.name, m.position, m.cell_id, m.user_id, m.gender
      FROM members m WHERE m.community_id = ? AND m.archived = 0
        AND (substr(m.created_at, 1, 10) <= ? OR m.id IN (SELECT member_id FROM attendance WHERE service_id = ?))
@@ -143,6 +143,8 @@ attendanceRouter.get('/services/:sid', requireStaff, async (req, res) => {
     s.date > localDate() ? s.date : localDate(),
     s.id,
   );
+  // 셀장·총무단 and other leaders see only the 셀 they manage; 관리자 and 교역자 see everyone.
+  if (!req.isAdmin && !req.isPastor) members = members.filter((m) => req.leaderCellIds.includes(m.cell_id));
   const records = {};
   for (const r of await q.all('SELECT member_id, status, method, checked_at FROM attendance WHERE service_id = ?', s.id)) records[r.member_id] = r;
   res.json({
