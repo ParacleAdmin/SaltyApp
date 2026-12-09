@@ -3552,8 +3552,24 @@ body.org-dragging {
   background: none;
   scroll-snap-align: start;
 }
-button.slide {
+/* One picture: a tap shows it big. Several: a tap on either half turns the page. */
+.slides .slides-track {
   cursor: zoom-in;
+}
+.slides-many .slides-track,
+.slides-full .slides-track {
+  cursor: pointer;
+  user-select: none;
+}
+.slides-zoom {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  background: rgba(0, 0, 0, 0.5);
+  color: #fff;
 }
 .slide img {
   display: block;

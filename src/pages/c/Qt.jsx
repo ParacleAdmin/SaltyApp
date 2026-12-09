@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { ArrowLeft, ArrowRight, BookOpen, Check, ChevronLeft, ChevronRight, ImagePlus, Pencil, Plus, Trash2, X } from 'lucide-react';
+import { ArrowLeft, ArrowRight, BookOpen, Check, ChevronLeft, ChevronRight, ImagePlus, Maximize2, Pencil, Plus, Trash2, X } from 'lucide-react';
 import { useCommunity } from '../../components/CommunityLayout.jsx';
 import { addDays, api, fmtDate, imageToDataUrl, parseDate, timeAgo, today, toDateStr, useApi } from '../../lib.js';
 import { Avatar, Button, Empty, ErrorBox, Field, IconButton, Loading, Modal, PageHeader, confirmDialog, toast } from '../../components/ui.jsx';
@@ -389,7 +389,10 @@ function NoteText({ note }) {
   );
 }
 
-/** A 묵상's pictures, one at a time: swipe or use the arrows; a tap shows them on the whole screen. */
+/**
+ * A 묵상's pictures, one at a time: swipe, or tap the left or right half (or the arrows) to turn back
+ * or on. The corner button (or a tap, when there is only one) shows them on the whole screen.
+ */
 function Slides({ images, start = 0, full = false, onOpen }) {
   const ref = useRef(null);
   const [at, setAt] = useState(start);
@@ -410,21 +413,32 @@ function Slides({ images, start = 0, full = false, onOpen }) {
     window.addEventListener('keydown', key);
     return () => window.removeEventListener('keydown', key);
   });
+  const many = images.length > 1;
+  const tap = (e) => {
+    if (!many) {
+      if (!full) (onOpen || setOpen)(0);
+      return;
+    }
+    const r = e.currentTarget.getBoundingClientRect();
+    go(e.clientX < r.left + r.width / 2 ? at - 1 : at + 1);
+  };
   return (
-    <div className={`slides ${full ? 'slides-full' : ''}`}>
-      <div className="slides-track" ref={ref} onScroll={(e) => setAt(Math.round(e.currentTarget.scrollLeft / e.currentTarget.clientWidth))}>
-        {images.map((u, i) =>
-          full ? (
-            <div key={i} className="slide">
-              <img src={u} alt={`${i + 1}번째 이미지`} />
-            </div>
-          ) : (
-            <button key={i} type="button" className="slide" onClick={() => (onOpen || setOpen)(i)} aria-label={`${i + 1}번째 이미지 크게 보기`}>
-              <img src={u} alt="" loading={i ? 'lazy' : undefined} />
-            </button>
-          ),
-        )}
+    <div className={`slides ${full ? 'slides-full' : ''} ${many ? 'slides-many' : ''}`}>
+      <div
+        className="slides-track"
+        ref={ref}
+        onClick={tap}
+        onScroll={(e) => setAt(Math.round(e.currentTarget.scrollLeft / e.currentTarget.clientWidth))}
+      >
+        {images.map((u, i) => (
+          <div key={i} className="slide">
+            <img src={u} alt={`${i + 1}번째 이미지`} loading={i && !full ? 'lazy' : undefined} draggable={false} />
+          </div>
+        ))}
       </div>
+      {!full && many && (
+        <IconButton icon={Maximize2} label="크게 보기" className="slides-zoom" size={16} onClick={() => (onOpen || setOpen)(at)} />
+      )}
       {images.length > 1 && (
         <>
           <IconButton icon={ChevronLeft} label="이전 이미지" className="slides-prev" size={18} disabled={at === 0} onClick={() => go(at - 1)} />
