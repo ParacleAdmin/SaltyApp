@@ -335,9 +335,9 @@ contentRouter.get('/prayers', async (req, res) => {
     out.push({
       ...p,
       mine,
-      // 익명: others see 익명; 관리자 still see who wrote it.
-      author: p.anonymous && !mine && !req.isAdmin ? '익명' : p.author,
-      user_id: p.anonymous && !mine && !req.isAdmin ? null : p.user_id,
+      // 익명 shows as 익명 to everyone, the writer too; only a 관리자 sees who wrote someone else's.
+      author: p.anonymous && !(req.isAdmin && !mine) ? '익명' : p.author,
+      user_id: p.anonymous && !(req.isAdmin && !mine) ? null : p.user_id,
       prayers: mine
         ? (
             await q.all(
