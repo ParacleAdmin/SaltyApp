@@ -762,22 +762,23 @@ function AutoBox({ title, sub, grip, className = '' }) {
 }
 
 /**
- * Everyone in no 교구 and no 셀, at the bottom: a 칸 or a 사역팀 alone does not count, so someone
- * only in a 사역팀 shows here too. One who leads a 셀 counts as in it.
+ * Everyone with no place in the chart's 교구·셀 side, at the bottom: in no 교구, no 셀 and no 칸.
+ * A 칸 (회장단, 총무단 …) is where those who look after the 셀 stand, so it counts; a 사역팀 alone
+ * does not, so someone only in a 사역팀 shows here. One who leads a 셀 counts as in it.
  */
 function Unplaced({ members, cells, groups, cellLabel, groupLabel, personDrag }) {
   const inCell = new Set(cells.map((c) => c.id));
   const leads = new Set(cells.map((c) => c.leader_member_id).filter(Boolean));
   const inGroup = new Set(groups.map((g) => g.id));
-  const left = members.filter((m) => !inCell.has(m.cell_id) && !inGroup.has(m.group_id) && !leads.has(m.id));
+  const left = members.filter((m) => !inCell.has(m.cell_id) && !inGroup.has(m.group_id) && !leads.has(m.id) && !(m.org || []).length);
   if (!left.length) return null;
   const where = groupLabel ? `${groupLabel}·${cellLabel}` : cellLabel;
   return (
     <div className="card mt-16">
       <p className="card-title">
-        {where}에 없는 사람 · {left.length}명
+        {where}·임원에 없는 사람 · {left.length}명
       </p>
-      <p className="muted small mt-4">어느 {where}에도 들어 있지 않은 사람이에요. 사역팀이나 칸에만 있는 사람도 여기에 보여요.</p>
+      <p className="muted small mt-4">어느 {where}에도, 회장단·총무단 같은 칸에도 들어 있지 않은 사람이에요. 사역팀에만 있는 사람도 여기에 보여요.</p>
       <div className="org-unplaced">
         <div className="org-card org-auto org-unplaced-box">
           <div className="org-people">
