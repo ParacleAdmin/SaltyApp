@@ -118,9 +118,10 @@ function onFieldClick(e) {
   if (!typing) e.preventDefault();
 }
 
-export function Field({ label, hint, error, children, required }) {
+/** A labelled form field; inline puts the label and what it holds on one line (for short things shown as they are). */
+export function Field({ label, hint, error, children, required, inline }) {
   return (
-    <label className="field" onClick={onFieldClick}>
+    <label className={inline ? 'field field-inline' : 'field'} onClick={onFieldClick}>
       {label && (
         <span className="field-label">
           {label}

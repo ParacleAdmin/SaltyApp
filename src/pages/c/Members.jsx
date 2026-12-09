@@ -345,18 +345,17 @@ function MemberModal({ member, cells, onClose, onSaved }) {
         )}
         <Field
           label="역할"
+          inline
           hint={
             community.auto_roles
               ? '리더·청년·새가족은 저절로 정해져요: 직책이 있으면 리더, 교구·셀·사역팀·칸에 있으면 청년, 아무 데도 없으면 새가족이에요. 다른 역할은 직접 골라요.'
               : undefined
           }
         >
-          {community.auto_roles && AUTO_ROLES.includes(form.position || '새가족') && (
-            <div className="chips wrap mb-8">
-              <Badge tone="blue">{member.id && AUTO_ROLES.includes(member.position) ? member.position : '저장하면 정해져요'}</Badge>
-            </div>
-          )}
           <div className="chips wrap">
+            {community.auto_roles && AUTO_ROLES.includes(form.position || '새가족') && (
+              <Badge tone="blue">{member.id && AUTO_ROLES.includes(member.position) ? member.position : '저장하면 정해져요'}</Badge>
+            )}
             {[...new Set([...(community.positions || []), ...(member.position ? [member.position] : [])])]
               .filter((p) => !community.auto_roles || !AUTO_ROLES.includes(p))
               .map((p) => (
@@ -372,7 +371,7 @@ function MemberModal({ member, cells, onClose, onSaved }) {
           </div>
         </Field>
         {member.id && (
-          <Field label="조직도">
+          <Field label="조직도" inline>
             {myUnits.length ? (
               <div className="chips wrap">
                 {myUnits.map((u) => (
@@ -388,7 +387,7 @@ function MemberModal({ member, cells, onClose, onSaved }) {
           </Field>
         )}
         {member.id && (
-          <Field label="사역팀">
+          <Field label="사역팀" inline>
             {!teams ? (
               <p className="muted small">불러오는 중…</p>
             ) : myTeams.length ? (
@@ -406,7 +405,7 @@ function MemberModal({ member, cells, onClose, onSaved }) {
           </Field>
         )}
         {member.id && (
-          <Field label="태그">
+          <Field label="태그" inline>
             {myTags.length ? (
               <div className="chips wrap">
                 {myTags.map((t) => (
