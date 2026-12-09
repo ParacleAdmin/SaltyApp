@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Archive, ArchiveRestore, Download, Phone, Search, Smartphone, Upload, UserPlus, Users, X } from 'lucide-react';
+import { Archive, ArchiveRestore, Download, Phone, Search, Smartphone, Upload, UserPlus, Users } from 'lucide-react';
 import { useCommunity } from '../../components/CommunityLayout.jsx';
 import { api, cellTitle, downloadCsv, formatPhone, josa, useApi } from '../../lib.js';
 import { sheetsOfExcel, sheetsOfText, withoutDuplicates } from '../../rosterImport.js';
@@ -7,46 +7,6 @@ import { Avatar, Badge, Button, Empty, ErrorBox, Field, Loading, Modal, PageHead
 
 /** A member's 직책 from the 조직도 and the 사역팀 (회장, 총무 …), shown as tags by the name. */
 const titlesOf = (m) => [...new Set([...(m.org || []), ...(m.team_titles || [])].map((x) => x.title).filter(Boolean))];
-
-/** The 조직도 칸 a member is in, each with an optional 직책: [{ unit_id, title }]. */
-function OrgRows({ units, value, onChange }) {
-  const set = (i, patch) => onChange(value.map((x, j) => (j === i ? { ...x, ...patch } : x)));
-  const free = units.filter((u) => !value.some((x) => x.unit_id === u.id));
-  return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: 8, alignItems: 'flex-start' }}>
-      {value.map((x, i) => (
-        <div key={x.unit_id} className="row gap-8" style={{ width: '100%' }}>
-          <select className="select grow" value={x.unit_id} onChange={(e) => set(i, { unit_id: Number(e.target.value) })}>
-            {units
-              .filter((u) => u.id === x.unit_id || free.includes(u))
-              .map((u) => (
-                <option key={u.id} value={u.id}>
-                  {'\u00a0\u00a0'.repeat(u.depth - 1)}
-                  {u.name}
-                </option>
-              ))}
-          </select>
-          <input
-            className="input"
-            style={{ width: 120 }}
-            value={x.title}
-            onChange={(e) => set(i, { title: e.target.value })}
-            maxLength={20}
-            placeholder="직책 (선택)"
-          />
-          <button type="button" className="icon-btn" aria-label="빼기" onClick={() => onChange(value.filter((_, j) => j !== i))}>
-            <X size={16} />
-          </button>
-        </div>
-      ))}
-      {free.length > 0 && (
-        <button type="button" className="chip" onClick={() => onChange([...value, { unit_id: free[0].id, title: '' }])}>
-          + 칸 넣기
-        </button>
-      )}
-    </div>
-  );
-}
 
 export default function Members() {
   const { base, me, cellLabel, community, reload: reloadCommunity } = useCommunity();
@@ -223,9 +183,10 @@ function MemberModal({ member, cells, onClose, onSaved }) {
     position: member.position || '',
     cell_id: member.cell_id || '',
     memo: member.memo || '',
-    org: (member.org || []).map((x) => ({ unit_id: x.unit_id, title: x.title || '' })),
   });
-  const orgUnits = community.org_units || [];
+  // The 조직도 칸 they are in, with any 직책: only shown here, changed in the 조직도.
+  const unitNames = new Map((community.org_units || []).map((u) => [u.id, u.name]));
+  const myUnits = (member.org || []).filter((x) => unitNames.has(x.unit_id)).map((x) => ({ id: x.unit_id, name: unitNames.get(x.unit_id), title: x.title }));
   const { data: teams } = useApi(member.id ? `${base}/teams` : null);
   // 사역팀 and 태그 are only shown here, as they stand: [{ name, extra }] and names.
   const myTeams = (teams || [])
@@ -283,7 +244,7 @@ function MemberModal({ member, cells, onClose, onSaved }) {
       toast(member.id ? '저장했어요' : `${form.name}님을 추가했어요`);
       onSaved();
       if (member.id) onClose();
-      else setForm({ ...form, name: '', phone: '', birthday: '', memo: '', org: [] });
+      else setForm({ ...form, name: '', phone: '', birthday: '', memo: '' });
     } catch (err) {
       setError(err);
     } finally {
@@ -393,9 +354,20 @@ function MemberModal({ member, cells, onClose, onSaved }) {
             ))}
           </div>
         </Field>
-        {orgUnits.length > 0 && (
-          <Field label="조직도" hint="들어갈 칸과 직책(예: 회장, 총무)을 골라요. 직책은 태그로도 보여요.">
-            <OrgRows units={orgUnits} value={form.org} onChange={(org) => setForm({ ...form, org })} />
+        {member.id && (
+          <Field label="조직도">
+            {myUnits.length ? (
+              <div className="chips wrap">
+                {myUnits.map((u) => (
+                  <Badge key={u.id} tone="blue">
+                    {u.name}
+                    {u.title && ` · ${u.title}`}
+                  </Badge>
+                ))}
+              </div>
+            ) : (
+              <p className="muted small">조직도에 들어 있지 않아요.</p>
+            )}
           </Field>
         )}
         {member.id && (
