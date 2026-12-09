@@ -33,6 +33,7 @@ export async function loadCommunity(req, _res, next) {
   // 리더·청년·새가족 follow where each person stands (see roles.js).
   try {
     await settleRoles(c);
+    await settlePastorUnit(c);
   } catch (err) {
     // Never in the way of opening the community.
     console.error('settleRoles', err);
@@ -67,6 +68,36 @@ async function managedCells(c, member) {
     }
   }
   return [...out];
+}
+
+/**
+ * 교역자 칸: everyone with 권한 교역자 is in one 조직도 칸 (named 교역자 at first, at the top), and
+ * nobody else is. It is made when the first 교역자 appears (or an existing 칸 called 교역자 is taken),
+ * and made again if removed. Its name, place, order and 직책 are the admin's to set.
+ */
+async function settlePastorUnit(c) {
+  const pastors = (
+    await q.all(
+      "SELECT ms.member_id FROM memberships ms JOIN members m ON m.id = ms.member_id WHERE ms.community_id = ? AND ms.role = 'pastor' AND m.archived = 0",
+      c.id,
+    )
+  ).map((r) => r.member_id);
+  const access = accessOf(c);
+  let unitId = access.layout.pastors;
+  if (!unitId || !(await q.get('SELECT 1 AS x FROM org_units WHERE id = ? AND community_id = ?', unitId, c.id))) {
+    if (!pastors.length) return;
+    const named = await q.get("SELECT id FROM org_units WHERE community_id = ? AND name = '교역자'", c.id);
+    unitId = named ? named.id : (await q.run("INSERT INTO org_units (community_id, name, sort) VALUES (?, '교역자', -1)", c.id)).id;
+    access.layout.pastors = unitId;
+    c.access = JSON.stringify(access);
+    await q.run('UPDATE communities SET access = ? WHERE id = ?', c.access, c.id);
+  }
+  const inUnit = (await q.all('SELECT member_id, sort FROM org_members WHERE unit_id = ?', unitId)).map((r) => r.member_id);
+  const want = new Set(pastors);
+  const have = new Set(inUnit);
+  for (const id of inUnit) if (!want.has(id)) await q.run('DELETE FROM org_members WHERE unit_id = ? AND member_id = ?', unitId, id);
+  let sort = inUnit.length;
+  for (const id of pastors) if (!have.has(id)) await q.run('INSERT INTO org_members (unit_id, member_id, sort) VALUES (?, ?, ?)', unitId, id, sort++);
 }
 
 /** The communities a user belongs to, with their role, in join order. */
@@ -143,7 +174,15 @@ export function accessOf(c) {
     }
   }
   const unitId = (v) => (Number.isInteger(v) && v > 0 ? v : null);
-  return { menus, layout: { cells: unitId(raw?.layout?.cells), teams: unitId(raw?.layout?.teams), pos: orgPositions(raw?.layout?.pos) } };
+  return {
+    menus,
+    layout: {
+      cells: unitId(raw?.layout?.cells),
+      teams: unitId(raw?.layout?.teams),
+      pastors: unitId(raw?.layout?.pastors), // the 교역자 칸 (see settlePastorUnit)
+      pos: orgPositions(raw?.layout?.pos),
+    },
+  };
 }
 
 /**

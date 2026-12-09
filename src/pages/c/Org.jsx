@@ -27,7 +27,7 @@ export default function Org() {
   const chartRef = useRef(null);
   const ready = !!(data && cells && members && teams && (groups || !groupLabel));
   const units = data?.units || [];
-  const layout = data?.layout || { cells: null, teams: null, pos: null };
+  const layout = data?.layout || { cells: null, teams: null, pastors: null, pos: null };
 
   /*
    * 묶음: each 칸 at the top with all under it, the 교구·셀 and the 사역팀 when they hang under no 칸.
@@ -627,6 +627,7 @@ export default function Org() {
       {editing && (
         <UnitModal
           unit={editing}
+          pastors={editing.id != null && editing.id === layout.pastors}
           units={units}
           members={members || []}
           groups={groupLabel ? groups || [] : []}
@@ -999,7 +1000,8 @@ function TeamModal({ team, members, onClose, onSaved }) {
   );
 }
 
-function UnitModal({ unit, units, members, groups, onClose, onSaved }) {
+/** pastors: the 교역자 칸, whose people follow 권한 교역자: only their 직책 and order are set here. */
+function UnitModal({ unit, pastors, units, members, groups, onClose, onSaved }) {
   const { base } = useCommunity();
   const [name, setName] = useState(unit.name || '');
   const [parentId, setParentId] = useState(unit.parent_id ?? '');
@@ -1086,7 +1088,7 @@ function UnitModal({ unit, units, members, groups, onClose, onSaved }) {
             <UnitSelect units={units} value={parentId} onChange={setParentId} exclude={under} />
           </Field>
         </div>
-        {groups.length > 0 && (
+        {groups.length > 0 && !pastors && (
           <Field
             label={`연결할 ${community.group_label}`}
             hint={`고른 ${community.group_label}의 ${josa(cellLabel, '이/가')} 이 칸 아래에 보여요. 예) 1교구 총무단 → 1교구`}
@@ -1105,7 +1107,15 @@ function UnitModal({ unit, units, members, groups, onClose, onSaved }) {
             </select>
           </Field>
         )}
-        <Field label={`사람 · ${picked.size}명`} hint="이 칸의 사람들은 조직도에서 이 칸 아래에 있는 셀을 관리해요(출석 체크, 기도제목·연락처 보기, 가입 승인). 칸에는 이 순서대로 보여요. 화살표로 순서를 바꾸고, 직책(예: 회장, 총무)을 쓰면 태그로도 보여요.">
+        <Field
+          label={`사람 · ${picked.size}명`}
+          hint={
+            pastors
+              ? '공동체 설정의 권한에서 교역자로 정한 사람이 저절로 들어와요. 직책(예: 담임목사, 전도사)을 쓰고 화살표로 순서를 바꿔요.'
+              : undefined
+          }
+        >
+        {!pastors && <p className="muted small mb-8">이 칸의 사람들은 조직도에서 이 칸 아래에 있는 셀을 관리해요(출석 체크, 기도제목·연락처 보기, 가입 승인). 칸에는 이 순서대로 보여요. 화살표로 순서를 바꾸고, 직책(예: 회장, 총무)을 쓰면 태그로도 보여요.</p>}
           {picked.size > 0 && (
             <div className="order-list">
               {[...picked].map(([id, title], i) => (
@@ -1127,13 +1137,17 @@ function UnitModal({ unit, units, members, groups, onClose, onSaved }) {
                   <button type="button" className="icon-btn" aria-label="아래로" disabled={i === picked.size - 1} onClick={() => move(id, 1)}>
                     <ArrowDown size={15} />
                   </button>
-                  <button type="button" className="icon-btn" aria-label="빼기" onClick={() => toggle(id)}>
-                    <X size={15} />
-                  </button>
+                  {!pastors && (
+                    <button type="button" className="icon-btn" aria-label="빼기" onClick={() => toggle(id)}>
+                      <X size={15} />
+                    </button>
+                  )}
                 </div>
               ))}
             </div>
           )}
+          {!pastors && (
+          <>
           <div className="search mb-12">
             <Search size={16} />
             <input className="input input-sm" style={{ paddingLeft: 34 }} value={q} onChange={(e) => setQ(e.target.value)} placeholder="이름 검색" />
@@ -1153,11 +1167,13 @@ function UnitModal({ unit, units, members, groups, onClose, onSaved }) {
               </p>
             )}
           </div>
+          </>
+          )}
         </Field>
         <Button type="submit" block loading={busy}>
           저장
         </Button>
-        {unit.id && (
+        {unit.id && !pastors && (
           <Button type="button" variant="danger-ghost" block className="mt-12" onClick={remove}>
             칸 지우기
           </Button>
