@@ -2034,6 +2034,11 @@ a.list-item:hover {
 .table.sheet {
   width: auto;
 }
+/* The box is only as wide as the table, so no empty white space beside it. */
+.sheet-wrap {
+  width: fit-content;
+  max-width: 100%;
+}
 .sheet .lc {
   position: sticky;
   z-index: 1;

@@ -155,7 +155,7 @@ export default function AttendanceSheet() {
           </Link>
         </p>
       ) : view === 'check' ? (
-        <div className="table-wrap">
+        <div className="table-wrap sheet-wrap">
           <table className={`table sheet sheet-check ${groupLabel ? 'has-group' : ''}`}>
             <thead>
               <tr>
@@ -229,7 +229,7 @@ export default function AttendanceSheet() {
           </table>
         </div>
       ) : (
-        <div className="table-wrap">
+        <div className="table-wrap sheet-wrap">
           <table className={`table sheet ${groupLabel ? 'has-group' : ''}`}>
             <thead>
               <tr>
