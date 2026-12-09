@@ -5,34 +5,6 @@ import { api, cellTitle, downloadCsv, formatPhone, josa, useApi } from '../../li
 import { sheetsOfExcel, sheetsOfText, withoutDuplicates } from '../../rosterImport.js';
 import { Avatar, Badge, Button, Empty, ErrorBox, Field, Loading, Modal, PageHeader, Segmented, confirmDialog, toast } from '../../components/ui.jsx';
 
-/** Toggle chips for picking 사역팀 (several allowed). */
-export function TeamChips({ teams, value, onChange, disabled }) {
-  const toggle = (id) => onChange(value.includes(id) ? value.filter((v) => v !== id) : [...value, id]);
-  return (
-    <div className="chips wrap">
-      {teams.map((t) => (
-        <button type="button" key={t.id} className={`chip ${value.includes(t.id) ? 'active' : ''}`} disabled={disabled} onClick={() => toggle(t.id)}>
-          {t.name}
-        </button>
-      ))}
-    </div>
-  );
-}
-
-/** Toggle chips for picking names from a list, such as 단 or 태그 (several allowed, or with single just one). */
-function NameChips({ names, value, onChange, single }) {
-  const toggle = (n) => onChange(value.includes(n) ? (single ? [] : value.filter((v) => v !== n)) : single ? [n] : [...value, n]);
-  return (
-    <div className="chips wrap">
-      {names.map((n) => (
-        <button type="button" key={n} className={`chip ${value.includes(n) ? 'active' : ''}`} onClick={() => toggle(n)}>
-          {n}
-        </button>
-      ))}
-    </div>
-  );
-}
-
 /** A member's 직책 from the 조직도 and the 사역팀 (회장, 총무 …), shown as tags by the name. */
 const titlesOf = (m) => [...new Set([...(m.org || []), ...(m.team_titles || [])].map((x) => x.title).filter(Boolean))];
 
@@ -251,21 +223,28 @@ function MemberModal({ member, cells, onClose, onSaved }) {
     position: member.position || '',
     cell_id: member.cell_id || '',
     memo: member.memo || '',
-    team_ids: member.team_ids || [],
     org: (member.org || []).map((x) => ({ unit_id: x.unit_id, title: x.title || '' })),
-    tags: member.tags || [],
   });
   const orgUnits = community.org_units || [];
-  const tags = community.tags || [];
-  const { data: teams } = useApi(`${base}/teams`);
-  // 팀장 of which teams: from the teams list until the admin changes it here.
-  const [picked, setLeads] = useState(null);
-  const leads = picked ?? (teams || []).filter((t) => member.id && t.leader_member_id === member.id).map((t) => t.id);
-  const setTeams = (team_ids) => {
-    setForm({ ...form, team_ids });
-    setLeads(leads.filter((id) => team_ids.includes(id)));
-  };
-  const toggleLead = (id) => setLeads(leads.includes(id) ? leads.filter((v) => v !== id) : [...leads, id]);
+  const { data: teams } = useApi(member.id ? `${base}/teams` : null);
+  // 사역팀 and 태그 are only shown here, as they stand: [{ name, extra }] and names.
+  const myTeams = (teams || [])
+    .filter((t) => (member.team_ids || []).includes(t.id) || t.leader_member_id === member.id)
+    .map((t) => {
+      const title = (member.team_titles || []).find((x) => x.team_id === t.id)?.title;
+      return { id: t.id, name: t.name, extra: [t.leader_member_id === member.id && '팀장', title].filter(Boolean).join(' · ') };
+    });
+  const myTags = [
+    ...new Set(
+      [
+        cells.some((c) => c.leader_member_id === member.id) && `${cellLabel}장`,
+        member.deputy && `부${cellLabel}장`,
+        myTeams.some((t) => t.extra.startsWith('팀장')) && '팀장',
+        ...titlesOf(member),
+        ...(member.tags || []),
+      ].filter(Boolean),
+    ),
+  ];
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState(null);
   const set = (k) => (e) => setForm({ ...form, [k]: e.target.value });
@@ -298,14 +277,13 @@ function MemberModal({ member, cells, onClose, onSaved }) {
     setError(null);
     try {
       const group_id = groupId && groupId !== 'none' ? groupId : null; // with a 셀, the server takes the 셀's
-      const body = teams ? { ...form, group_id, leader_team_ids: leads } : { ...form, group_id };
+      const body = { ...form, group_id };
       if (member.id) await api(`${base}/members/${member.id}`, { method: 'PATCH', body });
       else await api(`${base}/members`, { method: 'POST', body });
       toast(member.id ? '저장했어요' : `${form.name}님을 추가했어요`);
       onSaved();
       if (member.id) onClose();
-      else setForm({ ...form, name: '', phone: '', birthday: '', memo: '', team_ids: [], org: [], tags: [] });
-      if (!member.id) setLeads([]);
+      else setForm({ ...form, name: '', phone: '', birthday: '', memo: '', org: [] });
     } catch (err) {
       setError(err);
     } finally {
@@ -420,28 +398,35 @@ function MemberModal({ member, cells, onClose, onSaved }) {
             <OrgRows units={orgUnits} value={form.org} onChange={(org) => setForm({ ...form, org })} />
           </Field>
         )}
-        {teams?.length > 0 && (
-          <Field label="사역팀" hint="여러 개를 고를 수 있어요.">
-            <TeamChips teams={teams} value={form.team_ids} onChange={setTeams} />
-            {teams
-              .filter((t) => form.team_ids.includes(t.id))
-              .map((t) => {
-                const other = t.leader_member_id && t.leader_member_id !== member.id ? t.leader_name : null;
-                return (
-                  <label key={t.id} className="row gap-8 mt-8 small" style={{ cursor: 'pointer' }}>
-                    <input type="checkbox" checked={leads.includes(t.id)} onChange={() => toggleLead(t.id)} />
-                    <span>
-                      {t.name} 팀장
-                      {other && <span className="muted"> · 지금 팀장 {other}님 (고르면 바뀌어요)</span>}
-                    </span>
-                  </label>
-                );
-              })}
+        {member.id && (
+          <Field label="사역팀">
+            {!teams ? (
+              <p className="muted small">불러오는 중…</p>
+            ) : myTeams.length ? (
+              <div className="chips wrap">
+                {myTeams.map((t) => (
+                  <Badge key={t.id} tone="blue">
+                    {t.name}
+                    {t.extra && ` · ${t.extra}`}
+                  </Badge>
+                ))}
+              </div>
+            ) : (
+              <p className="muted small">속한 사역팀이 없어요.</p>
+            )}
           </Field>
         )}
-        {tags.length > 0 && (
-          <Field label="태그" hint={`여러 개를 붙일 수 있어요. ${cellLabel}장·부${cellLabel}장·팀장과 조직도 직책은 자동으로 붙어요.`}>
-            <NameChips names={tags} value={form.tags} onChange={(v) => setForm({ ...form, tags: v })} />
+        {member.id && (
+          <Field label="태그">
+            {myTags.length ? (
+              <div className="chips wrap">
+                {myTags.map((t) => (
+                  <Badge key={t}>{t}</Badge>
+                ))}
+              </div>
+            ) : (
+              <p className="muted small">붙은 태그가 없어요.</p>
+            )}
           </Field>
         )}
         <div className="grid-2">
