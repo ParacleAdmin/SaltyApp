@@ -2031,13 +2031,9 @@ a.list-item:hover {
   background: var(--line-2);
 }
 /* 출석 시트: 교구 · 셀 · 이름 stay on the left, each as wide as it needs */
+/* The table fills the box; the room left over goes to the 예배 columns, not 교구 · 셀 · 이름. */
 .table.sheet {
-  width: auto;
-}
-/* The box is only as wide as the table, so no empty white space beside it. */
-.sheet-wrap {
-  width: fit-content;
-  max-width: 100%;
+  width: 100%;
 }
 .sheet .lc {
   position: sticky;
