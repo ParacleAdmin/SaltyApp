@@ -6,6 +6,7 @@ import { settleRoles } from './roles.js';
 /**
  * Loads the community from :cid and the caller's membership.
  * Sets req.c, req.mem, req.isAdmin, req.myMember, req.myCellId, req.leaderCellIds, req.isLeader.
+ * leaderCellIds are the 셀 the caller looks after (see managedCells), not only those they lead.
  */
 export async function loadCommunity(req, _res, next) {
   const cid = Number(req.params.cid);
@@ -19,9 +20,7 @@ export async function loadCommunity(req, _res, next) {
   req.isAdmin = mem.role === 'admin';
   req.myMember = myMember;
   req.myCellId = myMember?.cell_id ?? null;
-  req.leaderCellIds = myMember
-    ? (await q.all('SELECT id FROM cells WHERE community_id = ? AND leader_member_id = ? AND archived = 0', cid, myMember.id)).map((r) => r.id)
-    : [];
+  req.leaderCellIds = myMember ? await managedCells(c, myMember) : [];
   req.isLeader = req.leaderCellIds.length > 0;
   // 반복 예배: today's services appear for whoever opens the community first.
   await makeDueServices(cid);
@@ -33,6 +32,35 @@ export async function loadCommunity(req, _res, next) {
     console.error('settleRoles', err);
   }
   next();
+}
+
+/**
+ * The 셀 someone looks after: the ones they are 셀장 or 부셀장 of, and, for each 관리 주체 칸 they are in
+ * (회장단, 총무단 …), every 셀 that hangs below that 칸 in the 조직도. A 교구 hangs under the 칸
+ * linked to it, else (with 셀 outside any 교구) under the 칸 the 교구·셀 are placed under.
+ * So 회장단 over all 총무단 looks after every 셀, 1교구 총무단 after those of 1교구.
+ */
+async function managedCells(c, member) {
+  const out = new Set();
+  for (const r of await q.all('SELECT id FROM cells WHERE community_id = ? AND leader_member_id = ? AND archived = 0', c.id, member.id)) out.add(r.id);
+  if (member.deputy_cell_id != null && member.deputy_cell_id === member.cell_id) out.add(member.cell_id);
+  const mine = await q.all(
+    'SELECT om.unit_id FROM org_members om JOIN org_units u ON u.id = om.unit_id WHERE om.member_id = ? AND u.community_id = ? AND u.manages = 1',
+    member.id,
+    c.id,
+  );
+  if (mine.length) {
+    const tree = await orgTree(c.id); // parents come before their children
+    const under = new Set(mine.map((r) => r.unit_id));
+    for (const u of tree) if (under.has(u.parent_id)) under.add(u.id);
+    const unitOfGroup = new Map(tree.filter((u) => u.group_id).map((u) => [u.group_id, u.id]));
+    const home = accessOf(c).layout.cells;
+    for (const cell of await q.all('SELECT id, group_id FROM cells WHERE community_id = ? AND archived = 0', c.id)) {
+      const at = (cell.group_id != null && unitOfGroup.get(cell.group_id)) ?? home;
+      if (at != null && under.has(at)) out.add(cell.id);
+    }
+  }
+  return [...out];
 }
 
 /** The communities a user belongs to, with their role, in join order. */
@@ -123,7 +151,7 @@ export function orgPositions(v) {
 
 /** The 조직도's 칸 in tree order (parents first, siblings by sort) with their depth (top = 1). */
 export async function orgTree(cid) {
-  const rows = await q.all('SELECT id, parent_id, group_id, name, sort FROM org_units WHERE community_id = ? ORDER BY sort, id', cid);
+  const rows = await q.all('SELECT id, parent_id, group_id, manages, name, sort FROM org_units WHERE community_id = ? ORDER BY sort, id', cid);
   const ids = new Set(rows.map((r) => r.id));
   const kids = new Map();
   for (const r of rows) {
