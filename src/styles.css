@@ -836,12 +836,25 @@ a.list-item:hover {
   color: var(--text);
   box-shadow: 0 1px 3px rgba(0, 0, 0, 0.08);
 }
+/* Chips wrap onto the next line rather than running off the side of a phone. */
 .chips {
   display: flex;
+  flex-wrap: wrap;
   gap: 6px;
-  overflow-x: auto;
   padding-bottom: 2px;
-  scrollbar-width: none;
+}
+/* FilterChips: the chips on a wide screen, the dropdown on a phone. */
+.filter-select {
+  display: none;
+}
+@media (max-width: 639px) {
+  .filter-chips {
+    display: none;
+  }
+  .filter-select {
+    display: block;
+    width: 100%;
+  }
 }
 .chip {
   border: 1px solid var(--line);
@@ -2114,6 +2127,37 @@ a.list-item:hover {
 .sheet-check tr.band td.sticky-col {
   background: #f6f8e9;
 }
+/* 출석 시트 on a phone: tighter columns so more 예배 fit before scrolling sideways. */
+@media (max-width: 639px) {
+  .sheet th,
+  .sheet td,
+  .sheet-check th,
+  .sheet-check td {
+    padding: 4px 3px;
+  }
+  .sheet .lc-n {
+    width: 72px;
+    min-width: 72px;
+    max-width: 72px;
+    padding-left: 8px;
+    font-size: 13px;
+  }
+  .sheet-check td.boxcell {
+    padding: 3px 2px;
+  }
+  .sheet-check .tick {
+    width: 20px;
+    height: 20px;
+  }
+  .sheet .mark {
+    width: 26px;
+    height: 26px;
+    font-size: 11px;
+  }
+  .sheet tr.group-row td {
+    padding: 6px 8px;
+  }
+}
 .tick {
   width: 22px;
   height: 22px;
@@ -3141,9 +3185,54 @@ a.list-item:hover {
 }
 .people-nav {
   display: flex;
+  flex-wrap: wrap;
   gap: 6px;
-  overflow-x: auto;
-  scrollbar-width: none;
+}
+/* 구성원 on a phone: each person is a two-line card (name and 생년월일, then the rest), so no column runs off the side. */
+@media (max-width: 639px) {
+  .people-table thead {
+    display: none;
+  }
+  .people-table,
+  .people-table tbody {
+    display: block;
+  }
+  .people-table tr {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 4px 10px;
+    padding: 10px 12px;
+    border-bottom: 1px solid var(--line-2);
+  }
+  .people-table td {
+    display: block;
+    padding: 0;
+    border: none;
+    white-space: normal;
+    font-size: 13px;
+    color: var(--text-2);
+  }
+  .people-table td.sticky-col {
+    position: static;
+    font-size: 15px;
+    color: var(--text);
+    background: none;
+  }
+  .people-table td.pc-birthday {
+    flex: 1 0 50%;
+    color: var(--text-3);
+  }
+  .people-table td.blank:not(.pc-birthday) {
+    display: none;
+  }
+  .people-table tr.group-row {
+    padding: 0;
+  }
+  .people-table tr.group-row td {
+    width: 100%;
+    padding: 8px 12px;
+  }
 }
 .people-nav-item {
   display: flex;

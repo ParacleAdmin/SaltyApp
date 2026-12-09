@@ -235,6 +235,47 @@ export function Segmented({ value, onChange, options }) {
   );
 }
 
+/**
+ * A filter of many choices (셀 …): chips that wrap on a wide screen, one dropdown on a phone so
+ * the row never runs off the side. options: [{ value, label, group? }]; group heads an optgroup.
+ */
+export function FilterChips({ value, onChange, options, label, className = '' }) {
+  const at = options.findIndex((o) => o.value === value);
+  const groups = [];
+  for (const [i, o] of options.entries()) {
+    const last = groups[groups.length - 1];
+    if (last && last.name === (o.group || null)) last.items.push([i, o]);
+    else groups.push({ name: o.group || null, items: [[i, o]] });
+  }
+  const item = ([i, o]) => (
+    <option key={i} value={i}>
+      {o.label}
+    </option>
+  );
+  return (
+    <>
+      <div className={`chips wrap filter-chips ${className}`}>
+        {options.map((o) => (
+          <button key={String(o.value)} type="button" className={`chip ${value === o.value ? 'active' : ''}`} onClick={() => onChange(o.value)}>
+            {o.group ? `${o.group} ${o.label}` : o.label}
+          </button>
+        ))}
+      </div>
+      <select className={`select filter-select ${className}`} value={at < 0 ? '' : at} onChange={(e) => onChange(options[Number(e.target.value)].value)} aria-label={label}>
+        {groups.map((g, k) =>
+          g.name ? (
+            <optgroup key={k} label={g.name}>
+              {g.items.map(item)}
+            </optgroup>
+          ) : (
+            g.items.map(item)
+          ),
+        )}
+      </select>
+    </>
+  );
+}
+
 export function PageHeader({ title, sub, back, actions }) {
   return (
     <div className="page-header">

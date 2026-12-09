@@ -156,11 +156,11 @@ function PeopleTable() {
   const row = (m) => (
     <tr key={m.id}>
       <td className="sticky-col strong">{m.name}</td>
-      <td className="num">{birthdayText(m.birthday) || <span className="muted">-</span>}</td>
-      {groupLabel && <td>{m.groupName || <span className="muted">-</span>}</td>}
-      <td>{m.cellName || <span className="muted">-</span>}</td>
-      <td>{m.units.join(', ') || <span className="muted">-</span>}</td>
-      <td>
+      <td className={`num pc-birthday ${m.birthday ? '' : 'blank'}`}>{birthdayText(m.birthday) || <span className="muted">-</span>}</td>
+      {groupLabel && <td className={m.groupName ? '' : 'blank'}>{m.groupName || <span className="muted">-</span>}</td>}
+      <td className={m.cellName ? '' : 'blank'}>{m.cellName || <span className="muted">-</span>}</td>
+      <td className={m.units.length ? '' : 'blank'}>{m.units.join(', ') || <span className="muted">-</span>}</td>
+      <td className={m.teamNames.length ? '' : 'blank'}>
         {m.teamNames.length ? (
           <div className="row gap-4 wrap">
             {m.teamNames.map((n) => (
@@ -171,7 +171,7 @@ function PeopleTable() {
           <span className="muted">-</span>
         )}
       </td>
-      <td>
+      <td className={m.allTags.length ? '' : 'blank'}>
         {m.allTags.length ? (
           <div className="row gap-4 wrap">
             {m.allTags.map((n) => (
@@ -295,7 +295,7 @@ function PeopleTable() {
             </Empty>
           ) : (
             <div className="table-wrap">
-              <table className="table">
+              <table className="table people-table">
                 <thead>
                   <tr>
                     <th className="sticky-col">이름</th>

@@ -3,7 +3,7 @@ import { Archive, ArchiveRestore, Download, Phone, Search, Smartphone, Upload, U
 import { useCommunity } from '../../components/CommunityLayout.jsx';
 import { api, birthdayText, cellTitle, downloadCsv, formatBirthday, formatPhone, josa, useApi, hasText } from '../../lib.js';
 import { sheetsOfExcel, sheetsOfText, withoutDuplicates } from '../../rosterImport.js';
-import { Avatar, Badge, Button, Empty, ErrorBox, Field, Loading, Modal, PageHeader, Segmented, confirmDialog, toast } from '../../components/ui.jsx';
+import { Avatar, Badge, Button, Empty, ErrorBox, Field, FilterChips, Loading, Modal, PageHeader, Segmented, confirmDialog, toast } from '../../components/ui.jsx';
 
 /** A member's 직책 from the 조직도 and the 사역팀 (회장, 총무 …), shown as tags by the name. */
 // 역할 that follow where someone stands, when the community has all three (server/roles.js).
@@ -88,13 +88,17 @@ export default function Members() {
         )}
       </div>
       {cells?.length > 0 && (
-        <div className="chips mb-12">
-          {[{ id: 'all', name: '전체' }, ...cells, { id: 'none', name: '미배정' }].map((c) => (
-            <button key={c.id} className={`chip ${cellFilter === c.id ? 'active' : ''}`} onClick={() => setCellFilter(c.id)}>
-              {cellNames.get(c.id) || c.name}
-            </button>
-          ))}
-        </div>
+        <FilterChips
+          className="mb-12"
+          label={`${cellLabel}로 보기`}
+          value={cellFilter}
+          onChange={setCellFilter}
+          options={[
+            { value: 'all', label: '전체' },
+            ...cells.map((c) => ({ value: c.id, label: c.name, group: community.group_label ? c.group_name || null : null })),
+            { value: 'none', label: '미배정' },
+          ]}
+        />
       )}
       <ErrorBox error={error} onRetry={reload} />
       {loading && !data ? (

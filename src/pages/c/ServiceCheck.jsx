@@ -4,7 +4,7 @@ import QRCode from 'qrcode';
 import { Copy, Pencil, QrCode, RefreshCw, Trash2, UserPlus, X } from 'lucide-react';
 import { useCommunity } from '../../components/CommunityLayout.jsx';
 import { api, appUrl, ATTENDED, copyText, fmtDate, STATUS, STATUS_ORDER, statusCounts, statusLabel, useApi } from '../../lib.js';
-import { Button, ErrorBox, IconButton, Loading, Modal, PageHeader, confirmDialog, toast } from '../../components/ui.jsx';
+import { Button, ErrorBox, FilterChips, IconButton, Loading, Modal, PageHeader, confirmDialog, toast } from '../../components/ui.jsx';
 import { ServiceModal } from './Attendance.jsx';
 
 // A tap: 출석 → 출석+셀 → 결석 → 출석 … (an old 지각·온라인 goes on as 출석). A long press also picks 셀 모임만.
@@ -12,7 +12,7 @@ const NEXT = { undefined: 'present', present: 'both', both: 'absent', absent: 'p
 
 export default function ServiceCheck() {
   const { sid } = useParams();
-  const { base, me, cellLabel } = useCommunity();
+  const { base, me, cellLabel, community } = useCommunity();
   const navigate = useNavigate();
   const { data, error, loading, reload, setData } = useApi(`${base}/services/${sid}`);
   const { data: cells } = useApi(`${base}/cells`);
@@ -131,7 +131,7 @@ export default function ServiceCheck() {
 
   const cellChips = [
     ...(me.isAdmin || !me.leaderCellIds.length ? [{ value: 'all', label: '전체' }] : []),
-    ...(cells || []).filter((c) => me.isAdmin || me.leaderCellIds.includes(c.id)).map((c) => ({ value: c.id, label: c.name })),
+    ...(cells || []).filter((c) => me.isAdmin || me.leaderCellIds.includes(c.id)).map((c) => ({ value: c.id, label: c.name, group: community.group_label ? c.group_name || null : null })),
     ...(me.isAdmin && data.members.some((m) => m.cell_id == null) ? [{ value: 'none', label: '미배정' }] : []),
   ];
   if (!me.isAdmin && me.leaderCellIds.length) cellChips.push({ value: 'all', label: '전체 보기' });
@@ -159,13 +159,7 @@ export default function ServiceCheck() {
       />
 
       <div className="check-summary">
-        <div className="chips">
-          {cellChips.map((c) => (
-            <button key={String(c.value)} className={`chip ${filter === c.value ? 'active' : ''}`} onClick={() => setFilter(c.value)}>
-              {c.label}
-            </button>
-          ))}
-        </div>
+        <FilterChips label={`${cellLabel}로 보기`} value={filter} onChange={setFilter} options={cellChips} />
         <div className="summary-bar" aria-hidden="true">
           {Object.keys(STATUS).map((st) => (
             <span key={st} style={{ width: total ? `${(counts[st] / total) * 100}%` : 0, background: STATUS[st].color }} />
