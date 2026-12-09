@@ -8,6 +8,20 @@ import { Avatar, Badge, Button, Empty, ErrorBox, Field, FilterChips, Loading, Mo
 /** A member's 직책 from the 조직도 and the 사역팀 (회장, 총무 …), shown as tags by the name. */
 // 역할 that follow where someone stands, when the community has all three (server/roles.js).
 const AUTO_ROLES = ['리더', '청년', '새가족'];
+/** 교역자 is not picked here: it follows 권한 교역자 in 공동체 설정 (see server/roles.js). */
+const PASTOR_ROLE = '교역자';
+
+/** In place of the 교구·셀 picks: 교역자 stand above them, like 관리자. */
+function PastorNote({ groupLabel, cellLabel }) {
+  return (
+    <Field label={groupLabel ? `${groupLabel} · ${cellLabel}` : cellLabel}>
+      <p className="muted small">
+        교역자는 관리자처럼 모든 {groupLabel ? `${groupLabel}·` : ''}
+        {josa(cellLabel, '을/를')} 맡아서 따로 속하지 않아요. 공동체 설정의 권한에서 구성원으로 바꾸면 다시 정할 수 있어요.
+      </p>
+    </Field>
+  );
+}
 
 const titlesOf = (m) => [...new Set([...(m.org || []), ...(m.team_titles || [])].map((x) => x.title).filter(Boolean))];
 
@@ -299,6 +313,9 @@ function MemberModal({ member, cells, onClose, onSaved }) {
                 readOnly={!!member.user_id}
               />
             </Field>
+            {member.pastor ? (
+              <PastorNote groupLabel={groupLabel} cellLabel={cellLabel} />
+            ) : (
             <div className="grid-2">
               <Field label={groupLabel}>
                 <select className="select" value={groupId} onChange={(e) => pickGroup(e.target.value)}>
@@ -321,6 +338,7 @@ function MemberModal({ member, cells, onClose, onSaved }) {
                 </select>
               </Field>
             </div>
+            )}
           </>
         ) : (
           <div className="grid-2">
@@ -335,16 +353,20 @@ function MemberModal({ member, cells, onClose, onSaved }) {
                 readOnly={!!member.user_id}
               />
             </Field>
-            <Field label={cellLabel}>
-              <select className="select" value={form.cell_id} onChange={set('cell_id')}>
-                <option value="">미배정</option>
-                {cells.map((c) => (
-                  <option key={c.id} value={c.id}>
-                    {c.name}
-                  </option>
-                ))}
-              </select>
-            </Field>
+            {member.pastor ? (
+              <PastorNote cellLabel={cellLabel} />
+            ) : (
+              <Field label={cellLabel}>
+                <select className="select" value={form.cell_id} onChange={set('cell_id')}>
+                  <option value="">미배정</option>
+                  {cells.map((c) => (
+                    <option key={c.id} value={c.id}>
+                      {c.name}
+                    </option>
+                  ))}
+                </select>
+              </Field>
+            )}
           </div>
         )}
         <Field
@@ -352,22 +374,24 @@ function MemberModal({ member, cells, onClose, onSaved }) {
           inline
           hint={
             community.auto_roles
-              ? '리더·청년·새가족은 저절로 정해져요: 직책이 있으면 리더, 교구·셀·사역팀·칸에 있으면 청년, 아무 데도 없으면 새가족이에요. 다른 역할은 직접 골라요.'
-              : undefined
+              ? '리더·청년·새가족은 저절로 정해져요: 직책이 있으면 리더, 교구·셀·사역팀·칸에 있으면 청년, 아무 데도 없으면 새가족이에요. 교역자는 공동체 설정의 권한에서 교역자로 정하면 바뀌어요. 다른 역할은 직접 골라요.'
+              : '교역자는 공동체 설정의 권한에서 교역자로 정하면 바뀌어요.'
           }
         >
           <div className="chips wrap">
+            {form.position === PASTOR_ROLE && <Badge tone="purple">{PASTOR_ROLE}</Badge>}
             {community.auto_roles && AUTO_ROLES.includes(form.position || '새가족') && (
               <Badge tone="blue">{member.id && AUTO_ROLES.includes(member.position) ? member.position : '저장하면 정해져요'}</Badge>
             )}
             {[...new Set([...(community.positions || []), ...(member.position ? [member.position] : [])])]
-              .filter((p) => !community.auto_roles || !AUTO_ROLES.includes(p))
+              .filter((p) => p !== PASTOR_ROLE && (!community.auto_roles || !AUTO_ROLES.includes(p)))
               .map((p) => (
                 <button
                   type="button"
                   key={p}
                   className={`chip ${form.position === p ? 'active' : ''}`}
-                  onClick={() => setForm({ ...form, position: form.position === p ? '' : p })}
+                  onClick={() => form.position !== PASTOR_ROLE && setForm({ ...form, position: form.position === p ? '' : p })}
+                  disabled={form.position === PASTOR_ROLE}
                 >
                   {p}
                 </button>

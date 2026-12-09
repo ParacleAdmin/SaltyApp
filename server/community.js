@@ -480,6 +480,12 @@ communityRouter.post('/leave', async (req, res) => {
 
 /* ---------- app users & roles ---------- */
 
+/** The 명부 people whose app account has 권한 교역자. */
+async function pastorMembers(cid) {
+  const rows = await q.all("SELECT member_id FROM memberships WHERE community_id = ? AND role = 'pastor' AND member_id IS NOT NULL", cid);
+  return new Set(rows.map((r) => r.member_id));
+}
+
 communityRouter.get('/users', requireAdmin, async (req, res) => {
   res.json(
     await q.all(
@@ -567,6 +573,7 @@ communityRouter.get('/members', async (req, res) => {
   const teams = await teamsByMember(req.c.id);
   const org = await orgByMember(req.c.id);
   const tags = await namesByMember(req, 'tags');
+  const pastors = await pastorMembers(req.c.id);
   // units: the 조직도 칸 they are in (shown as 소속); org also has each 직책.
   const extra = (m) => {
     const mine = org.get(m.id) || [];
@@ -577,6 +584,7 @@ communityRouter.get('/members', async (req, res) => {
       org: mine,
       tags: tags.get(m.id) || [],
       deputy: m.deputy_cell_id != null && m.deputy_cell_id === m.cell_id ? 1 : 0, // 부셀장 of their 셀
+      pastor: pastors.has(m.id) ? 1 : 0, // 권한 교역자: in no 교구 or 셀
     };
   };
   const may = await myAccess(req);
@@ -905,6 +913,11 @@ communityRouter.patch('/members/:id', requireCan('members', 'edit'), async (req,
     return res.json(await q.get('SELECT * FROM members WHERE id = ?', cur.id));
   }
   const m = await memberInput(req, req.body);
+  // 교역자 are in no 교구 or 셀 (see roles.js).
+  if ((await pastorMembers(req.c.id)).has(cur.id)) {
+    m.cell_id = null;
+    m.group_id = null;
+  }
   // Someone linked to an app account keeps the account's name: they change it themselves in 내 정보.
   if (cur.user_id) m.name = (await q.get('SELECT name FROM users WHERE id = ?', cur.user_id))?.name || cur.name;
   // One transaction: a bad list leaves the member as it was.
