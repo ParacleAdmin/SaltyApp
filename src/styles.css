@@ -2500,10 +2500,30 @@ a.list-item:hover {
 
 /* ---------- calendar ---------- */
 .cal-head {
-  display: flex;
+  display: grid;
+  grid-template-columns: 1fr auto 1fr; /* title | 월·주·일 in the middle | arrows */
   align-items: center;
-  justify-content: space-between;
+  gap: 8px;
   margin-bottom: 12px;
+}
+.cal-head > :last-child {
+  justify-self: end;
+}
+.cal-switch-solo {
+  display: flex;
+  justify-content: center;
+  margin-bottom: 12px;
+}
+@media (max-width: 700px) {
+  /* a phone has no room for all three on one line: the switch on top, centered */
+  .cal-head {
+    grid-template-columns: 1fr auto;
+  }
+  .cal-head .segmented {
+    grid-column: 1 / -1;
+    grid-row: 1;
+    justify-self: center;
+  }
 }
 .cal-head h2 {
   font-size: 19px;
@@ -5268,4 +5288,13 @@ body.org-dragging {
 .routine-person strong,
 .routine-person small {
   display: block;
+}
+.time-select {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.time-select .select {
+  flex: 1;
+  min-width: 0;
 }

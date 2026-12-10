@@ -86,6 +86,7 @@ export default function Calendar() {
     setHover({ date: d, x, y: flip ? null : below, bottom: flip ? window.innerHeight - r.top + 8 : null });
   };
 
+  const viewSwitch = <Segmented value={view} onChange={setView} options={VIEWS} />;
   const selEvents = eventsOn(selected);
   const selBirthdays = birthdaysOn(selected);
 
@@ -100,12 +101,10 @@ export default function Calendar() {
           </Button>
         }
       />
-      <div className="mb-12">
-        <Segmented value={view} onChange={setView} options={VIEWS} />
-      </div>
       <ErrorBox error={error} onRetry={reload} />
       {view === 'day' && (
         <>
+          <div className="cal-switch-solo">{viewSwitch}</div>
           <DayTimeline embedded date={selected} onDate={goTo} />
           {editing && <EventModal event={editing} onClose={() => setEditing(null)} onSaved={reload} />}
         </>
@@ -116,6 +115,7 @@ export default function Calendar() {
             <h2>
               {fmtDate(weekDays[0])} – {fmtDate(weekDays[6])}
             </h2>
+            {viewSwitch}
             <div className="row gap-4">
               <IconButton icon={ChevronLeft} label="이전 주" onClick={() => goTo(addDays(selected, -7))} />
               <Button size="sm" variant="secondary" onClick={() => goTo(today())}>
@@ -163,6 +163,7 @@ export default function Calendar() {
         <h2>
           {first.getFullYear()}년 {first.getMonth() + 1}월
         </h2>
+        {viewSwitch}
         <div className="row gap-4">
           <IconButton icon={ChevronLeft} label="이전 달" onClick={() => shift(-1)} />
           <Button

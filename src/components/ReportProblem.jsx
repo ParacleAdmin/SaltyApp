@@ -66,7 +66,7 @@ export function ReportModal({ base, onClose }) {
             보내기
           </Button>
         </div>
-        <p className="muted small mt-12">보낸 내용은 공동체 관리자만 봐요. 지금 보던 화면과 기기 정보가 함께 가요.</p>
+        <p className="muted small mt-12">지금 보던 화면과 기기 정보가 함께 가요.</p>
       </form>
     </Modal>
   );

@@ -69,7 +69,7 @@ export default function Prayers() {
                 </p>
               </div>
               {p.scope === 'all' && p.approved === 0 && <Badge tone="orange">승인 대기</Badge>}
-              {!!p.anonymous && !p.mine && me.isAdmin && <Badge tone="gray">익명 · 관리자만 보여요</Badge>}
+              {!!p.anonymous && !p.mine && me.isAdmin && <Badge tone="gray">익명</Badge>}
               {!!p.answered && <Badge tone="green">응답</Badge>}
             </div>
             <p className="prayer-body">{p.body}</p>
@@ -315,7 +315,7 @@ function PrayerComposer({ onPosted }) {
         </div>
         {!me.isAdmin && !me.isPastor && (
           <p className="muted small" style={{ width: '100%' }}>
-            관리자나 교역자가 승인하면 모두에게 보여요. 그 전에는 나와 관리자·교역자만 볼 수 있어요.
+            관리자나 교역자가 승인하면 모두에게 보여요.
           </p>
         )}
         <Button size="sm" icon={Send} loading={busy} disabled={!body.trim()} onClick={submit}>

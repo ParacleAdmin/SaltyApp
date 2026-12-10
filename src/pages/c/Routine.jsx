@@ -73,7 +73,7 @@ export default function Routine() {
     <div className="page" style={{ maxWidth: 760 }}>
       <PageHeader
         title="루틴"
-        sub="매일 또는 정해진 요일에 하는 일을 관리하고, 오늘 한 일을 체크해요. 나와 관리자만 볼 수 있어요."
+        sub="매일 또는 정해진 요일에 하는 일을 관리하고, 오늘 한 일을 체크해요."
         actions={
           <Button size="sm" icon={Plus} onClick={() => setEditing({})}>
             루틴 추가
@@ -260,7 +260,7 @@ function RoutineModal({ routine, base, onClose, onSaved }) {
           </div>
         </Field>
         <Field label="시간" hint="정하지 않아도 돼요.">
-          <input className="input" type="time" value={form.time} onChange={(e) => set('time', e.target.value)} />
+          <TimeSelect value={form.time} onChange={(v) => set('time', v)} />
         </Field>
         <Field label="색">
           <div className="routine-colors">
@@ -395,5 +395,54 @@ function PersonView({ base, person, onBack }) {
         </>
       )}
     </>
+  );
+}
+
+const pad = (n) => String(n).padStart(2, '0');
+
+/**
+ * 오전/오후 · 시 · 분 as three lists, the minutes 00 to 59 in order (the browser's own time picker
+ * wraps its minutes around). value and onChange use 'HH:MM' (24 hours); '' is no time.
+ */
+function TimeSelect({ value, onChange }) {
+  const set = /^\d{2}:\d{2}$/.test(value || '');
+  const h24 = set ? Number(value.slice(0, 2)) : null;
+  const min = set ? Number(value.slice(3)) : null;
+  const pm = set ? h24 >= 12 : false;
+  const h12 = set ? h24 % 12 || 12 : null;
+  // A part picked while no time is set starts from 오전 6:00.
+  const emit = (next) => {
+    const t = { pm: false, h12: 6, min: 0, ...(set ? { pm, h12, min } : {}), ...next };
+    onChange(`${pad((t.h12 % 12) + (t.pm ? 12 : 0))}:${pad(t.min)}`);
+  };
+  return (
+    <div className="time-select">
+      <select className="select" value={set ? (pm ? 'pm' : 'am') : ''} onChange={(e) => emit({ pm: e.target.value === 'pm' })} aria-label="오전 오후">
+        {!set && <option value="">--</option>}
+        <option value="am">오전</option>
+        <option value="pm">오후</option>
+      </select>
+      <select className="select" value={set ? h12 : ''} onChange={(e) => emit({ h12: Number(e.target.value) })} aria-label="시">
+        {!set && <option value="">--</option>}
+        {Array.from({ length: 12 }, (_, i) => i + 1).map((h) => (
+          <option key={h} value={h}>
+            {h}시
+          </option>
+        ))}
+      </select>
+      <select className="select" value={set ? min : ''} onChange={(e) => emit({ min: Number(e.target.value) })} aria-label="분">
+        {!set && <option value="">--</option>}
+        {Array.from({ length: 60 }, (_, i) => i).map((m) => (
+          <option key={m} value={m}>
+            {pad(m)}분
+          </option>
+        ))}
+      </select>
+      {set && (
+        <button type="button" className="btn btn-ghost btn-sm" onClick={() => onChange('')}>
+          지우기
+        </button>
+      )}
+    </div>
   );
 }
