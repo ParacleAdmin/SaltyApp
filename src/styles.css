@@ -2535,6 +2535,20 @@ a.list-item:hover {
     padding: 8px 6px;
   }
 }
+.dn-row {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+}
+.cal-bd {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  font-size: 11px;
+  font-weight: 700;
+  color: #c2255c;
+}
 .cal-day .dn {
   font-size: 13px;
   font-weight: 650;

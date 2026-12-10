@@ -117,18 +117,20 @@ export default function Calendar() {
               onMouseLeave={() => setHover(null)}
               aria-label={`${fmtDate(d)} 일정 ${evs.length + bds.length}개`}
             >
-              <span className="dn">{parseDate(d).getDate()}</span>
+              <span className="dn-row">
+                <span className="dn">{parseDate(d).getDate()}</span>
+                {bds.length > 0 && (
+                  <span className="cal-bd" title={`생일 ${bds.length}명`}>
+                    <Cake size={13} /> {bds.length}
+                  </span>
+                )}
+              </span>
               {evs.slice(0, 2).map((e) => (
                 <span key={e.id} className="cal-ev" style={{ background: e.color || 'var(--primary)' }}>
                   {e.start_time && e.start_date === d ? `${e.start_time} ` : ''}
                   {e.title}
                 </span>
               ))}
-              {bds.length > 0 && (
-                <span className="cal-ev bd" title={`생일 ${bds.length}명`}>
-                  <Cake size={11} style={{ verticalAlign: -1 }} /> {bds.length}
-                </span>
-              )}
               {evs.length > 2 && (
                 <span className="muted" style={{ fontSize: 10 }}>
                   +{evs.length - 2}
