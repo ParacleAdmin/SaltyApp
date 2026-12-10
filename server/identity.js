@@ -41,7 +41,7 @@ export async function loadUser(req, _res, next) {
   const token = parseCookies(req.headers.cookie)[COOKIE];
   if (token) {
     const row = await q.get(
-      `SELECT u.id, u.email, u.username, u.name, u.phone, u.birthday, u.gender, s.expires_at FROM sessions s
+      `SELECT u.id, u.email, u.username, u.name, u.phone, u.birthday, u.gender, u.login_provider, s.expires_at FROM sessions s
        JOIN users u ON u.id = s.user_id WHERE s.token = ?`,
       token,
     );

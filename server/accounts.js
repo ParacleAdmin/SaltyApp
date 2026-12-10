@@ -54,14 +54,14 @@ export function genderValue(v) {
 }
 
 /** The "가입 정보 입력" fields: 아이디, 비밀번호, 이름, 생년월일, 성별, 휴대폰 and the terms. */
-export async function accountFields(body) {
+export async function accountFields(body, { needPassword = true } = {}) {
   const username = normUsername(body.username);
   const password = String(body.password ?? '');
   const name = required(body.name, '이름', 40);
   const birthday = birthDate(body.birthday);
   const gender = genderValue(body.gender);
   const phone = phoneNumber(body.phone);
-  const problem = (await usernameProblem(username)) || passwordProblem(password);
+  const problem = (await usernameProblem(username)) || (needPassword ? passwordProblem(password) : null);
   if (problem) fail(400, problem);
   if (!body.agree) fail(400, '이용약관과 개인정보 처리방침에 동의해 주세요.');
   return { username, password, name, birthday, gender, phone, agreedAt: localStamp() };
@@ -106,4 +106,5 @@ export const publicUser = (row) => ({
   phone: row.phone ?? null,
   birthday: row.birthday ?? null,
   gender: row.gender ?? null,
+  provider: row.login_provider ?? null, // how they sign in: email, google, kakao, naver, apple
 });

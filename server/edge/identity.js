@@ -65,7 +65,10 @@ async function appUser(au) {
       await q.run('UPDATE users SET email = ? WHERE id = ?', email, row.id);
       row.email = email;
     }
-    if (au.provider && row.login_provider !== au.provider) await q.run('UPDATE users SET login_provider = ? WHERE id = ?', au.provider, row.id);
+    if (au.provider && row.login_provider !== au.provider) {
+      await q.run('UPDATE users SET login_provider = ? WHERE id = ?', au.provider, row.id);
+      row.login_provider = au.provider;
+    }
     return row;
   }
   // Birthday and gender come from a Naver login (see /naver); the sign-up form shows them filled in.

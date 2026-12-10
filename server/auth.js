@@ -46,8 +46,10 @@ authRouter.get('/username', async (req, res) => {
 authRouter.post('/complete', async (req, res) => {
   if (!req.user) fail(401, '로그인이 필요해요.');
   if (req.user.username) fail(409, '이미 가입을 마쳤어요.');
-  const f = await accountFields(req.body);
-  await setPassword(req.user, f.password);
+  // Someone who came in through Naver signs in with Naver only: Naver's review refuses a sign-up that asks for a password of its own.
+  const needPassword = req.user.provider !== 'naver';
+  const f = await accountFields(req.body, { needPassword });
+  if (needPassword) await setPassword(req.user, f.password);
   try {
     await q.run(
       'UPDATE users SET username = ?, name = ?, phone = ?, birthday = ?, gender = ?, agreed_at = ? WHERE id = ? AND username IS NULL',

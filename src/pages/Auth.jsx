@@ -394,8 +394,16 @@ export function CompleteSignup() {
   const navigate = useNavigate();
   const next = safeNext(params.get('next'));
   if (user.username) return <Navigate to={next || '/'} replace />;
+  const naver = user.provider === 'naver';
   return (
-    <AuthCard title="가입 정보 입력" sub="아이디와 비밀번호를 정하면 가입이 끝나요. 다음부터는 아이디로도, 방금 확인한 방법으로도 로그인할 수 있어요.">
+    <AuthCard
+      title="가입 정보 입력"
+      sub={
+        naver
+          ? '아이디를 정하고 정보를 확인하면 가입이 끝나요. 다음부터는 네이버로 로그인해요.'
+          : '아이디와 비밀번호를 정하면 가입이 끝나요. 다음부터는 아이디로도, 방금 확인한 방법으로도 로그인할 수 있어요.'
+      }
+    >
       <p className="signup-steps">
         1. 본인 확인 <span aria-hidden="true">›</span> <b>2. 가입 정보 입력</b>
       </p>
@@ -410,6 +418,7 @@ export function CompleteSignup() {
           // Not the e-mail's first part, which is only the stand-in when no name was shared.
           name: user.name && user.name !== user.email.split('@')[0].slice(0, 40) ? user.name : '',
         }}
+        noPassword={naver}
         submitLabel="가입 완료"
         onSubmit={async (f) => {
           setSession(await completeSignup(f));
@@ -447,7 +456,7 @@ function SignupForm({ next }) {
 }
 
 /** The account fields of either sign-up form; `onSubmit(fields)` throws to show an error. */
-function AccountForm({ initial, withEmail, submitLabel, onSubmit }) {
+function AccountForm({ initial, withEmail, noPassword, submitLabel, onSubmit }) {
   const [form, setForm] = useState({
     email: '',
     username: '',
@@ -487,7 +496,7 @@ function AccountForm({ initial, withEmail, submitLabel, onSubmit }) {
   const submit = async (e) => {
     e.preventDefault();
     if (idState && !idState.ok) return setError(new Error(idState.message));
-    if (form.password !== form.password2) return setError(new Error('비밀번호가 서로 달라요.'));
+    if (!noPassword && form.password !== form.password2) return setError(new Error('비밀번호가 서로 달라요.'));
     if (!form.gender) return setError(new Error('성별을 골라 주세요.'));
     if (!allAgree) return setError(new Error('필수 약관에 동의해 주세요.'));
     setBusy(true);
@@ -528,19 +537,23 @@ function AccountForm({ initial, withEmail, submitLabel, onSubmit }) {
           </Button>
         </div>
       </Field>
-      <Field label="비밀번호" required>
-        <input className="input" type="password" value={form.password} onChange={set('password')} autoComplete="new-password" required />
-      </Field>
-      <div className="pw-rules">
-        {rules.map((r) => (
-          <span key={r.label} className={r.ok ? 'ok' : ''}>
-            {r.ok ? '✓' : '·'} {r.label}
-          </span>
-        ))}
-      </div>
-      <Field label="비밀번호 확인" required error={mismatch ? '비밀번호가 서로 달라요.' : null}>
-        <input className="input" type="password" value={form.password2} onChange={set('password2')} autoComplete="new-password" required />
-      </Field>
+      {!noPassword && (
+        <>
+          <Field label="비밀번호" required>
+            <input className="input" type="password" value={form.password} onChange={set('password')} autoComplete="new-password" required />
+          </Field>
+          <div className="pw-rules">
+            {rules.map((r) => (
+              <span key={r.label} className={r.ok ? 'ok' : ''}>
+                {r.ok ? '✓' : '·'} {r.label}
+              </span>
+            ))}
+          </div>
+          <Field label="비밀번호 확인" required error={mismatch ? '비밀번호가 서로 달라요.' : null}>
+            <input className="input" type="password" value={form.password2} onChange={set('password2')} autoComplete="new-password" required />
+          </Field>
+        </>
+      )}
       <Field label="이름" required hint="공동체 명부에 표시되는 이름이에요.">
         <input className="input" value={form.name} onChange={set('name')} autoComplete="name" placeholder="홍길동" required maxLength={40} />
       </Field>
