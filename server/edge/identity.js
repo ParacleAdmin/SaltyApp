@@ -93,8 +93,14 @@ export async function loadUser(req, _res, next) {
   const m = /^Bearer (.+)$/.exec(req.headers.authorization || '');
   const au = m ? await authUser(m[1]) : null;
   if (au) {
-    const row = await appUser(au);
-    req.user = { ...publicUser(row), authId: row.auth_id };
+    let row = null;
+    try {
+      row = await appUser(au);
+    } catch (err) {
+      // A sign-in token of an Auth user that has been deleted (23503 on users.auth_id): the person is signed out, not an error for every request.
+      if (err?.code !== '23503') throw err;
+    }
+    if (row) req.user = { ...publicUser(row), authId: row.auth_id };
   }
   next();
 }
