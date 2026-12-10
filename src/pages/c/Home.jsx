@@ -1,7 +1,6 @@
 import { useLayoutEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { BookOpen, Cake, CalendarDays, ChevronRight, ClipboardCheck, HandHeart, MessageCircle, MessageSquareWarning, Hourglass, Newspaper, UserPlus, Users } from 'lucide-react';
-import { useAuth } from '../../auth.jsx';
 import { useCommunity } from '../../components/CommunityLayout.jsx';
 import JoinRequests from '../../components/JoinRequests.jsx';
 import { InstallCard } from '../../components/InstallApp.jsx';
@@ -41,15 +40,7 @@ function FitLine({ children, max = 19, min = 13, className = '', bold }) {
   );
 }
 
-function greeting() {
-  const h = new Date().getHours();
-  if (h < 11) return '좋은 아침이에요';
-  if (h < 18) return '평안한 하루 보내세요';
-  return '오늘 하루도 수고 많았어요';
-}
-
 export default function Home() {
-  const { user } = useAuth();
   const { base, me, counts, community, cellLabel } = useCommunity();
   const { data, error, loading, reload } = useApi(`${base}/home`);
 
@@ -105,12 +96,6 @@ export default function Home() {
   );
   return (
     <div className="page">
-      <div className="greet">
-        <h1>
-          {user.name}님, {greeting()}
-        </h1>
-        <p>{fmtDate(data?.today || new Date().toISOString().slice(0, 10), { year: true })}</p>
-      </div>
       <ErrorBox error={error} onRetry={reload} />
       {data && me.plain && (
         <>
