@@ -5481,3 +5481,22 @@ a.board-row:hover {
   justify-content: flex-start;
   padding-top: 18px;
 }
+/* 홈 · 오늘의 묵상: a slimmer card */
+.qt-hero {
+  padding: 14px 16px;
+}
+.qt-hero.has-img {
+  padding-right: 90px;
+}
+.qt-hero-img {
+  top: 12px;
+  right: 14px;
+  width: 58px;
+  height: 72px;
+}
+.qt-hero .mt-8 {
+  margin-top: 6px;
+}
+.qt-hero .mt-12 {
+  margin-top: 8px;
+}
