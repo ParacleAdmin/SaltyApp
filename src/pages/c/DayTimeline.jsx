@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
-import { Cake, ChevronLeft, ChevronRight, ExternalLink, Plus, Timer } from 'lucide-react';
+import { Cake, ChevronLeft, ChevronRight, ExternalLink, Plus, Timer, ZoomIn } from 'lucide-react';
 import { useCommunity } from '../../components/CommunityLayout.jsx';
 import EventModal, { EventBadges } from '../../components/EventModal.jsx';
 import { addDays, appUrl, fmtDate, fmtDuration, fromMinutes, isDateStr, today, toMinutes, useApi } from '../../lib.js';
@@ -10,6 +10,8 @@ import { fmtSeconds } from '../../components/RoutineTimer.jsx';
 const DAY = 24 * 60; // the timeline runs 00:00 – 23:59, one pixel per minute
 const SNAP = 30; // tapping an empty spot starts a new event on the half hour
 const POPUP = 'saltybank-day';
+const ZOOM_KEY = 'saltybank-day-zoom';
+const ZOOM_IN = 5; // pixels per minute when zoomed in (normally 1)
 
 /** The part of each timed event that falls on `day`, in minutes (multi-day events are clipped). */
 function segmentsOn(events, day) {
@@ -98,6 +100,14 @@ export default function DayTimeline({ embedded = false, date: givenDate, onDate 
   const routinesApi = useApi(`${base}/routines?from=${date}&to=${date}`);
   const [editing, setEditing] = useState(null);
   const [hover, setHover] = useState(null);
+  // 분 단위로 보기: zoomed in, every minute is a few pixels tall so a short 루틴 run shows at its true length.
+  const [zoomed, setZoomed] = useState(() => localStorage.getItem(ZOOM_KEY) === '1');
+  const Z = zoomed ? ZOOM_IN : 1;
+  const toggleZoom = () =>
+    setZoomed((z) => {
+      localStorage.setItem(ZOOM_KEY, z ? '0' : '1');
+      return !z;
+    });
   const [now, setNow] = useState(nowMinutes);
   const isToday = date === today();
   const inPopup = window.name.startsWith(POPUP);
@@ -127,8 +137,8 @@ export default function DayTimeline({ embedded = false, date: givenDate, onDate 
     return (routinesApi.data?.sessions || [])
       .filter((s) => s.date === date && byId.has(s.routine_id))
       .map((s) => {
-        const start = toMinutes(s.started_at.slice(11, 16));
-        return { ...s, name: byId.get(s.routine_id).name, color: byId.get(s.routine_id).color, start, end: Math.min(DAY, start + Math.max(15, Math.round(s.seconds / 60))) };
+        const start = toMinutes(s.started_at.slice(11, 16)) + Number(s.started_at.slice(17, 19) || 0) / 60;
+        return { ...s, name: byId.get(s.routine_id).name, color: byId.get(s.routine_id).color, start, end: Math.min(DAY, start + s.seconds / 60) };
       });
   }, [routinesApi.data, date]);
   // 루틴 runs sit in the timeline like events (side by side where they overlap), but are not editable here.
@@ -143,6 +153,8 @@ export default function DayTimeline({ embedded = false, date: givenDate, onDate 
   const lanes = useMemo(() => layoutLanes(placed), [placed]);
   const laneCount = Math.max(1, ...lanes.map((s) => s.lane + 1));
   const busy = segments.length ? busyMinutes(segments) : 0;
+  // 루틴 only checked off that day (no measured time): listed too, but there is no time to draw.
+  const quickRoutines = (routinesApi.data?.routines || []).filter((r) => r.done.includes(date) && !routineRuns.some((s) => s.routine_id === r.id));
   const routineSeconds = routineRuns.reduce((sum, s) => sum + s.seconds, 0);
   const next = isToday ? segments.find((s) => s.start >= now) : null;
 
@@ -153,8 +165,8 @@ export default function DayTimeline({ embedded = false, date: givenDate, onDate 
     if (!data || loading || scrolledFor.current === date || !scrollRef.current) return;
     scrolledFor.current = date;
     const target = isToday ? now - 90 : segments.length ? segments[0].start - 30 : 8 * 60;
-    scrollRef.current.scrollTop = Math.max(0, target);
-  }, [data, loading, date, isToday, now, segments]);
+    scrollRef.current.scrollTop = Math.max(0, target * Z);
+  }, [data, loading, date, isToday, now, segments, Z]);
 
   const startNew = (startMin) => {
     const start = Math.min(startMin, DAY - SNAP);
@@ -168,7 +180,7 @@ export default function DayTimeline({ embedded = false, date: givenDate, onDate 
   const newFromHeader = () => startNew(isToday ? Math.min(Math.ceil((now + 1) / 60) * 60, DAY - 60) : 9 * 60);
 
   const minuteAt = (e) => {
-    const y = e.clientY - e.currentTarget.getBoundingClientRect().top;
+    const y = (e.clientY - e.currentTarget.getBoundingClientRect().top) / Z;
     return Math.max(0, Math.min(DAY - SNAP, Math.floor(y / SNAP) * SNAP));
   };
 
@@ -287,13 +299,16 @@ export default function DayTimeline({ embedded = false, date: givenDate, onDate 
       </div>
 
       {/* 루틴 measured this day */}
-      {routineRuns.length > 0 && (
+      {(routineRuns.length > 0 || quickRoutines.length > 0) && (
         <div className="card day-routines">
           <div className="row between wrap gap-8 mb-8">
             <p className="strong">
-              <Timer size={15} style={{ verticalAlign: -2 }} /> 오늘 한 루틴
+              <Timer size={15} style={{ verticalAlign: -2 }} /> {isToday ? "오늘" : "이날"} 한 루틴
             </p>
-            <p className="muted small">모두 {fmtSeconds(routineSeconds)}</p>
+            <p className="muted small">
+              {routineRuns.length > 0 && `잰 시간 ${fmtSeconds(routineSeconds)} · `}
+              {routineRuns.length + quickRoutines.length}개
+            </p>
           </div>
           {routineRuns.map((s) => (
             <div key={s.id} className="day-routine" style={{ '--ev': s.color }}>
@@ -303,6 +318,14 @@ export default function DayTimeline({ embedded = false, date: givenDate, onDate 
                 {s.started_at.slice(11, 16)} – {s.ended_at.slice(11, 16)}
               </span>
               <b>{fmtSeconds(s.seconds)}</b>
+            </div>
+          ))}
+          {quickRoutines.map((r) => (
+            <div key={`q${r.id}`} className="day-routine" style={{ '--ev': r.color }}>
+              <i className="dot" />
+              <strong className="grow">{r.name}</strong>
+              <span className="muted small">체크</span>
+              <b>✓ 했어요</b>
             </div>
           ))}
         </div>
@@ -329,15 +352,21 @@ export default function DayTimeline({ embedded = false, date: givenDate, onDate 
       )}
 
       {/* hour-by-hour timeline */}
+      <div className="row between mb-8">
+        <span className="muted small">{zoomed ? '1분이 크게 보여요' : '하루를 한 화면에 가깝게 봐요'}</span>
+        <Button size="sm" variant={zoomed ? 'primary' : 'secondary'} icon={ZoomIn} onClick={toggleZoom} aria-pressed={zoomed}>
+          분 단위로 보기
+        </Button>
+      </div>
       <div className="card tl-card">
         <div className="tl-scroll" ref={scrollRef}>
-          <div className="tl" style={{ height: DAY }}>
+          <div className="tl" style={{ height: DAY * Z }}>
             {Array.from({ length: 24 }, (_, h) => (
-              <div key={h} className="tl-hour" style={{ top: h * 60 }}>
+              <div key={h} className="tl-hour" style={{ top: h * 60 * Z }}>
                 <span>{fromMinutes(h * 60)}</span>
               </div>
             ))}
-            <div className="tl-hour tl-last" style={{ top: DAY - 1 }}>
+            <div className="tl-hour tl-last" style={{ top: DAY * Z - 1 }}>
               <span>23:59</span>
             </div>
             <div
@@ -347,27 +376,31 @@ export default function DayTimeline({ embedded = false, date: givenDate, onDate 
               onMouseLeave={() => setHover(null)}
             >
               {Array.from({ length: 24 }, (_, h) => (
-                <span key={h} className="tl-half" style={{ top: h * 60 + 30 }} />
+                <span key={h} className="tl-half" style={{ top: (h * 60 + 30) * Z }} />
               ))}
+              {zoomed &&
+                Array.from({ length: 144 }, (_, i) => (i % 3 === 0 ? null : <span key={`m${i}`} className="tl-min" style={{ top: i * 10 * Z }} />))}
               {hover !== null && (
-                <span className="tl-ghost" style={{ top: hover, height: Math.min(60, DAY - hover) }}>
+                <span className="tl-ghost" style={{ top: hover * Z, height: Math.min(60, DAY - hover) * Z }}>
                   <Plus size={13} /> {fromMinutes(hover)} 일정 추가
                 </span>
               )}
               {columns.map((s) => {
-                const height = s.end - s.start;
+                const mins = s.end - s.start;
+                const height = mins * Z; // pixels
                 return (
                   <button
                     key={s.e.id}
                     type="button"
                     className={`tl-ev ${s.e.routine ? 'routine' : ''} ${height < 40 ? 'short' : ''} ${s.fromBefore ? 'from-before' : ''} ${s.toAfter ? 'to-after' : ''}`}
                     style={{
-                      top: s.start,
-                      height: Math.max(height, 20),
+                      top: s.start * Z,
+                      height: Math.max(height, s.e.routine ? 3 : 20),
                       left: `calc(${(s.col / s.cols) * 100}% + 2px)`,
                       width: `calc(${100 / s.cols}% - 4px)`,
                       '--ev': s.e.color || 'var(--primary)',
                     }}
+                    title={s.e.routine ? `${s.e.title} · ${s.e.routine.started_at.slice(11, 16)} – ${s.e.routine.ended_at.slice(11, 16)} · ${fmtSeconds(s.e.routine.seconds)}` : undefined}
                     onClick={() => !s.e.routine && setEditing(s.e)}
                     onMouseMove={() => setHover(null)}
                   >
@@ -379,7 +412,7 @@ export default function DayTimeline({ embedded = false, date: givenDate, onDate 
                     ) : (
                       <span className="tl-ev-time">
                         {s.fromBefore ? '전날부터' : fromMinutes(s.start)} – {s.toAfter ? '다음 날까지' : fromMinutes(s.end)}
-                        {height >= 40 && ` · ${fmtDuration(height)}`}
+                        {height >= 40 && ` · ${fmtDuration(mins)}`}
                       </span>
                     )}
                     {height >= 60 && s.e.location && <span className="tl-ev-loc">{s.e.location}</span>}
@@ -392,7 +425,7 @@ export default function DayTimeline({ embedded = false, date: givenDate, onDate 
                 );
               })}
               {isToday && (
-                <div className="tl-now" style={{ top: now }}>
+                <div className="tl-now" style={{ top: now * Z }}>
                   <span>{fromMinutes(now)}</span>
                 </div>
               )}

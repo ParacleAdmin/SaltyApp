@@ -5603,11 +5603,25 @@ a.board-row:hover {
 /* a measured 루틴 in the timeline: striped, not editable */
 .tl-ev.routine {
   cursor: default;
+  overflow: hidden;
+  padding-top: 0;
+  padding-bottom: 0;
+  line-height: 1.15;
   background: repeating-linear-gradient(135deg, color-mix(in srgb, var(--ev) 16%, #fff) 0 8px, color-mix(in srgb, var(--ev) 26%, #fff) 8px 16px);
   border: 1px dashed var(--ev);
   border-left: 4px solid var(--ev);
 }
+.tl-min {
+  position: absolute;
+  left: 0;
+  right: 0;
+  height: 0;
+  border-top: 1px dotted var(--line-2);
+  opacity: 0.6;
+  pointer-events: none;
+}
 .dov-seg.routine {
+  min-width: 4px;
   cursor: default;
   opacity: 0.85;
   background: repeating-linear-gradient(135deg, var(--ev) 0 4px, color-mix(in srgb, var(--ev) 70%, #fff) 4px 8px);
