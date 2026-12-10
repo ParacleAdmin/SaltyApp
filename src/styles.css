@@ -4372,3 +4372,104 @@ body.org-dragging {
   color: var(--text-2);
   margin: 4px 2px 6px;
 }
+
+/* 설교 영상: thumbnails with their date, a row that scrolls sideways on a phone */
+.thumb-row {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(200px, 1fr);
+  gap: 12px;
+  overflow-x: auto;
+  padding-bottom: 4px;
+  scroll-snap-type: x proximity;
+}
+@media (min-width: 640px) {
+  .thumb-row {
+    grid-auto-flow: row;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    grid-auto-columns: auto;
+    overflow: visible;
+  }
+}
+.thumb {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  scroll-snap-align: start;
+}
+.thumb-img {
+  position: relative;
+  display: block;
+  aspect-ratio: 16 / 9;
+  border-radius: 12px;
+  overflow: hidden;
+  background: var(--line-2);
+  margin-bottom: 6px;
+}
+.thumb-img img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+.thumb-play {
+  position: absolute;
+  right: 8px;
+  bottom: 8px;
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  background: rgba(0, 0, 0, 0.6);
+  color: #fff;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.thumb b {
+  font-size: 14px;
+}
+.thumb small {
+  color: var(--text-3);
+  font-size: 12px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.week-nav {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 12px;
+}
+.week-nav-title {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  line-height: 1.3;
+}
+.week-nav-title strong {
+  font-size: 17px;
+}
+.week-nav-title small {
+  color: var(--text-3);
+  font-size: 12px;
+}
+.week-nav .mini-cal-nav:disabled {
+  opacity: 0.3;
+}
+.week-thumb {
+  position: relative;
+  display: block;
+  aspect-ratio: 16 / 9;
+  border-radius: 14px;
+  overflow: hidden;
+  background: var(--line-2);
+}
+.week-thumb img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}

@@ -61,6 +61,7 @@ function InfoForm({ community, onSaved }) {
     church_name: community.church_name || '',
     kind: community.kind || '기타',
     cell_label: community.cell_label || '셀',
+    sermon_channel: community.sermon_channel || '',
   });
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState(null);
@@ -96,6 +97,9 @@ function InfoForm({ community, onSaved }) {
               <option key={k}>{k}</option>
             ))}
           </select>
+        </Field>
+        <Field label="설교 영상 채널" hint="유튜브 채널 주소를 적으면 설교 화면에 '라이브 보기'가 나와요.">
+          <input className="input" type="url" value={form.sermon_channel} onChange={set('sermon_channel')} placeholder="https://www.youtube.com/@채널" />
         </Field>
         <Field label="소그룹 이름" hint="예) 셀, 반, 목장, 조">
           <input className="input" value={form.cell_label} onChange={set('cell_label')} maxLength={12} />

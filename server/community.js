@@ -289,14 +289,21 @@ communityRouter.patch('/', requireAdmin, async (req, res) => {
   const groupLabel = req.body.group_label !== undefined ? str(req.body.group_label, 12) || null : req.c.group_label;
   let joinPick = JOIN_PICKS.includes(req.body.join_pick) ? req.body.join_pick : req.c.join_pick;
   if (joinPick === 'group' && !groupLabel) joinPick = 'none';
+  // 설교 영상 채널 (the YouTube page of the 라이브): only an http(s) address, '' clears it; left alone when not sent.
+  let sermonChannel = req.c.sermon_channel ?? null;
+  if (req.body.sermon_channel !== undefined) {
+    sermonChannel = str(req.body.sermon_channel, 300) || null;
+    if (sermonChannel && !/^https?:[/][/][^\s]+$/i.test(sermonChannel)) fail(400, '채널 주소는 https://로 시작하는 주소로 적어 주세요.');
+  }
   await q.run(
-    'UPDATE communities SET name = ?, church_name = ?, kind = ?, cell_label = ?, group_label = ?, join_pick = ? WHERE id = ?',
+    'UPDATE communities SET name = ?, church_name = ?, kind = ?, cell_label = ?, group_label = ?, join_pick = ?, sermon_channel = ? WHERE id = ?',
     name,
     str(req.body.church_name, 60),
     kind,
     str(req.body.cell_label, 12) || req.c.cell_label,
     groupLabel,
     joinPick,
+    sermonChannel,
     req.c.id,
   );
   res.json(await q.get('SELECT * FROM communities WHERE id = ?', req.c.id));

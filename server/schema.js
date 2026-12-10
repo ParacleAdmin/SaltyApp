@@ -355,6 +355,7 @@ CREATE INDEX IF NOT EXISTS idx_finance_c ON finance(community_id, date);
 
 /** Columns added after the first release: [table, column, definition]. */
 const ADDED_COLUMNS = [
+  ['communities', 'sermon_channel', 'TEXT'],
   ['users', 'login_provider', 'TEXT'],
   ['qts', 'images', 'TEXT'],
   ['qt_notes', 'prayer', 'TEXT'],

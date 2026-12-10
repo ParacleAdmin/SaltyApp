@@ -434,6 +434,90 @@ function videoUrl(v) {
   return s;
 }
 
+/* The channel's 라이브 (the /streams tab, not its uploads): their ids come from that page, their exact dates
+   from the channel's public RSS feed (the latest 15 videos); only those in both are 라이브. */
+const liveCache = new Map(); // channel address -> { at, items: [{ id, title, date, url }] }, newest first
+const LIVE_TTL = 15 * 60 * 1000;
+
+async function ytText(url) {
+  const r = await fetch(url, {
+    headers: { 'User-Agent': 'Mozilla/5.0', 'Accept-Language': 'ko-KR,ko;q=0.9', Cookie: 'CONSENT=YES+1; SOCS=CAI' },
+    signal: AbortSignal.timeout(9000),
+  });
+  if (!r.ok) throw new Error(`youtube ${r.status}`);
+  return r.text();
+}
+
+/** The channel's /streams page address from a stored channel link (@handle or /channel/UC…), or null. */
+function streamsUrl(channel) {
+  try {
+    const u = new URL(channel);
+    if (!/^(www[.])?youtube[.]com$/i.test(u.hostname)) return null;
+    const seg = u.pathname.split('/').filter(Boolean);
+    if (seg[0]?.startsWith('@')) return `https://www.youtube.com/${seg[0]}/streams`;
+    if (seg[0] === 'channel' && seg[1]) return `https://www.youtube.com/channel/${seg[1]}/streams`;
+  } catch {
+    /* not an address */
+  }
+  return null;
+}
+
+const kstDate = (iso) => new Date(Date.parse(iso) + 9 * 3600 * 1000).toISOString().slice(0, 10);
+const xmlText = (s) => s.replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&#39;/g, "'");
+
+async function liveStreams(channel) {
+  const page = streamsUrl(channel);
+  if (!page) return [];
+  const hit = liveCache.get(page);
+  if (hit && Date.now() - hit.at < LIVE_TTL) return hit.items;
+  try {
+    const html = await ytText(page);
+    const channelId = html.match(/channel_id=(UC[\w-]{22})/)?.[1];
+    if (!channelId) throw new Error('no channel id');
+    const live = new Set([...html.matchAll(/"richItemRenderer":\{"content":\{"lockupViewModel":\{[^]*?"contentId":"([\w-]{11})"/g)].map((m) => m[1]));
+    const xml = await ytText(`https://www.youtube.com/feeds/videos.xml?channel_id=${channelId}`);
+    const items = [...xml.matchAll(/<entry>[^]*?<\/entry>/g)]
+      .map((m) => ({
+        id: m[0].match(/<yt:videoId>([\w-]{11})</)?.[1],
+        title: xmlText(m[0].match(/<title>([^<]*)</)?.[1] || ''),
+        published: m[0].match(/<published>([^<]+)</)?.[1],
+      }))
+      .filter((v) => v.id && v.published && live.has(v.id))
+      .map((v) => ({ id: v.id, title: v.title, date: kstDate(v.published), url: `https://www.youtube.com/watch?v=${v.id}` }))
+      .sort((a, b) => b.date.localeCompare(a.date));
+    liveCache.set(page, { at: Date.now(), items });
+    return items;
+  } catch {
+    return hit?.items || []; // YouTube unreachable: what was known, else nothing
+  }
+}
+
+/** The week (Sunday to Saturday) a 설교 belongs to: one 설교 a week. */
+contentRouter.post('/sermons/week', async (req, res) => {
+  const start = req.body.start;
+  if (!isDate(start) || new Date(`${start}T00:00:00`).getDay() !== 0) fail(400, '주의 시작은 일요일 날짜여야 해요.');
+  const end = addDays(start, 6);
+  let sermon = await q.get('SELECT * FROM sermons WHERE community_id = ? AND date >= ? AND date <= ? ORDER BY id DESC', req.c.id, start, end);
+  const live = (await liveStreams(req.c.sermon_channel)).find((v) => v.date >= start && v.date <= end) || null;
+  // A 라이브 of that week with no 설교 yet becomes it, so a 말씀 요약 and 노트 can hang on it.
+  if (!sermon && live) {
+    const r = await q.run(
+      'INSERT INTO sermons (community_id, date, title, video_url, created_by) VALUES (?, ?, ?, ?, ?)',
+      req.c.id,
+      start,
+      str(live.title, 100) || sermonTitle(start),
+      live.url,
+      req.user.id,
+    );
+    sermon = await q.get('SELECT * FROM sermons WHERE id = ?', r.id);
+  }
+  const mine = sermon ? await q.get('SELECT body, updated_at FROM sermon_notes WHERE sermon_id = ? AND user_id = ?', sermon.id, req.user.id) : null;
+  res.json({ start, end, sermon: sermon || null, live, mine: mine || null });
+});
+
+/** The title when none is typed: '12월 6일 설교'. */
+const sermonTitle = (date) => `${Number(date.slice(5, 7))}월 ${Number(date.slice(8, 10))}일 설교`;
+
 contentRouter.get('/sermons', async (req, res) => {
   res.json(
     await q.all(
@@ -458,7 +542,7 @@ contentRouter.post('/sermons', requirePastor, async (req, res) => {
     'INSERT INTO sermons (community_id, date, title, passage, preacher, video_url, summary, created_by) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
     req.c.id,
     req.body.date,
-    required(req.body.title, '제목', 100),
+    str(req.body.title, 100) || sermonTitle(req.body.date),
     str(req.body.passage, 100),
     str(req.body.preacher, 50),
     videoUrl(req.body.video_url),
@@ -474,7 +558,7 @@ contentRouter.patch('/sermons/:id', requirePastor, async (req, res) => {
   await q.run(
     'UPDATE sermons SET date = ?, title = ?, passage = ?, preacher = ?, video_url = ?, summary = ? WHERE id = ?',
     req.body.date ?? s.date,
-    req.body.title !== undefined ? required(req.body.title, '제목', 100) : s.title,
+    req.body.title !== undefined ? str(req.body.title, 100) || sermonTitle(req.body.date ?? s.date) : s.title,
     req.body.passage !== undefined ? str(req.body.passage, 100) : s.passage,
     req.body.preacher !== undefined ? str(req.body.preacher, 50) : s.preacher,
     req.body.video_url !== undefined ? videoUrl(req.body.video_url) : s.video_url,
