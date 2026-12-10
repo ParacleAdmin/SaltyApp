@@ -277,6 +277,35 @@ CREATE TABLE IF NOT EXISTS sermon_notes (
   UNIQUE (sermon_id, user_id)
 );
 
+-- 관리자 메신저: channels and messages only the community's 관리자 use; chat_reads is how far each has read.
+CREATE TABLE IF NOT EXISTS chat_channels (
+  id INTEGER PRIMARY KEY,
+  community_id INTEGER NOT NULL REFERENCES communities(id) ON DELETE CASCADE,
+  name TEXT NOT NULL,
+  topic TEXT,
+  sort INTEGER NOT NULL DEFAULT 0,
+  created_by INTEGER REFERENCES users(id) ON DELETE SET NULL,
+  created_at TEXT NOT NULL DEFAULT (datetime('now','localtime'))
+);
+CREATE INDEX IF NOT EXISTS chat_channels_community ON chat_channels (community_id);
+
+CREATE TABLE IF NOT EXISTS chat_messages (
+  id INTEGER PRIMARY KEY,
+  channel_id INTEGER NOT NULL REFERENCES chat_channels(id) ON DELETE CASCADE,
+  user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  body TEXT NOT NULL,
+  created_at TEXT NOT NULL DEFAULT (datetime('now','localtime')),
+  edited_at TEXT
+);
+CREATE INDEX IF NOT EXISTS chat_messages_channel ON chat_messages (channel_id, id);
+
+CREATE TABLE IF NOT EXISTS chat_reads (
+  channel_id INTEGER NOT NULL REFERENCES chat_channels(id) ON DELETE CASCADE,
+  user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  last_id INTEGER NOT NULL DEFAULT 0,
+  PRIMARY KEY (channel_id, user_id)
+);
+
 CREATE TABLE IF NOT EXISTS comments (
   id INTEGER PRIMARY KEY,
   post_id INTEGER NOT NULL REFERENCES posts(id) ON DELETE CASCADE,

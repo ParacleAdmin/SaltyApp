@@ -20,6 +20,7 @@ import AttendanceSheet from './pages/c/AttendanceSheet.jsx';
 import Qt from './pages/c/Qt.jsx';
 import Board from './pages/c/Board.jsx';
 import Sermons from './pages/c/Sermons.jsx';
+import Chat from './pages/c/Chat.jsx';
 import Prayers from './pages/c/Prayers.jsx';
 import Calendar from './pages/c/Calendar.jsx';
 import DayTimeline from './pages/c/DayTimeline.jsx';
@@ -123,6 +124,7 @@ export default function App() {
         <Route path="org" element={<Org />} />
         <Route path="access" element={<Org />} />
         <Route path="settings" element={<Settings />} />
+        <Route path="chat" element={<Chat />} />
         <Route path="more" element={<More />} />
       </Route>
       <Route path="*" element={<NotFound />} />

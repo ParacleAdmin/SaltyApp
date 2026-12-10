@@ -56,6 +56,7 @@ export default function More() {
             <Link key={i.to} to={i.to} className="more-item">
               <i.icon size={20} />
               {i.label}
+              {i.badge > 0 && <span className="nav-badge">{i.badge > 99 ? '99+' : i.badge}</span>}
               <ChevronRight size={18} className="chev" />
             </Link>
           ))}

@@ -15,6 +15,7 @@ import {
   Menu,
   MessageSquareWarning,
   MessageCircle,
+  MessagesSquare,
   Newspaper,
   Plus,
   Settings,
@@ -25,7 +26,7 @@ import {
   Wallet,
 } from 'lucide-react';
 import { rememberCommunity, useAuth } from '../auth.jsx';
-import { meLabel, useApi } from '../lib.js';
+import { api, meLabel, useApi } from '../lib.js';
 import { Avatar, ErrorBox, Loading, Logo } from './ui.jsx';
 import { ReportModal } from './ReportProblem.jsx';
 import { InviteModal } from './InviteShare.jsx';
@@ -69,6 +70,7 @@ export function navItems(ctx) {
     me.can.cells.view && { to: `${base}/cells`, label: `${cellLabel} 관리`, icon: LayoutGrid, group: 'manage' },
     me.can.finance.view && { to: `${base}/finance`, label: '재정', icon: Wallet, group: 'manage' },
     me.can.org.view && { to: `${base}/org`, label: '조직도', icon: Network, group: 'manage' },
+    me.isAdmin && { to: `${base}/chat`, label: '관리자 메신저', icon: MessagesSquare, group: 'manage', badge: ctx.chatUnread },
     me.isAdmin && { to: `${base}/settings`, label: '공동체 설정', icon: Settings, group: 'manage' },
   ].filter(Boolean);
   return items;
@@ -160,6 +162,24 @@ export default function CommunityLayout() {
   const [reporting, setReporting] = useState(false);
   const [inviting, setInviting] = useState(false);
   const install = useInstallAction();
+  // 관리자 메신저: my unread messages, for the badge on its menu (checked every half minute).
+  const [chatUnread, setChatUnread] = useState(0);
+  const isAdmin = !!data?.me?.isAdmin && data.community.id === Number(cid);
+  const refreshChatUnread = useRef(null);
+  refreshChatUnread.current = async () => {
+    if (!isAdmin) return setChatUnread(0);
+    try {
+      setChatUnread((await api(`/c/${cid}/chat/unread`)).unread);
+    } catch {
+      /* next time */
+    }
+  };
+  useEffect(() => {
+    refreshChatUnread.current();
+    if (!isAdmin) return undefined;
+    const t = setInterval(() => document.visibilityState === 'visible' && refreshChatUnread.current(), 30000);
+    return () => clearInterval(t);
+  }, [isAdmin, cid]);
 
   useEffect(() => {
     if (data) rememberCommunity(cid);
@@ -183,7 +203,7 @@ export default function CommunityLayout() {
   const base = `/c/${cid}`;
   // 그냥 참여하기 people reach nothing but 홈 (and what it links to) until they are placed.
   if (data.me.plain && !plainPaths(base).includes(location.pathname.replace(/[/]+$/, ''))) return <Navigate to={base} replace />;
-  const ctx = { ...data, base, cellLabel: data.community.cell_label || '셀', reload };
+  const ctx = { ...data, base, cellLabel: data.community.cell_label || '셀', reload, chatUnread, refreshChatUnread: () => refreshChatUnread.current() };
   const items = navItems(ctx);
   const mobileTabs = items.filter((i) => !i.noTab).slice(0, 4);
 
@@ -211,6 +231,7 @@ export default function CommunityLayout() {
               .map((i) => (
                 <NavLink key={i.to} to={i.to} className="side-link">
                   <i.icon size={19} /> {i.label}
+                  {i.badge > 0 && <span className="nav-badge">{i.badge > 99 ? '99+' : i.badge}</span>}
                 </NavLink>
               ))}
           </nav>
@@ -253,7 +274,10 @@ export default function CommunityLayout() {
             </NavItem>
           ))}
           <NavLink to={`${base}/more`} className="tab">
-            <Menu size={22} />
+            <span className="tab-icon">
+              <Menu size={22} />
+              {chatUnread > 0 && <span className="tab-dot" aria-label="읽지 않은 메시지" />}
+            </span>
             <span>더보기</span>
           </NavLink>
         </nav>
