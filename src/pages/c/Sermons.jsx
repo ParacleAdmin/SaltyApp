@@ -22,18 +22,13 @@ export default function Sermons() {
 
   return (
     <div className="page">
+      <PageHeader title="설교" sub="설교 영상과 말씀 요약을 보고, 내 노트를 적어요." />
       <ShareTabs />
-      <PageHeader
-        title="설교"
-        sub="설교 영상과 말씀 요약을 보고, 내 노트를 적어요."
-        actions={
-          writer && (
-            <Button size="sm" icon={Plus} onClick={() => setEditing({ date: today() })}>
-              설교 올리기
-            </Button>
-          )
-        }
-      />
+      {writer && (
+        <Button icon={Plus} className="mb-12" onClick={() => setEditing({ date: today() })}>
+          설교 올리기
+        </Button>
+      )}
       <div className="mb-12">
         <Segmented
           value={view}
@@ -50,7 +45,7 @@ export default function Sermons() {
       ) : view === 'sermons' ? (
         !list?.length ? (
           <Empty icon={BookOpen} title="아직 올라온 설교가 없어요">
-            {writer ? '오른쪽 위 "설교 올리기"로 영상 링크와 말씀 요약을 올려 보세요.' : '교역자나 관리자가 올리면 여기에 나와요.'}
+            {writer ? '위의 "설교 올리기"로 영상 링크와 말씀 요약을 올려 보세요.' : '교역자나 관리자가 올리면 여기에 나와요.'}
           </Empty>
         ) : (
           <div className="list">

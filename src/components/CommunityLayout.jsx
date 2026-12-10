@@ -42,7 +42,7 @@ const plainPaths = (base) => [base, `${base}/qt`, `${base}/more`, `${base}/setti
 /** A menu link is lit on its own page and on the pages it holds as tabs (`also`). */
 function NavItem({ item, className, children }) {
   const { pathname } = useLocation();
-  const held = (item.also || []).some((p) => pathname.startsWith(`${item.to.replace(/[/]board$/, '')}/${p}`));
+  const held = (item.also || []).some((p) => pathname.startsWith(`${item.to.replace(/[/]sermons$/, '')}/${p}`));
   return (
     <NavLink to={item.to} end={item.end} className={({ isActive }) => `${className} ${isActive || held ? 'active' : ''}`}>
       {children}
@@ -59,8 +59,8 @@ export function navItems(ctx) {
     // 구성원: for admins and 셀 리더 only (a leader always has a 셀).
     me.can.people.view && { to: `${base}/people`, label: '구성원', icon: Contact, group: 'main', noTab: true },
     { to: `${base}/attendance`, label: '출석', icon: ClipboardCheck, group: 'main' },
-    // 나눔 holds 나눔 · 설교 · 기도제목 · 묵상 as tabs of its own, so they are one entry here.
-    { to: `${base}/board`, label: '나눔', icon: MessageCircle, group: 'main', also: ['sermons', 'prayers', 'qt'] },
+    // 나눔 holds 설교 · 기도제목 · 묵상 as tabs of its own, so they are one entry here (it opens on 설교).
+    { to: `${base}/sermons`, label: '나눔', icon: MessageCircle, group: 'main', also: ['board', 'prayers', 'qt'] },
     { to: `${base}/calendar`, label: '일정', icon: CalendarDays, group: 'main' },
     { to: `${base}/day`, label: '하루 일정', icon: CalendarClock, group: 'main' },
     { to: `${base}/bulletins`, label: '주보', icon: Newspaper, group: 'main' },

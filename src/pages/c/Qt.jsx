@@ -41,7 +41,6 @@ export default function Qt() {
 
   return (
     <div className="page">
-      <ShareTabs />
       <PageHeader
         title="묵상"
         sub="말씀을 묵상하고 서로의 은혜를 나눠요."
@@ -53,6 +52,7 @@ export default function Qt() {
           )
         }
       />
+      <ShareTabs />
 
       <div className="card" style={{ padding: 12 }}>
         <div className="row between mb-12" style={{ padding: '0 4px' }}>

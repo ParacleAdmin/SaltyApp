@@ -11,9 +11,6 @@ export function ShareTabs() {
   if (me.plain) return null; // 그냥 참여하기: only 홈 and 묵상, no tabs
   return (
     <div className="chips mb-16">
-      <NavLink to={`${base}/board`} className={({ isActive }) => `chip ${isActive ? 'active' : ''}`}>
-        나눔
-      </NavLink>
       <NavLink to={`${base}/sermons`} className={({ isActive }) => `chip ${isActive ? 'active' : ''}`}>
         설교
       </NavLink>
