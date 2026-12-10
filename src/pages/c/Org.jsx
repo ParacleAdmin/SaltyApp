@@ -414,11 +414,20 @@ export default function Org() {
     const list = (members || []).filter((m) => m.group_id === gid && !inCell.has(m.cell_id));
     return list.length ? [{ key: `go${gid}`, box: <LooseBox title={`${cellLabel} 미배정`} people={list} personDrag={personDrag} />, children: [] }] : [];
   };
-  const groupKids = (gid) => [...cellsOf(gid).map(cellItem), ...looseOf(gid)];
+  /*
+   * 관리자 셀 (총무단): drawn above the rest of its 교구 (with no 교구: above every other 셀 of the box),
+   * as it looks after them, rather than in the row of 셀.
+   */
+  const underAdminCell = (list, rest = []) => {
+    const head = list.find((c) => c.dual);
+    const items = [...list.filter((c) => c !== head).map(cellItem), ...rest];
+    return head ? [{ ...cellItem(head), children: items }] : items;
+  };
+  const groupKids = (gid) => underAdminCell(cellsOf(gid), looseOf(gid));
   // 교구·셀 not held by a 칸, under one box where the admin put them.
   const restTitle = `${groupLabel ? `${groupLabel}·` : ''}${cellLabel}`;
   const restItems = () => {
-    const parts = groupLabel
+    let parts = groupLabel
       ? [
           ...(groups || [])
             .filter((g) => !linked.has(g.id))
@@ -434,9 +443,14 @@ export default function Org() {
               ),
               children: groupKids(g.id),
             })),
-          ...cellsOf(null).map(cellItem),
         ]
-      : (cells || []).map(cellItem);
+      : [];
+    // 셀 outside any 교구 (or no 교구 level): a 관리자 셀 among them stands above the whole box.
+    const loose = groupLabel ? cellsOf(null) : cells || [];
+    const head = loose.find((c) => c.dual);
+    parts = head
+      ? [{ ...cellItem(head), children: [...parts, ...loose.filter((c) => c !== head).map(cellItem)] }]
+      : [...parts, ...loose.map(cellItem)];
     if (!parts.length) return [];
     return [
       {
@@ -828,7 +842,9 @@ function CellBox({ cell, members, onOpen, personDrag, className = '' }) {
       onKeyDown={(e) => onOpen && e.key === 'Enter' && onOpen()}
     >
       <p className="org-card-title">{cell.name}</p>
-      {cell.leader_name ? (
+      {cell.dual ? (
+        <p className="muted small">관리자 {cellLabel}</p>
+      ) : cell.leader_name ? (
         <p className="org-role org-role-leader" title={`${cellLabel}장`}>
           {cell.leader_name}
         </p>
