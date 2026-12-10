@@ -589,6 +589,36 @@ img {
 .mobile-top .switcher {
   min-width: 0;
 }
+/* The brand mark of a sign-in method (src/components/ProviderMark.jsx). */
+.provider-mark {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  border-radius: 22%;
+  vertical-align: middle;
+}
+.provider-mark svg {
+  width: 62%;
+  height: 62%;
+}
+.provider-naver {
+  background: #03c75a;
+}
+.provider-kakao {
+  background: #fee500;
+}
+.provider-google {
+  background: #fff;
+  border: 1px solid var(--line);
+}
+.provider-apple {
+  background: #000;
+}
+.provider-email {
+  background: var(--line-2);
+  color: var(--text-2);
+}
 .account-chip {
   position: relative;
   flex-shrink: 0;

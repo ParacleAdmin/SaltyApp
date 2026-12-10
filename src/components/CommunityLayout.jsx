@@ -29,6 +29,7 @@ import { meLabel, useApi } from '../lib.js';
 import { Avatar, ErrorBox, Loading, Logo } from './ui.jsx';
 import { ReportModal } from './ReportProblem.jsx';
 import { InviteModal } from './InviteShare.jsx';
+import { PROVIDER_NAMES, ProviderMark } from './ProviderMark.jsx';
 import { useInstallAction } from './InstallApp.jsx';
 
 const CommunityCtx = createContext(null);
@@ -101,8 +102,6 @@ function CommunitySwitcher({ community }) {
   );
 }
 
-const PROVIDER_NAMES = { email: '이메일', google: '구글', kakao: '카카오', naver: '네이버', apple: '애플' };
-
 /** Phone header, right side: who is signed in (name; the e-mail and sign-in method only once opened). */
 function AccountChip() {
   const { user } = useAuth();
@@ -124,7 +123,11 @@ function AccountChip() {
           <div className="account-chip-who">
             <strong>{user.name}</strong>
             <small>{user.email}</small>
-            {user.provider && <small>{PROVIDER_NAMES[user.provider] || user.provider} 인증</small>}
+            {user.provider && (
+              <small className="row gap-8">
+                <ProviderMark provider={user.provider} size={16} /> {PROVIDER_NAMES[user.provider] || user.provider} 인증
+              </small>
+            )}
           </div>
           <Link to="/me" className="switcher-item" onClick={() => setOpen(false)}>
             내 정보

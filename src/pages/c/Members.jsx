@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { PROVIDER_NAMES, ProviderMark } from '../../components/ProviderMark.jsx';
 import { Archive, ArchiveRestore, Check, Download, Phone, Search, Upload, UserPlus, Users } from 'lucide-react';
 import { useCommunity } from '../../components/CommunityLayout.jsx';
 import { api, birthdayText, cellTitle, downloadCsv, formatBirthday, formatPhone, josa, useApi, hasText } from '../../lib.js';
@@ -176,6 +177,7 @@ export default function Members() {
                         <Check size={11} strokeWidth={3.5} />
                       </span>
                     )}
+                    {m.user_id && <ProviderMark provider={m.login_provider} size={16} />}
                   </div>
                   <div className="list-sub">
                     {[cellOf(m), m.phone, m.birthday && `🎂 ${birthdayText(m.birthday)}`].filter(Boolean).join(' · ') || `${cellLabel} 미배정`}
@@ -496,7 +498,9 @@ function MemberModal({ member, cells, onClose, onSaved }) {
               <Check size={14} strokeWidth={3.5} />
             </span>
             <div className="grow">
-              <p className="strong">인증 완료</p>
+              <p className="strong row gap-8">
+                인증 완료 <ProviderMark provider={member.login_provider} />
+              </p>
               <p className="muted small">{loginText(member) || '앱에 연결되어 있어요.'}</p>
             </div>
           </div>
@@ -518,7 +522,6 @@ function MemberModal({ member, cells, onClose, onSaved }) {
   );
 }
 
-const PROVIDER_NAMES = { email: '이메일', google: '구글', kakao: '카카오', naver: '네이버', apple: '애플' };
 /** "구글 인증 · name@gmail.com": how this person signed in and with which address (관리자 and 교역자 only). */
 const loginText = (m) =>
   m.login_provider || m.login_email ? [m.login_provider && `${PROVIDER_NAMES[m.login_provider] || m.login_provider} 인증`, m.login_email].filter(Boolean).join(' · ') : '';
