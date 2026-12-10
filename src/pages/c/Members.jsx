@@ -77,6 +77,8 @@ export default function Members() {
   const cellsShown = (cells || []).filter((c) =>
     !hasGroups || groupFilter === 'all' || groupFilter === 'none' ? true : groupFilter === 'nogroup' ? !c.group_id : c.group_id === groupFilter,
   );
+  // 조직도 칸 tied to the picked 교구 (its 총무단): someone there may also be in a 셀, so it is a filter of its own.
+  const unitsShown = hasGroups && typeof groupFilter === 'number' ? (community.org_units || []).filter((u) => u.group_id === groupFilter) : [];
   const verifiedCount = (data || []).filter((m) => m.user_id).length;
 
   const list = useMemo(() => {
@@ -87,6 +89,7 @@ export default function Members() {
     else if (groupFilter === 'nogroup') l = l.filter((m) => m.cell_id && !m.group_id);
     else if (groupFilter !== 'all') l = l.filter((m) => m.group_id === groupFilter);
     if (cellFilter === 'none') l = l.filter((m) => !m.cell_id);
+    else if (typeof cellFilter === 'string' && cellFilter.startsWith('u')) l = l.filter((m) => (m.org || []).some((x) => `u${x.unit_id}` === cellFilter));
     else if (cellFilter !== 'all') l = l.filter((m) => m.cell_id === cellFilter);
     const s = q.trim();
     if (s)
@@ -227,9 +230,14 @@ export default function Members() {
           className="select filter-select"
           aria-label={`${cellLabel}로 보기`}
           value={cellFilter}
-          onChange={(e) => setCellFilter(e.target.value === 'all' || e.target.value === 'none' ? e.target.value : Number(e.target.value))}
+          onChange={(e) => setCellFilter(/^(all|none|u\d+)$/.test(e.target.value) ? e.target.value : Number(e.target.value))}
         >
           <option value="all">{cellLabel} 전체</option>
+          {unitsShown.map((u) => (
+            <option key={`u${u.id}`} value={`u${u.id}`}>
+              {u.name}
+            </option>
+          ))}
           {cellsShown.map((c) => (
             <option key={c.id} value={c.id}>
               {c.name}

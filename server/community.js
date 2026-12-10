@@ -233,7 +233,7 @@ communityRouter.get('/', async (req, res) => {
   if (!req.isAdmin && !req.isPastor) delete counts.prayers_pending; // 기도제목 승인 for 관리자·교역자
   const c = { ...req.c, positions: positionsOf(req.c), auto_roles: autoRoles(req.c), tags: namesOf(req.c, 'tags') };
   // The 조직도 칸 in tree order: units (names) for 소속, org_units for pickers.
-  c.org_units = (await orgTree(req.c.id)).map(({ id, name, depth }) => ({ id, name, depth }));
+  c.org_units = (await orgTree(req.c.id)).map(({ id, name, depth, group_id }) => ({ id, name, depth, group_id: group_id ?? null }));
   c.units = c.org_units.map((u) => u.name);
   if (req.isAdmin) c.access = accessOf(req.c);
   else delete c.access;
