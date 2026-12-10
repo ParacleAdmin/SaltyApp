@@ -1,11 +1,12 @@
 import { Link, useNavigate } from 'react-router-dom';
 import { useState } from 'react';
-import { ChevronRight, Download, LogOut, MessageSquareWarning, Plus, UserRound } from 'lucide-react';
+import { ChevronRight, Download, LogOut, MessageSquareWarning, Plus, UserPlus, UserRound } from 'lucide-react';
 import { useAuth } from '../../auth.jsx';
 import { navItems, useCommunity } from '../../components/CommunityLayout.jsx';
 import { Avatar, PageHeader } from '../../components/ui.jsx';
 import { meLabel } from '../../lib.js';
 import { ReportModal } from '../../components/ReportProblem.jsx';
+import { InviteModal } from '../../components/InviteShare.jsx';
 import { useInstallAction } from '../../components/InstallApp.jsx';
 
 export default function More() {
@@ -13,6 +14,7 @@ export default function More() {
   const { user } = useAuth();
   const navigate = useNavigate();
   const [reporting, setReporting] = useState(false);
+  const [inviting, setInviting] = useState(false);
   const install = useInstallAction();
   const items = navItems(ctx);
   const main = items.filter((i) => i.group === 'main' && !i.end);
@@ -81,6 +83,17 @@ export default function More() {
               <ChevronRight size={18} className="chev" />
             </button>
           )}
+          {ctx.community.invite_code && (
+            <button
+              className="more-item"
+              style={{ width: '100%', border: 'none', background: 'none', textAlign: 'left' }}
+              onClick={() => setInviting(true)}
+            >
+              <UserPlus size={20} />
+              구성원 초대
+              <ChevronRight size={18} className="chev" />
+            </button>
+          )}
           <Link to="/start" className="more-item">
             <Plus size={20} />
             다른 공동체 만들기 · 참여하기
@@ -106,6 +119,7 @@ export default function More() {
         </div>
       </div>
       {reporting && <ReportModal base={ctx.base} onClose={() => setReporting(false)} />}
+      {inviting && <InviteModal community={ctx.community} onClose={() => setInviting(false)} />}
       {install.modal}
     </div>
   );

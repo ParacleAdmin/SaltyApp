@@ -19,6 +19,7 @@ import {
   Plus,
   Settings,
   Network,
+  UserPlus,
   UserRound,
   Users,
   Wallet,
@@ -27,6 +28,7 @@ import { rememberCommunity, useAuth } from '../auth.jsx';
 import { meLabel, useApi } from '../lib.js';
 import { ErrorBox, Loading, Logo } from './ui.jsx';
 import { ReportModal } from './ReportProblem.jsx';
+import { InviteModal } from './InviteShare.jsx';
 import { useInstallAction } from './InstallApp.jsx';
 
 const CommunityCtx = createContext(null);
@@ -106,6 +108,7 @@ export default function CommunityLayout() {
   const location = useLocation();
   const { data, error, loading, reload } = useApi(`/c/${cid}`);
   const [reporting, setReporting] = useState(false);
+  const [inviting, setInviting] = useState(false);
   const install = useInstallAction();
 
   useEffect(() => {
@@ -161,6 +164,11 @@ export default function CommunityLayout() {
                 </NavLink>
               ))}
           </nav>
+          {data.community.invite_code && (
+            <button type="button" className="side-link side-report" onClick={() => setInviting(true)}>
+              <UserPlus size={19} /> 구성원 초대
+            </button>
+          )}
           {!install.installed && (
             <button type="button" className="side-link side-report" onClick={install.start}>
               <Download size={19} /> 앱 설치하기
@@ -199,6 +207,7 @@ export default function CommunityLayout() {
           </NavLink>
         </nav>
         {reporting && <ReportModal base={base} onClose={() => setReporting(false)} />}
+        {inviting && <InviteModal community={data.community} onClose={() => setInviting(false)} />}
         {install.modal}
       </div>
     </CommunityCtx.Provider>

@@ -235,7 +235,6 @@ communityRouter.get('/', async (req, res) => {
   // The 조직도 칸 in tree order: units (names) for 소속, org_units for pickers.
   c.org_units = (await orgTree(req.c.id)).map(({ id, name, depth }) => ({ id, name, depth }));
   c.units = c.org_units.map((u) => u.name);
-  if (!req.isAdmin) delete c.invite_code;
   if (req.isAdmin) c.access = accessOf(req.c);
   else delete c.access;
   // The 교구/셀 I asked for when joining, until a leader or admin approves it. A 교역자 or 총무단
@@ -263,6 +262,8 @@ communityRouter.get('/', async (req, res) => {
       (await q.get('SELECT 1 AS x FROM teams WHERE leader_member_id = ?', m.id));
     plain = !placed;
   }
+  // The invite code goes to the 관리자 and to everyone placed in the community; 그냥 참여하기 people don't get it.
+  if (!req.isAdmin && plain) delete c.invite_code;
   res.json({
     community: c,
     me: {
