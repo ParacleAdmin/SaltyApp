@@ -628,16 +628,30 @@ contentRouter.get('/sermon-notes', async (req, res) => {
   );
 });
 
-/** Every member's notes on all 설교, newest first: 관리자 and 교역자 only. */
+/** The notes members wrote on one 설교 (?sermon_id=), with their 셀: 관리자 and 교역자 only. */
 contentRouter.get('/sermon-notes/all', requirePastor, async (req, res) => {
+  const s = await own(req, 'sermons', req.query.sermon_id);
+  const rows = await q.all(
+    `SELECT u.name AS author, n.body, n.updated_at, c.id AS cell_id, c.name AS cell_name, g.name AS group_name, c.sort AS cell_sort
+     FROM sermon_notes n JOIN users u ON u.id = n.user_id
+     LEFT JOIN memberships ms ON ms.user_id = u.id AND ms.community_id = ?
+     LEFT JOIN members m ON m.id = ms.member_id
+     LEFT JOIN cells c ON c.id = m.cell_id AND c.archived = 0
+     LEFT JOIN cell_groups g ON g.id = c.group_id
+     WHERE n.sermon_id = ? AND n.user_id <> ? AND n.body <> ''
+     ORDER BY CASE WHEN c.id IS NULL THEN 1 ELSE 0 END, c.sort, c.id, u.name`,
+    req.c.id,
+    s.id,
+    req.user.id,
+  );
   res.json(
-    await q.all(
-      `SELECT n.sermon_id, u.name AS author, n.body, n.updated_at, s.date, s.title, s.passage
-       FROM sermon_notes n JOIN sermons s ON s.id = n.sermon_id JOIN users u ON u.id = n.user_id
-       WHERE s.community_id = ? AND n.user_id <> ? AND n.body <> '' ORDER BY s.date DESC, s.id DESC, n.updated_at DESC`,
-      req.c.id,
-      req.user.id,
-    ),
+    rows.map((r) => ({
+      author: r.author,
+      body: r.body,
+      updated_at: r.updated_at,
+      cell_id: r.cell_id,
+      cell: r.cell_id ? (req.c.group_label && r.group_name ? `${r.group_name} ${r.cell_name}` : r.cell_name) : null,
+    })),
   );
 });
 

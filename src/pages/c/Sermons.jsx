@@ -49,12 +49,10 @@ export default function Sermons() {
   }, [base, start, pick]);
   useEffect(() => setPick(null), [start]);
   useEffect(() => {
-    if (view === 'week') load();
+    if (view === 'week' || view === 'members') load();
   }, [view, load]);
 
-  const { data: mine, reload: reloadNotes } = useApi(view === 'notes' ? `${base}/sermon-notes` : null);
-  const { data: others } = useApi(view === 'members' ? `${base}/sermon-notes/all` : null);
-  const notes = view === 'members' ? others : mine;
+  const { data: notes, reload: reloadNotes } = useApi(view === 'notes' ? `${base}/sermon-notes` : null);
   const [openNote, setOpenNote] = useState(null); // a sermon id from 내 노트
   const data = state.data;
   const removeSermon = async () => {
@@ -98,7 +96,7 @@ export default function Sermons() {
           ]}
         />
       </div>
-      {view === 'week' ? (
+      {view === 'week' || view === 'members' ? (
         <>
           <div className="week-nav">
             <button type="button" className="mini-cal-nav" onClick={() => setBack((b) => Math.min(MAX_BACK, b + 1))} disabled={back >= MAX_BACK} aria-label="이전 주">
@@ -123,6 +121,8 @@ export default function Sermons() {
           <ErrorBox error={state.error} onRetry={load} />
           {state.loading && !data ? (
             <Loading />
+          ) : view === 'members' ? (
+            <MemberNotes base={base} sermon={data?.sermon} />
           ) : data ? (
             <WeekSermon
               data={data}
@@ -134,7 +134,7 @@ export default function Sermons() {
         </>
       ) : !notes?.length ? (
         <Empty icon={NotebookPen} title="아직 쓴 노트가 없어요">
-          {view === 'members' ? '구성원이 설교 노트를 쓰면 여기에 모여요.' : '주별 설교 화면에서 "내 노트"에 적으면 여기에 모여요.'}
+          주별 설교 화면에서 "내 노트"에 적으면 여기에 모여요.
         </Empty>
       ) : (
         <div className="list">
@@ -227,6 +227,57 @@ function SermonMenu({ sermon, onEdit, onAdd, onRemove }) {
         </div>
       )}
     </div>
+  );
+}
+
+/** 구성원 노트 (관리자·교역자): the notes members wrote on this week's 설교, a table grouped by 셀 like 출석's 기도제목. */
+function MemberNotes({ base, sermon }) {
+  const { data, error, loading, reload } = useApi(sermon ? `${base}/sermon-notes/all?sermon_id=${sermon.id}` : null);
+  if (!sermon) return <Empty icon={NotebookPen} title="이 주의 설교가 아직 없어요">설교가 올라오면 구성원 노트도 여기에 모여요.</Empty>;
+  const groups = [];
+  for (const r of data || []) {
+    const key = r.cell_id ?? 'none';
+    let g = groups.find((x) => x.key === key);
+    if (!g) groups.push((g = { key, title: r.cell || '셀 미배정', rows: [] }));
+    g.rows.push(r);
+  }
+  return (
+    <>
+      <ErrorBox error={error} onRetry={reload} />
+      {loading && !data ? (
+        <Loading />
+      ) : !groups.length ? (
+        <Empty icon={NotebookPen} title="아직 쓴 노트가 없어요">구성원이 이 설교에 노트를 쓰면 여기에 모여요.</Empty>
+      ) : (
+        <div className="table-wrap" style={{ maxHeight: 'none' }}>
+          <table className="table pray-sheet">
+            <thead>
+              <tr>
+                <th className="sticky-col">이름</th>
+                <th>노트</th>
+              </tr>
+            </thead>
+            <tbody>
+              {groups.map((g) => [
+                <tr key={`g${g.key}`} className="pray-group">
+                  <td colSpan={2}>
+                    <span className="pray-group-title">
+                      {g.title} <span className="muted small">{g.rows.length}</span>
+                    </span>
+                  </td>
+                </tr>,
+                ...g.rows.map((r, i) => (
+                  <tr key={`${g.key}-${i}`}>
+                    <td className="sticky-col">{r.author}</td>
+                    <td>{r.body}</td>
+                  </tr>
+                )),
+              ])}
+            </tbody>
+          </table>
+        </div>
+      )}
+    </>
   );
 }
 
