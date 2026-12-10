@@ -46,11 +46,20 @@ export async function loadCommunity(req, _res, next) {
  * (회장단, 총무단 …), every 셀 that hangs below that 칸. A 교구 hangs under the 칸
  * linked to it, else (with 셀 outside any 교구) under the 칸 the 교구·셀 are placed under.
  * So 회장단 over all 총무단 looks after every 셀, 1교구 총무단 after those of 1교구.
+ * Someone in a 관리자 셀 (cells.dual) looks after every 셀 of its 교구, or every 셀 when it is in no 교구.
  */
 async function managedCells(c, member) {
   const out = new Set();
   for (const r of await q.all('SELECT id FROM cells WHERE community_id = ? AND leader_member_id = ? AND archived = 0', c.id, member.id)) out.add(r.id);
   if (member.deputy_cell_id != null && member.deputy_cell_id === member.cell_id) out.add(member.cell_id);
+  const home = member.cell_id != null ? await q.get('SELECT dual, group_id FROM cells WHERE id = ? AND archived = 0', member.cell_id) : null;
+  if (home?.dual) {
+    const all =
+      home.group_id != null
+        ? await q.all('SELECT id FROM cells WHERE community_id = ? AND archived = 0 AND group_id = ?', c.id, home.group_id)
+        : await q.all('SELECT id FROM cells WHERE community_id = ? AND archived = 0', c.id);
+    for (const r of all) out.add(r.id);
+  }
   const mine = await q.all(
     'SELECT om.unit_id FROM org_members om JOIN org_units u ON u.id = om.unit_id WHERE om.member_id = ? AND u.community_id = ?',
     member.id,

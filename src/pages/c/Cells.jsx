@@ -122,11 +122,16 @@ export default function Cells() {
                 </Badge>
               </div>
               <p className="muted mt-4">
-                {cellLabel}장 · {c.leader_name || '미지정'}
-                {deputiesOf(c).length > 0 && ` · 부${cellLabel}장 ${deputiesOf(c).join(', ')}`}
+                {c.dual ? (
+                  `관리자 ${cellLabel}`
+                ) : (
+                  <>
+                    {cellLabel}장 · {c.leader_name || '미지정'}
+                    {deputiesOf(c).length > 0 && ` · 부${cellLabel}장 ${deputiesOf(c).join(', ')}`}
+                  </>
+                )}
               </p>
               {community.join_pick === 'cell' && !c.join_open && <p className="muted small mt-4">참여할 때 고를 수 없음</p>}
-              {!!c.dual && <p className="muted small mt-4">관리자 {cellLabel}</p>}
               <p className="small mt-8" style={{ color: 'var(--text-2)' }}>
                 {[
                   ...(members || []).filter((m) => m.cell_id === c.id).map((m) => m.name),
@@ -228,13 +233,14 @@ export function CellModal({ cell, members, groups, cells, onClose, onSaved }) {
     setError(null);
     try {
       let id = cell.id;
-      const body = { name, leader_member_id: leader || null, join_open: joinOpen, dual };
+      // 관리자 셀: everyone in it stands alike, with no 셀장·부셀장 (a 직분 can tell them apart).
+      const body = { name, leader_member_id: dual ? null : leader || null, join_open: joinOpen, dual };
       if (community.group_label) body.group_id = groupId || null;
       if (id) await api(`${base}/cells/${id}`, { method: 'PATCH', body });
       else id = (await api(`${base}/cells`, { method: 'POST', body })).id;
       await api(`${base}/cells/${id}/members`, {
         method: 'PUT',
-        body: { member_ids: [...picked], deputy_ids: [...deputies].filter((d) => picked.has(d)) },
+        body: { member_ids: [...picked], deputy_ids: dual ? [] : [...deputies].filter((d) => picked.has(d)) },
       });
       toast('저장했어요');
       onSaved();
@@ -304,14 +310,21 @@ export function CellModal({ cell, members, groups, cells, onClose, onSaved }) {
           <input type="checkbox" checked={dual} onChange={(e) => setDual(e.target.checked)} />
           <span className="grow">
             관리자 {cellLabel}이에요
-            <span className="muted small"> · 총무단처럼, 여기 사람이 다른 {cellLabel}에도 함께 속할 수 있어요 (출석은 여기서)</span>
+            <span className="muted small">
+              {' '}
+              · 여기 사람은 {community.group_label && groupId ? `이 ${community.group_label}의 모든 ${cellLabel}` : `모든 ${cellLabel}`}을 관리하고, 다른 {cellLabel}에도 함께 속할 수 있어요 (본인 출석은 여기서)
+            </span>
           </span>
         </label>
         <Field
           label={`구성원 선택 · ${picked.size}명`}
-          hint={`고른 ${cellLabel}원 옆에서 ${cellLabel}장·부${cellLabel}장을 정해요. 이미 다른 곳에 정해진 사람은 고를 수 없어요. 그곳에서 먼저 빼 주면 미지정이 되고, 그다음 여기서 고를 수 있어요.`}
+          hint={
+            dual
+              ? `관리자 ${cellLabel}은 ${cellLabel}장·부${cellLabel}장 없이 모두 같은 자리예요. 이미 다른 곳에 정해진 사람은 고를 수 없어요. 그곳에서 먼저 빼 주면 미지정이 되고, 그다음 여기서 고를 수 있어요.`
+              : `고른 ${cellLabel}원 옆에서 ${cellLabel}장·부${cellLabel}장을 정해요. 이미 다른 곳에 정해진 사람은 고를 수 없어요. 그곳에서 먼저 빼 주면 미지정이 되고, 그다음 여기서 고를 수 있어요.`
+          }
         >
-          {outsideLeader && (
+          {outsideLeader && !dual && (
             <div className="pick-item mb-12" style={{ border: '1px solid var(--line)', borderRadius: 12 }}>
               <span className="grow">
                 {cellLabel}장 · {outsideLeader.name}
@@ -337,7 +350,7 @@ export function CellModal({ cell, members, groups, cells, onClose, onSaved }) {
                     <span className="grow">{m.name}</span>
                     {!picked.has(m.id) && m.cell_id !== cell.id && placeOf(m) && <span className="muted small">{placeOf(m)}</span>}
                   </label>
-                  {picked.has(m.id) && (
+                  {picked.has(m.id) && !dual && (
                     <select
                       className={`select role-select ${roleOf(m.id) ? 'on' : ''}`}
                       value={roleOf(m.id)}
