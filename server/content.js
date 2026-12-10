@@ -91,6 +91,11 @@ contentRouter.get('/home', async (req, res) => {
     'SELECT id, title, date, slug FROM bulletins WHERE community_id = ? AND published = 1 ORDER BY date DESC, id DESC LIMIT 1',
     req.c.id,
   );
+  // 주보 shows on 홈's board next to 나눔 posts: title only, the 주보 itself opens on click.
+  const bulletins = await q.all(
+    'SELECT id, title, date, slug, created_at FROM bulletins WHERE community_id = ? AND published = 1 ORDER BY date DESC, id DESC LIMIT 5',
+    req.c.id,
+  );
   let lastService = null;
   if (req.isAdmin || req.isLeader) {
     lastService = await q.get(
@@ -115,6 +120,7 @@ contentRouter.get('/home', async (req, res) => {
     today,
     qt: qt ? { id: qt.id, date: qt.date, title: qt.title, passage: qt.passage, image: imagesOf(qt)[0] || null, done: qtDone } : null,
     bulletin,
+    bulletins,
     lastService,
     events: (await visibleEvents(req, today, addDays(today, 30))).slice(0, 5),
     birthdays: await upcomingBirthdays(req, 7),

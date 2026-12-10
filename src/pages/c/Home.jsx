@@ -1,6 +1,6 @@
 import { useLayoutEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { BookOpen, Cake, ChevronLeft, ChevronRight, ClipboardCheck, HandHeart, MessageCircle, MessageSquareWarning, Hourglass, Newspaper, UserPlus } from 'lucide-react';
+import { BookOpen, Cake, ChevronLeft, ChevronRight, ClipboardCheck, HandHeart, MessageCircle, MessageSquareWarning, Hourglass, UserPlus } from 'lucide-react';
 import { useCommunity } from '../../components/CommunityLayout.jsx';
 import JoinRequests from '../../components/JoinRequests.jsx';
 import { InstallCard } from '../../components/InstallApp.jsx';
@@ -187,6 +187,11 @@ export default function Home() {
 
   if (loading && !data) return <Loading />;
 
+  // 홈's board: 나눔 posts and published 주보 together, newest first.
+  const board = [...(data?.posts || []), ...(data?.bulletins || []).map((b) => ({ ...b, bulletin: true }))]
+    .sort((x, y) => String(y.created_at).localeCompare(String(x.created_at)))
+    .slice(0, 8);
+
   // The 교구/셀 I asked for, while it waits for approval.
   const requestCard = (
     me.request && (
@@ -330,31 +335,6 @@ export default function Home() {
 
           <HomeRoutines />
 
-          {(data.bulletin || me.isAdmin) && (
-            <>
-              <div className="section-title">
-                <h2>이번 주 주보</h2>
-                {(data.bulletin || me.isAdmin) && <Link to={`${base}/bulletins`}>{data.bulletin ? '전체' : '만들기'}</Link>}
-              </div>
-              {data.bulletin ? (
-              <a href={appUrl(`/b/${data.bulletin.slug}`)} target="_blank" rel="noreferrer" className="card card-link row gap-12">
-                <div className="choice-icon">
-                  <Newspaper size={20} />
-                </div>
-                <div className="grow">
-                  <p className="strong">{data.bulletin.title}</p>
-                  <p className="muted">{fmtDate(data.bulletin.date)}</p>
-                </div>
-                <ChevronRight size={18} color="var(--text-3)" />
-              </a>
-              ) : (
-                <Link to={`${base}/bulletins`} className="card card-link muted">
-                  아직 올린 주보가 없어요. 주보를 만들어 보세요.
-                </Link>
-              )}
-            </>
-          )}
-
           <div className="section-title">
             <h2>일정</h2>
             <Link to={`${base}/calendar`}>달력</Link>
@@ -363,7 +343,10 @@ export default function Home() {
 
           <div className="section-title">
             <h2>최근 나눔</h2>
-            <Link to={`${base}/board`}>더보기</Link>
+            <span className="row gap-12">
+              {me.isAdmin && <Link to={`${base}/bulletins`}>주보 관리</Link>}
+              <Link to={`${base}/board`}>더보기</Link>
+            </span>
           </div>
           <div className="card board-card">
             <div className="board-row board-head">
@@ -371,14 +354,24 @@ export default function Home() {
               <span className="board-author">작성자</span>
               <span className="board-date">작성</span>
             </div>
-            {data.posts.map((p) => (
-              <Link key={p.id} to={`${base}/board`} className="board-row">
-                <span className="board-title ellipsis">{p.body}</span>
-                <span className="board-author ellipsis">{p.author}</span>
-                <span className="board-date">{timeAgo(p.created_at)}</span>
-              </Link>
-            ))}
-            {!data.posts.length && (
+            {board.map((it) =>
+              it.bulletin ? (
+                <a key={`b${it.id}`} href={appUrl(`/b/${it.slug}`)} target="_blank" rel="noreferrer" className="board-row">
+                  <span className="board-title ellipsis">
+                    <Badge tone="blue">주보</Badge> {it.title}
+                  </span>
+                  <span className="board-author ellipsis">주보</span>
+                  <span className="board-date">{timeAgo(it.created_at)}</span>
+                </a>
+              ) : (
+                <Link key={`p${it.id}`} to={`${base}/board`} className="board-row">
+                  <span className="board-title ellipsis">{it.body}</span>
+                  <span className="board-author ellipsis">{it.author}</span>
+                  <span className="board-date">{timeAgo(it.created_at)}</span>
+                </Link>
+              ),
+            )}
+            {!board.length && (
               <Link to={`${base}/board`} className="board-row muted">
                 <span className="board-title">{community.name}의 첫 나눔을 남겨 보세요.</span>
               </Link>
