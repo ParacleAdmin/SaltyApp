@@ -5460,3 +5460,19 @@ a.board-row:hover {
 .flip {
   transform: rotate(180deg);
 }
+/* 홈 인사 카드: text centred with even space above and below */
+.welcome-card {
+  gap: 0;
+  padding-top: 16px;
+  padding-bottom: 16px;
+}
+.welcome-card .welcome-title {
+  margin: 0 0 6px;
+}
+.welcome-card .welcome-text {
+  margin: 0;
+  line-height: 1.55;
+}
+.welcome-card .welcome-text + .welcome-text {
+  margin-top: 2px;
+}
