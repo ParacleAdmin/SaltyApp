@@ -87,7 +87,11 @@ export default function Members() {
     else if (view === 'dups') l = l.filter((m) => dupInfo.has(m.id));
     if (groupFilter === 'none') l = l.filter((m) => !m.cell_id && !m.group_id);
     else if (groupFilter === 'nogroup') l = l.filter((m) => m.cell_id && !m.group_id);
-    else if (groupFilter !== 'all') l = l.filter((m) => m.group_id === groupFilter);
+    else if (groupFilter !== 'all') {
+      // A 교구's people: those in it (by 셀 or by themselves) and those in the 칸 linked to it (its 총무단), who may have no 교구 of their own.
+      const linked = new Set((community.org_units || []).filter((u) => u.group_id === groupFilter).map((u) => u.id));
+      l = l.filter((m) => m.group_id === groupFilter || (m.org || []).some((x) => linked.has(x.unit_id)));
+    }
     if (cellFilter === 'none') l = l.filter((m) => !m.cell_id);
     else if (typeof cellFilter === 'string' && cellFilter.startsWith('u')) l = l.filter((m) => (m.org || []).some((x) => `u${x.unit_id}` === cellFilter));
     else if (cellFilter !== 'all') l = l.filter((m) => m.cell_id === cellFilter);
@@ -97,7 +101,7 @@ export default function Members() {
         [m.name, m.phone, m.position, cellOf(m), ...titlesOf(m), ...(m.team_ids || []).map((id) => teamNames.get(id))].some((v) => v && hasText(v, s)),
       );
     return l;
-  }, [data, cellFilter, groupFilter, q, cellNames, teamNames, view, dupInfo]);
+  }, [data, cellFilter, groupFilter, q, cellNames, teamNames, view, dupInfo, community.org_units]);
 
   const refresh = () => {
     reload();
