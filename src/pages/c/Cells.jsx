@@ -12,7 +12,7 @@ export default function Cells() {
   const canEdit = me.can.cells.edit;
   const open = (fn) => (canEdit ? fn : undefined);
   // 부셀장 names of a 셀
-  const deputiesOf = (c) => (members || []).filter((m) => m.cell_id === c.id && m.deputy).map((m) => m.name);
+  const deputiesOf = (c) => (members || []).filter((m) => m.deputy_cell === c.id).map((m) => m.name);
   const [archived, setArchived] = useState(false);
   const { data, error, loading, reload } = useApi(`${base}/cells${archived ? '?archived=1' : ''}`);
   const { data: members, reload: reloadMembers } = useApi(`${base}/members`);
@@ -197,7 +197,7 @@ export function CellModal({ cell, members, groups, cells, onClose, onSaved }) {
   const [picked, setPicked] = useState(
     () => new Set(members.filter((m) => (cell.id && m.cell_id === cell.id) || (m.id === cell.leader_member_id && !m.cell_id)).map((m) => m.id)),
   );
-  const [deputies, setDeputies] = useState(() => new Set(members.filter((m) => cell.id && m.cell_id === cell.id && m.deputy).map((m) => m.id)));
+  const [deputies, setDeputies] = useState(() => new Set(members.filter((m) => cell.id && m.deputy_cell === cell.id).map((m) => m.id)));
   // 관리자 셀: member id → 직책 (총무, 회계 …), in place of 셀장·부셀장.
   const [titles, setTitles] = useState(() => Object.fromEntries(members.filter((m) => cell.id && m.cell_id === cell.id && m.cell_title).map((m) => [m.id, m.cell_title])));
   // 관리자 셀: the order they show in, by the arrows; those picked later come last.
@@ -259,7 +259,7 @@ export function CellModal({ cell, members, groups, cells, onClose, onSaved }) {
         method: 'PUT',
         body: {
           member_ids: [...picked],
-          deputy_ids: dual ? [] : [...deputies].filter((d) => picked.has(d)),
+          deputy_ids: dual ? [] : [...deputies].filter((d) => picked.has(d) || alsoHere.some((m) => m.id === d)),
           ...(dual ? { titles: Object.fromEntries([...picked].map((id) => [id, (titles[id] || '').trim()])), order: ordered } : {}),
         },
       });
@@ -343,7 +343,7 @@ export function CellModal({ cell, members, groups, cells, onClose, onSaved }) {
           </span>
         </label>
         {alsoHere.length > 0 && (
-          <Field label={`함께 속한 사람 · ${alsoHere.length}명`} hint={`관리자 ${cellLabel}에 있으면서 이 ${cellLabel}에도 속한 사람이에요. ${cellLabel}장으로 정할 수 있어요. 출석은 관리자 ${cellLabel}에서 체크해요.`}>
+          <Field label={`함께 속한 사람 · ${alsoHere.length}명`} hint={`관리자 ${cellLabel}에 있으면서 이 ${cellLabel}에도 속한 사람이에요. ${cellLabel}장·부${cellLabel}장으로 정할 수 있어요. 출석은 관리자 ${cellLabel}에서 체크해요.`}>
             <div className="pick-list">
               {alsoHere.map((m) => (
                 <div key={m.id} className="pick-item">
@@ -352,13 +352,14 @@ export function CellModal({ cell, members, groups, cells, onClose, onSaved }) {
                     <span className="muted small"> ({m.cell_name})</span>
                   </span>
                   <select
-                    className={`select role-select ${String(leader) === String(m.id) ? 'on' : ''}`}
-                    value={String(leader) === String(m.id) ? 'leader' : ''}
-                    onChange={(e) => (e.target.value === 'leader' ? setLeader(m.id) : String(leader) === String(m.id) && setLeader(''))}
+                    className={`select role-select ${roleOf(m.id) ? 'on' : ''}`}
+                    value={roleOf(m.id)}
+                    onChange={(e) => setRole(m.id, e.target.value)}
                     aria-label={`${m.name} 직책`}
                   >
                     <option value="">함께</option>
                     <option value="leader">{cellLabel}장</option>
+                    <option value="deputy">부{cellLabel}장</option>
                   </select>
                 </div>
               ))}

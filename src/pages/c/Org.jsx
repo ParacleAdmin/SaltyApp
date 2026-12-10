@@ -302,7 +302,11 @@ export default function Org() {
           const rest = all.filter((x) => x.cell_id === old.id && x.id !== mid);
           await api(`${base}/cells/${old.id}/members`, {
             method: 'PUT',
-            body: { member_ids: rest.map((x) => x.id), deputy_ids: rest.filter((x) => x.deputy).map((x) => x.id) },
+            body: {
+              member_ids: rest.map((x) => x.id),
+              // its 부셀장, those who belong to it as well among them
+              deputy_ids: all.filter((x) => x.deputy_cell === old.id && x.id !== mid).map((x) => x.id),
+            },
           });
         }
         const ids = all.filter((x) => x.cell_id === tc.id).map((x) => x.id);
@@ -829,10 +833,11 @@ function CellBox({ cell, members, onOpen, personDrag, className = '' }) {
   const { cellLabel } = useCommunity();
   // The 셀장 and 부셀장 on their own coloured lines; the rest of the 셀원 below.
   const mine = members.filter((m) => m.cell_id === cell.id && m.id !== cell.leader_member_id);
-  const deputies = mine.filter((m) => m.deputy);
-  const people = mine.filter((m) => !m.deputy);
-  // Someone of a 관리자 셀 who is in this 셀 too ('다른 셀에도 속해요'), after the 셀원, with that 관리자 셀.
-  const also = members.filter((m) => m.also_cell_id === cell.id && m.cell_id !== cell.id && m.id !== cell.leader_member_id);
+  // Someone of a 관리자 셀 who is in this 셀 too ('다른 셀에도 속해요'): as 부셀장, or after the 셀원 with that 관리자 셀.
+  const alsoAll = members.filter((m) => m.also_cell_id === cell.id && m.cell_id !== cell.id && m.id !== cell.leader_member_id);
+  const deputies = [...mine, ...alsoAll].filter((m) => m.deputy_cell === cell.id);
+  const people = mine.filter((m) => m.deputy_cell !== cell.id);
+  const also = alsoAll.filter((m) => m.deputy_cell !== cell.id);
   return (
     <div
       className={`org-card ${cell.dual ? '' : 'org-auto org-leaf'} ${onOpen ? 'org-clickable' : ''} ${className}`}

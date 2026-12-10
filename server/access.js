@@ -51,7 +51,8 @@ export async function loadCommunity(req, _res, next) {
 async function managedCells(c, member) {
   const out = new Set();
   for (const r of await q.all('SELECT id FROM cells WHERE community_id = ? AND leader_member_id = ? AND archived = 0', c.id, member.id)) out.add(r.id);
-  if (member.deputy_cell_id != null && member.deputy_cell_id === member.cell_id) out.add(member.cell_id);
+  // 부셀장 of their 셀, or of the 셀 they belong to as well (관리자 셀 '다른 셀에도 속해요').
+  if (member.deputy_cell_id != null && (member.deputy_cell_id === member.cell_id || member.deputy_cell_id === member.also_cell_id)) out.add(member.deputy_cell_id);
   const home = member.cell_id != null ? await q.get('SELECT dual, group_id FROM cells WHERE id = ? AND archived = 0', member.cell_id) : null;
   if (home?.dual) {
     const all =

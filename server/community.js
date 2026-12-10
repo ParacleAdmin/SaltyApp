@@ -644,7 +644,9 @@ communityRouter.get('/members', async (req, res) => {
       units: mine.map((x) => x.name),
       org: mine,
       tags: tags.get(m.id) || [],
-      deputy: m.deputy_cell_id != null && m.deputy_cell_id === m.cell_id ? 1 : 0, // 부셀장 of their 셀
+      // 부셀장 of their 셀, or of the 셀 they belong to as well (deputy_cell: which one)
+      deputy: m.deputy_cell_id != null && (m.deputy_cell_id === m.cell_id || m.deputy_cell_id === m.also_cell_id) ? 1 : 0,
+      deputy_cell: m.deputy_cell_id != null && (m.deputy_cell_id === m.cell_id || m.deputy_cell_id === m.also_cell_id) ? m.deputy_cell_id : null,
       cell_title: m.cell_title || null, // 직책 in their 관리자 셀
       cell_sort: m.cell_sort ?? null, // their place in it
       pastor: pastors.has(m.id) ? 1 : 0, // 권한 교역자: in no 교구 or 셀
@@ -1120,7 +1122,11 @@ communityRouter.put('/cells/:id/members', requireCan('cells', 'edit'), async (re
   const cell = await own(req, 'cells', req.params.id);
   const ids = (Array.isArray(req.body.member_ids) ? req.body.member_ids : []).map(Number);
   // deputy_ids: the 부셀장, from among member_ids (left as they were when not sent).
-  const deputies = Array.isArray(req.body.deputy_ids) ? new Set(req.body.deputy_ids.map(Number).filter((id) => ids.includes(id))) : null;
+  // 부셀장 come from its 셀원, or from those of a 관리자 셀 who belong to it as well.
+  const alsoIds = (await q.all('SELECT id FROM members WHERE also_cell_id = ? AND community_id = ?', cell.id, req.c.id)).map((r) => r.id);
+  const deputies = Array.isArray(req.body.deputy_ids)
+    ? new Set(req.body.deputy_ids.map(Number).filter((id) => ids.includes(id) || alsoIds.includes(id)))
+    : null;
   // 관리자 셀: { member id: 직책 } (left as they were when not sent); other 셀 have none.
   const titles = req.body.titles && typeof req.body.titles === 'object' && !Array.isArray(req.body.titles) ? req.body.titles : null;
   // 관리자 셀: the order its people show in (member ids), when sent.
