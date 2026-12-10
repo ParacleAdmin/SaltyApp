@@ -254,13 +254,6 @@ export function FilterChips({ value, onChange, options, label, className = '' })
   );
   return (
     <>
-      <div className={`chips wrap filter-chips ${className}`}>
-        {options.map((o) => (
-          <button key={String(o.value)} type="button" className={`chip ${value === o.value ? 'active' : ''}`} onClick={() => onChange(o.value)}>
-            {o.group ? `${o.group} ${o.label}` : o.label}
-          </button>
-        ))}
-      </div>
       <select className={`select filter-select ${className}`} value={at < 0 ? '' : at} onChange={(e) => onChange(options[Number(e.target.value)].value)} aria-label={label}>
         {groups.map((g, k) =>
           g.name ? (

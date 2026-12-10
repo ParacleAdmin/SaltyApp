@@ -923,18 +923,27 @@ a.list-item:hover {
   gap: 6px;
   padding-bottom: 2px;
 }
-/* FilterChips: the chips on a wide screen, the dropdown on a phone. */
+/* FilterChips: one dropdown (grouped by 교구) however many options there are. */
 .filter-select {
-  display: none;
+  display: block;
+  width: 100%;
+  min-width: 0;
 }
-@media (max-width: 639px) {
-  .filter-chips {
-    display: none;
-  }
+@media (min-width: 640px) {
   .filter-select {
-    display: block;
-    width: 100%;
+    width: auto;
+    min-width: 200px;
   }
+}
+.filter-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 12px;
+}
+.filter-row .chips {
+  margin-bottom: 0;
 }
 .chip {
   border: 1px solid var(--line);

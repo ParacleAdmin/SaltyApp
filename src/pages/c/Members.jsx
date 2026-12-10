@@ -174,8 +174,9 @@ export default function Members() {
           />
         )}
       </div>
+      <div className="filter-row">
       {!archived && (
-        <div className="chips wrap mb-12">
+        <div className="chips wrap">
           {[
             ['all', '전체', null],
             ['verified', '인증 완료', verifiedCount],
@@ -190,17 +191,17 @@ export default function Members() {
       )}
       {cells?.length > 0 && (
         <FilterChips
-          className="mb-12"
           label={`${cellLabel}로 보기`}
           value={cellFilter}
           onChange={setCellFilter}
           options={[
-            { value: 'all', label: '전체' },
+            { value: 'all', label: `${cellLabel} 전체` },
             ...cells.map((c) => ({ value: c.id, label: c.name, group: community.group_label ? c.group_name || null : null })),
-            { value: 'none', label: '미배정' },
+            { value: 'none', label: `${cellLabel} 미배정` },
           ]}
         />
       )}
+      </div>
       <ErrorBox error={error} onRetry={reload} />
       {loading && !data ? (
         <Loading />
