@@ -1101,6 +1101,7 @@ a.list-item:hover {
   background: var(--surface);
   width: 100%;
   max-height: 92vh;
+  max-height: 92dvh; /* follows the screen above the keyboard */
   display: flex;
   flex-direction: column;
   border-radius: 20px 20px 0 0;
@@ -4541,4 +4542,10 @@ body.org-dragging {
   cursor: default;
   opacity: 1;
   -webkit-text-fill-color: var(--text-2);
+}
+.mb-4 {
+  margin-bottom: 4px;
+}
+.mb-8 {
+  margin-bottom: 8px;
 }
