@@ -1,7 +1,7 @@
 import { Navigate, Route, Routes } from 'react-router-dom';
 import { Logout, RequireAuth, homePath, useAuth } from './auth.jsx';
 import { Loading } from './components/ui.jsx';
-import CommunityLayout from './components/CommunityLayout.jsx';
+import CommunityLayout, { Gate } from './components/CommunityLayout.jsx';
 import Landing from './pages/Landing.jsx';
 import { CompleteSignup, EmailConfirm, FindId, ForgotPassword, Login, NaverCallback, PolicyPage, ResetPassword, Signup } from './pages/Auth.jsx';
 import Start from './pages/Start.jsx';
@@ -39,6 +39,9 @@ function Root() {
   if (!user) return <Landing />;
   return <Navigate to={homePath(communities)} replace />;
 }
+
+/** 출석 통계·시트: 관리자 and those who lead a 셀 (the server's requireStaff). */
+const staff = (me) => me.isAdmin || me.isLeader;
 
 export default function App() {
   return (
@@ -107,8 +110,8 @@ export default function App() {
         <Route index element={<Home />} />
         <Route path="people" element={<People />} />
         <Route path="attendance" element={<Attendance />} />
-        <Route path="attendance/stats" element={<AttendanceStats />} />
-        <Route path="attendance/sheet" element={<AttendanceSheet />} />
+        <Route path="attendance/stats" element={<Gate allow={staff}><AttendanceStats /></Gate>} />
+        <Route path="attendance/sheet" element={<Gate allow={staff}><AttendanceSheet /></Gate>} />
         <Route path="attendance/:sid" element={<ServiceCheck />} />
         <Route path="qt" element={<Qt />} />
         <Route path="board" element={<Board />} />
@@ -118,13 +121,13 @@ export default function App() {
         <Route path="day" element={<DayTimeline />} />
         <Route path="bulletins" element={<Bulletins />} />
         <Route path="bulletins/:bid" element={<BulletinEdit />} />
-        <Route path="members" element={<Members />} />
-        <Route path="cells" element={<Cells />} />
-        <Route path="finance" element={<Finance />} />
+        <Route path="members" element={<Gate allow={(me) => me.can.members.view}><Members /></Gate>} />
+        <Route path="cells" element={<Gate allow={(me) => me.can.cells.view}><Cells /></Gate>} />
+        <Route path="finance" element={<Gate allow={(me) => me.can.finance.view}><Finance /></Gate>} />
         <Route path="org" element={<Org />} />
         <Route path="access" element={<Org />} />
         <Route path="settings" element={<Settings />} />
-        <Route path="chat" element={<Chat />} />
+        <Route path="chat" element={<Gate allow={(me) => me.isAdmin}><Chat /></Gate>} />
         <Route path="more" element={<More />} />
       </Route>
       <Route path="*" element={<NotFound />} />

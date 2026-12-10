@@ -1,6 +1,6 @@
 import { useLayoutEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { BookOpen, Cake, CalendarDays, ChevronLeft, ChevronRight, ClipboardCheck, HandHeart, MessageCircle, MessageSquareWarning, Hourglass, Newspaper, UserPlus, Users } from 'lucide-react';
+import { BookOpen, Cake, ChevronLeft, ChevronRight, ClipboardCheck, HandHeart, MessageCircle, MessageSquareWarning, Hourglass, Newspaper, UserPlus } from 'lucide-react';
 import { useCommunity } from '../../components/CommunityLayout.jsx';
 import JoinRequests from '../../components/JoinRequests.jsx';
 import { InstallCard } from '../../components/InstallApp.jsx';
@@ -344,25 +344,6 @@ export default function Home() {
                 <p className="muted mt-4">예배당의 QR 코드를 찍으면 직접 출석할 수도 있어요.</p>
               </Link>
             )}
-          </div>
-
-          <div className="quick-grid mt-12">
-            <Link to={`${base}/bulletins`} className="quick">
-              <Newspaper size={22} />
-              주보
-            </Link>
-            <Link to={`${base}/prayers`} className="quick">
-              <HandHeart size={22} />
-              기도제목{data.openPrayers > 0 && <Badge tone="blue">{data.openPrayers}</Badge>}
-            </Link>
-            <Link to={`${base}/calendar`} className="quick">
-              <CalendarDays size={22} />
-              일정
-            </Link>
-            <Link to={`${base}/members`} className="quick">
-              <Users size={22} />
-              명부
-            </Link>
           </div>
 
           {data.bulletin && (

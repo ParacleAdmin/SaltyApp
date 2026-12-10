@@ -1,6 +1,7 @@
 import { createContext, useContext, useEffect, useRef, useState } from 'react';
 import { Link, Navigate, NavLink, Outlet, useLocation, useNavigate, useParams } from 'react-router-dom';
 import {
+  Lock,
   BookOpen,
   CalendarClock,
   CalendarDays,
@@ -27,7 +28,7 @@ import {
 } from 'lucide-react';
 import { rememberCommunity, useAuth } from '../auth.jsx';
 import { api, meLabel, useApi } from '../lib.js';
-import { Avatar, ErrorBox, Loading, Logo } from './ui.jsx';
+import { Avatar, Empty, ErrorBox, Loading, Logo } from './ui.jsx';
 import { ReportModal } from './ReportProblem.jsx';
 import { InviteModal } from './InviteShare.jsx';
 import { PROVIDER_NAMES, ProviderMark } from './ProviderMark.jsx';
@@ -35,6 +36,22 @@ import { useInstallAction } from './InstallApp.jsx';
 
 const CommunityCtx = createContext(null);
 /** { community, me: {role, isAdmin, isPastor, isLeader, member, cellId, leaderCellIds}, counts, base, cellLabel, reload } */
+/**
+ * A page only some may open (the menu hides it from the rest). Opened by its address anyway,
+ * it says so and shows nothing; the server refuses its data as well.
+ */
+export function Gate({ allow, children }) {
+  const { me } = useCommunity();
+  if (allow(me)) return children;
+  return (
+    <div className="page">
+      <Empty icon={Lock} title="볼 권한이 없어요">
+        관리자가 정한 사람에게만 열려 있는 화면이에요.
+      </Empty>
+    </div>
+  );
+}
+
 export const useCommunity = () => useContext(CommunityCtx);
 
 /** What 그냥 참여하기 people may open: 홈, the 오늘의 묵상 it shows, 더보기 and 공동체 나가기. */

@@ -616,6 +616,9 @@ async function memberInput(req, body) {
 }
 
 communityRouter.get('/members', async (req, res) => {
+  // 명부, 구성원, 조직도 and 셀 관리 show this list; whoever may open none of them gets nothing.
+  const may = await myAccess(req);
+  if (!may.members.view && !may.people.view && !may.org.view && !may.cells.view) fail(403, '볼 권한이 없어요.');
   const archived = req.isAdmin && req.query.archived === '1' ? 1 : 0;
   const rows = (
     await q.all(
@@ -646,7 +649,6 @@ communityRouter.get('/members', async (req, res) => {
       pastor: pastors.has(m.id) ? 1 : 0, // 권한 교역자: in no 교구 or 셀
     };
   };
-  const may = await myAccess(req);
   // 메모 stays with those who may edit the 명부.
   // 로그인 방식 and its e-mail go to 관리자 and 교역자 only.
   const seeLogin = req.isAdmin || req.isPastor;
