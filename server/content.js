@@ -497,7 +497,11 @@ contentRouter.post('/sermons/week', async (req, res) => {
   const start = req.body.start;
   if (!isDate(start) || new Date(`${start}T00:00:00`).getDay() !== 0) fail(400, '주의 시작은 일요일 날짜여야 해요.');
   const end = addDays(start, 6);
-  let sermon = await q.get('SELECT * FROM sermons WHERE community_id = ? AND date >= ? AND date <= ? ORDER BY id DESC', req.c.id, start, end);
+  // A week may hold more than one 설교 (added by hand): sermon_id picks one, else the newest.
+  const inWeek = () => q.all('SELECT id, title FROM sermons WHERE community_id = ? AND date >= ? AND date <= ? ORDER BY id', req.c.id, start, end);
+  let list = await inWeek();
+  const pickId = list.find((s) => s.id === Number(req.body.sermon_id))?.id ?? list[list.length - 1]?.id;
+  let sermon = pickId ? await q.get('SELECT * FROM sermons WHERE id = ?', pickId) : null;
   const live = (await liveStreams(req.c.sermon_channel)).find((v) => v.date >= start && v.date <= end) || null;
   // A 라이브 of that week with no 설교 yet becomes it, so a 말씀 요약 and 노트 can hang on it.
   if (!sermon && live) {
@@ -510,9 +514,10 @@ contentRouter.post('/sermons/week', async (req, res) => {
       req.user.id,
     );
     sermon = await q.get('SELECT * FROM sermons WHERE id = ?', r.id);
+    list = await inWeek();
   }
   const mine = sermon ? await q.get('SELECT body, updated_at FROM sermon_notes WHERE sermon_id = ? AND user_id = ?', sermon.id, req.user.id) : null;
-  res.json({ start, end, sermon: sermon || null, live, mine: mine || null });
+  res.json({ start, end, sermon: sermon || null, list, live, mine: mine || null });
 });
 
 /** The title when none is typed: '12월 6일 설교'. */

@@ -37,15 +37,17 @@ export default function Sermons() {
   const start = addDays(sundayOf(today()), -7 * back);
   const [state, setState] = useState({ loading: true, data: null, error: null });
   const [editing, setEditing] = useState(null);
+  const [pick, setPick] = useState(null); // which of the week's 설교 when it has several
 
   const load = useCallback(async () => {
     setState((s) => ({ ...s, loading: true, error: null }));
     try {
-      setState({ loading: false, data: await api(`${base}/sermons/week`, { method: 'POST', body: { start } }), error: null });
+      setState({ loading: false, data: await api(`${base}/sermons/week`, { method: 'POST', body: { start, sermon_id: pick } }), error: null });
     } catch (error) {
       setState({ loading: false, data: null, error });
     }
-  }, [base, start]);
+  }, [base, start, pick]);
+  useEffect(() => setPick(null), [start]);
   useEffect(() => {
     if (view === 'week') load();
   }, [view, load]);
@@ -58,6 +60,11 @@ export default function Sermons() {
     <div className="page">
       <PageHeader title="설교" sub="매주 라이브 설교와 말씀 요약을 보고, 내 노트를 적어요." />
       <ShareTabs />
+      {writer && (
+        <Button icon={Plus} block className="mb-12" onClick={() => setEditing({ date: start })}>
+          설교 추가
+        </Button>
+      )}
       <div className="mb-12">
         <Segmented
           value={view}
@@ -81,6 +88,15 @@ export default function Sermons() {
               <ChevronRight size={20} />
             </button>
           </div>
+          {data?.list?.length > 1 && (
+            <div className="chips mb-12">
+              {data.list.map((s, i) => (
+                <button key={s.id} type="button" className={`chip ${data.sermon?.id === s.id ? 'active' : ''}`} onClick={() => setPick(s.id)}>
+                  {s.title || `설교 ${i + 1}`}
+                </button>
+              ))}
+            </div>
+          )}
           <ErrorBox error={state.error} onRetry={load} />
           {state.loading && !data ? (
             <Loading />
@@ -135,8 +151,9 @@ export default function Sermons() {
         <SermonForm
           sermon={editing}
           onClose={() => setEditing(null)}
-          onSaved={() => {
-            load();
+          onSaved={(saved) => {
+            if (saved?.id) setPick(saved.id);
+            else load();
             reloadNotes?.();
           }}
         />
@@ -209,6 +226,11 @@ function WeekSermon({ data, channel, writer, base, onChanged, onEdit }) {
           {sermon?.title || live?.title}
         </p>
         <p className="muted small mt-4">{[sermon?.passage, sermon?.preacher].filter(Boolean).join(' · ') || '본문과 설교자는 교역자가 적으면 나와요.'}</p>
+        {writer && sermon && (
+          <Button variant="secondary" size="sm" icon={Pencil} className="mt-12" onClick={onEdit}>
+            설교 수정
+          </Button>
+        )}
         {channel && (
           <a className="btn btn-secondary btn-sm mt-12" href={channel} target="_blank" rel="noopener noreferrer">
             <Video size={15} /> 라이브 보기 <ExternalLink size={13} />
@@ -263,9 +285,9 @@ function SermonForm({ sermon, onClose, onSaved }) {
     setBusy(true);
     setError(null);
     try {
-      await api(sermon.id ? `${base}/sermons/${sermon.id}` : `${base}/sermons`, { method: sermon.id ? 'PATCH' : 'POST', body: f });
+      const saved = await api(sermon.id ? `${base}/sermons/${sermon.id}` : `${base}/sermons`, { method: sermon.id ? 'PATCH' : 'POST', body: f });
       toast('저장했어요.', 'success');
-      onSaved();
+      onSaved(saved);
       onClose();
     } catch (err) {
       setError(err);
