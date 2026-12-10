@@ -593,8 +593,16 @@ async function memberInput(req, body) {
   let cellId = body.cell_id ? Number(body.cell_id) : null;
   const cell = cellId ? await own(req, 'cells', cellId) : null;
   const groupId = cell ? cell.group_id : body.group_id ? (await own(req, 'cell_groups', body.group_id)).id : null;
+  // 겸 셀: only beside a 셀 that allows it (총무단), and not that 셀 itself.
+  let alsoCellId = null;
+  if (cell?.dual && body.also_cell_id && Number(body.also_cell_id) !== cell.id) {
+    const also = await own(req, 'cells', body.also_cell_id);
+    if (also.dual) fail(400, `함께 속한 ${req.c.cell_label || '셀'}은 일반 ${req.c.cell_label || '셀'}에서 골라 주세요.`);
+    alsoCellId = also.id;
+  }
   return {
     group_id: groupId,
+    also_cell_id: alsoCellId,
     name: required(body.name, '이름', 40),
     phone: str(body.phone, 30),
     birthday: normBirthday(body.birthday),
@@ -655,12 +663,13 @@ communityRouter.get('/members', async (req, res) => {
   // Everyone else sees a limited directory; leaders also see contact info of their own cells.
   res.json(
     rows.map((m) => {
-      const mine = m.cell_id != null && req.leaderCellIds.includes(m.cell_id);
+      const mine = (m.cell_id != null && req.leaderCellIds.includes(m.cell_id)) || (m.also_cell_id != null && req.leaderCellIds.includes(m.also_cell_id));
       return {
         id: m.id,
         name: m.name,
         position: m.position,
         cell_id: m.cell_id,
+        also_cell_id: m.also_cell_id,
         cell_name: m.cell_name,
         group_id: m.group_id,
         group_name: m.group_name,
@@ -687,7 +696,7 @@ communityRouter.post('/members', requireCan('members', 'edit'), async (req, res)
   // One transaction: a bad list leaves no half-saved member behind.
   const id = await tx(async () => {
     const { id } = await q.run(
-      'INSERT INTO members (community_id, name, phone, birthday, gender, position, cell_id, group_id, memo) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)',
+      'INSERT INTO members (community_id, name, phone, birthday, gender, position, cell_id, group_id, also_cell_id, memo) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
       req.c.id,
       m.name,
       m.phone,
@@ -696,6 +705,7 @@ communityRouter.post('/members', requireCan('members', 'edit'), async (req, res)
       m.position,
       m.cell_id,
       m.group_id,
+      m.also_cell_id,
       m.memo,
     );
     await setMemberLists(req, id);
@@ -955,6 +965,11 @@ communityRouter.post('/members/import', requireCan('members', 'edit'), async (re
       out.created++;
       if (!cellId) out.noCell++;
     }
+    // A 셀 changed by the file: a 겸 셀 stays only beside a 셀 that allows it.
+    await q.run(
+      'UPDATE members SET also_cell_id = NULL WHERE community_id = ? AND also_cell_id IS NOT NULL AND (cell_id IS NULL OR cell_id = also_cell_id OR cell_id NOT IN (SELECT id FROM cells WHERE dual = 1))',
+      req.c.id,
+    );
     return { ...out, newCells: cellOf.created, newGroups: cellOf.createdGroups, newUnits, newTags, newTeams: teams.added };
   };
   if (!req.body.preview) return res.status(201).json(await tx(run));
@@ -985,7 +1000,7 @@ communityRouter.patch('/members/:id', requireCan('members', 'edit'), async (req,
   // One transaction: a bad list leaves the member as it was.
   await tx(async () => {
     await q.run(
-      'UPDATE members SET name = ?, phone = ?, birthday = ?, gender = ?, position = ?, cell_id = ?, group_id = ?, memo = ? WHERE id = ?',
+      'UPDATE members SET name = ?, phone = ?, birthday = ?, gender = ?, position = ?, cell_id = ?, group_id = ?, also_cell_id = ?, memo = ? WHERE id = ?',
       m.name,
       m.phone,
       m.birthday,
@@ -993,6 +1008,7 @@ communityRouter.patch('/members/:id', requireCan('members', 'edit'), async (req,
       m.position,
       m.cell_id,
       m.group_id,
+      m.cell_id ? m.also_cell_id : null,
       m.memo,
       cur.id,
     );
@@ -1032,12 +1048,13 @@ communityRouter.post('/cells', requireCan('cells', 'edit'), async (req, res) => 
   const sort = ((await q.get('SELECT MAX(sort) s FROM cells WHERE community_id = ?', req.c.id)).s ?? 0) + 1;
   const groupId = req.body.group_id ? (await own(req, 'cell_groups', req.body.group_id)).id : null;
   const { id } = await q.run(
-    'INSERT INTO cells (community_id, name, leader_member_id, group_id, join_open, sort) VALUES (?, ?, ?, ?, ?, ?)',
+    'INSERT INTO cells (community_id, name, leader_member_id, group_id, join_open, dual, sort) VALUES (?, ?, ?, ?, ?, ?, ?)',
     req.c.id,
     name,
     leader,
     groupId,
     req.body.join_open === false ? 0 : 1,
+    req.body.dual ? 1 : 0,
     sort,
   );
   res.status(201).json(await q.get('SELECT * FROM cells WHERE id = ?', id));
@@ -1056,12 +1073,17 @@ communityRouter.patch('/cells/:id', requireCan('cells', 'edit'), async (req, res
   const sort = req.body.sort !== undefined ? (int(req.body.sort) ?? cell.sort) : cell.sort;
   const groupId = req.body.group_id !== undefined ? (req.body.group_id ? (await own(req, 'cell_groups', req.body.group_id)).id : null) : cell.group_id;
   const joinOpen = req.body.join_open !== undefined ? (req.body.join_open ? 1 : 0) : cell.join_open;
+  const dual = req.body.dual !== undefined ? (req.body.dual ? 1 : 0) : cell.dual;
+  // 겸 셀 turned off: its people let their 겸 셀 go; turned on: nobody may keep it as a 겸 셀.
+  if (cell.dual && !dual) await q.run('UPDATE members SET also_cell_id = NULL WHERE cell_id = ?', cell.id);
+  if (!cell.dual && dual) await q.run('UPDATE members SET also_cell_id = NULL WHERE also_cell_id = ?', cell.id);
   await q.run(
-    'UPDATE cells SET name = ?, leader_member_id = ?, group_id = ?, join_open = ?, archived = ?, sort = ? WHERE id = ?',
+    'UPDATE cells SET name = ?, leader_member_id = ?, group_id = ?, join_open = ?, dual = ?, archived = ?, sort = ? WHERE id = ?',
     name,
     leader,
     groupId,
     joinOpen,
+    dual,
     archived,
     sort,
     cell.id,
@@ -1089,12 +1111,19 @@ communityRouter.put('/cells/:id/members', requireCan('cells', 'edit'), async (re
         req.c.id,
       );
     }
+    // 겸 셀: only in a 셀 that allows it, and never the 셀 itself.
+    await q.run(
+      cell.dual ? 'UPDATE members SET also_cell_id = NULL WHERE cell_id = ? AND also_cell_id = cell_id' : 'UPDATE members SET also_cell_id = NULL WHERE cell_id = ?',
+      cell.id,
+    );
+    await q.run('UPDATE members SET also_cell_id = NULL WHERE cell_id IS NULL AND community_id = ?', req.c.id);
   });
   res.json({ ok: true });
 });
 
 communityRouter.delete('/cells/:id', requireCan('cells', 'edit'), async (req, res) => {
   const cell = await own(req, 'cells', req.params.id);
+  await q.run('UPDATE members SET also_cell_id = NULL WHERE also_cell_id = ?', cell.id);
   await q.run('DELETE FROM cells WHERE id = ?', cell.id);
   res.json({ ok: true });
 });

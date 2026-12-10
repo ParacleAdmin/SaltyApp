@@ -19,6 +19,8 @@ export default function Cells() {
   const { data: groups, reload: reloadGroups } = useApi(groupLabel ? `${base}/groups` : null);
   const [editing, setEditing] = useState(null);
   const [editingGroup, setEditingGroup] = useState(null);
+  // Someone of a 셀 such as 총무단 who is in this 셀 too shows as '박소망(총무단)'.
+  const cellName = new Map((data || []).map((c) => [c.id, c.name]));
 
   // 교구 shown as a card of their own: those with people but no 셀 for them, and those with no 셀 at all.
   const groupCards =
@@ -124,11 +126,13 @@ export default function Cells() {
                 {deputiesOf(c).length > 0 && ` · 부${cellLabel}장 ${deputiesOf(c).join(', ')}`}
               </p>
               {community.join_pick === 'cell' && !c.join_open && <p className="muted small mt-4">참여할 때 고를 수 없음</p>}
+              {!!c.dual && <p className="muted small mt-4">다른 {cellLabel}에도 속할 수 있어요</p>}
               <p className="small mt-8" style={{ color: 'var(--text-2)' }}>
-                {(members || [])
-                  .filter((m) => m.cell_id === c.id)
-                  .map((m) => m.name)
-                  .join(', ') || '구성원 없음'}
+                {[
+                  ...(members || []).filter((m) => m.cell_id === c.id).map((m) => m.name),
+                  // 겸: in a 셀 such as 총무단 and in this one too.
+                  ...(members || []).filter((m) => m.also_cell_id === c.id && m.cell_id !== c.id).map((m) => `${m.name}(${cellName.get(m.cell_id) || ''})`),
+                ].join(', ') || '구성원 없음'}
               </p>
             </button>
           ))}
@@ -183,6 +187,7 @@ export function CellModal({ cell, members, groups, cells, onClose, onSaved }) {
   const [leader, setLeader] = useState(cell.leader_member_id || '');
   const [groupId, setGroupId] = useState(cell.group_id || '');
   const [joinOpen, setJoinOpen] = useState(cell.join_open !== 0);
+  const [dual, setDual] = useState(!!cell.dual);
   // The 셀원, with the 셀장 among them when they are in no 셀 yet.
   const [picked, setPicked] = useState(
     () => new Set(members.filter((m) => (cell.id && m.cell_id === cell.id) || (m.id === cell.leader_member_id && !m.cell_id)).map((m) => m.id)),
@@ -223,7 +228,7 @@ export function CellModal({ cell, members, groups, cells, onClose, onSaved }) {
     setError(null);
     try {
       let id = cell.id;
-      const body = { name, leader_member_id: leader || null, join_open: joinOpen };
+      const body = { name, leader_member_id: leader || null, join_open: joinOpen, dual };
       if (community.group_label) body.group_id = groupId || null;
       if (id) await api(`${base}/cells/${id}`, { method: 'PATCH', body });
       else id = (await api(`${base}/cells`, { method: 'POST', body })).id;
@@ -293,6 +298,13 @@ export function CellModal({ cell, members, groups, cells, onClose, onSaved }) {
           <span className="grow">
             참여할 때 고를 수 있게
             <span className="muted small"> · 초대 코드로 들어오는 사람에게 {cellLabel}장 이름으로 보여요</span>
+          </span>
+        </label>
+        <label className="pick-item mb-16" style={{ border: '1px solid var(--line)', borderRadius: 12 }}>
+          <input type="checkbox" checked={dual} onChange={(e) => setDual(e.target.checked)} />
+          <span className="grow">
+            다른 {cellLabel}에도 속할 수 있게
+            <span className="muted small"> · 총무단처럼, 여기 사람이 다른 {cellLabel}에도 함께 속해요 (출석은 여기서)</span>
           </span>
         </label>
         <Field

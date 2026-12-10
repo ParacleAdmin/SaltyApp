@@ -50,6 +50,7 @@ function PeopleTable() {
       (members || [])
         .map((m) => {
           const cell = cellById.get(m.cell_id);
+          const also = cellById.get(m.also_cell_id); // 겸 셀 (총무단 겸 3셀)
           const units = m.units || [];
           // 태그: 셀장·부셀장 and 팀장 from 셀 관리 and 사역팀, 직책 from the 조직도 and 사역팀, then the ones an admin gave.
           const auto = [
@@ -63,7 +64,9 @@ function PeopleTable() {
             ...m,
             units,
             groupName: cell?.group_name || m.group_name || '',
-            cellName: cell?.name || m.cell_name || '',
+            plainCell: cell?.name || m.cell_name || '',
+            cellName: (cell?.name || m.cell_name || '') + (also ? ` (${also.name})` : ''),
+            also,
             teamNames: (m.team_ids || []).map((id) => teamById.get(id)).filter(Boolean),
             allTags: [...new Set([...auto, ...(m.tags || [])])],
           };
@@ -84,7 +87,11 @@ function PeopleTable() {
       group: (m) => [m.groupName ? { key: m.groupName, title: m.groupName, order: 0 } : none(`${groupLabel} 없음`)],
       unit: (m) => (m.units.length ? m.units.map((u) => ({ key: u, title: u, order: unitOrder.get(u) ?? 99 })) : [none('소속 없음')]),
       cell: (m) => [
-        m.cell_id ? { key: String(m.cell_id), title: groupLabel && m.groupName ? `${m.groupName} · ${m.cellName}` : m.cellName, order: 0 } : none('미배정'),
+        m.cell_id ? { key: String(m.cell_id), title: groupLabel && m.groupName ? `${m.groupName} · ${m.plainCell}` : m.plainCell, order: 0 } : none('미배정'),
+        // 겸 셀: in that 셀's group too.
+        ...(m.cell_id && m.also
+          ? [{ key: String(m.also.id), title: groupLabel && m.also.group_name ? `${m.also.group_name} · ${m.also.name}` : m.also.name, order: 0 }]
+          : []),
       ],
       position: (m) => [m.position ? { key: m.position, title: m.position, order: positionOrder.get(m.position) ?? 99 } : none('역할 없음')],
     };

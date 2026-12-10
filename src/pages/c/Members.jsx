@@ -36,7 +36,13 @@ export default function Members() {
   const leaderOf = useMemo(() => new Set((cells || []).map((c) => c.leader_member_id).filter(Boolean)), [cells]);
   const cellRoles = (m) => [leaderOf.has(m.id) && `${cellLabel}장`, m.deputy && `부${cellLabel}장`].filter(Boolean);
   const cellNames = useMemo(() => new Map((cells || []).map((c) => [c.id, cellTitle(c, community.group_label)])), [cells, community.group_label]);
-  const cellOf = (m) => cellNames.get(m.cell_id) || m.cell_name;
+  // '총무단 (3셀)' for someone in another 셀 too.
+  const plainCellName = useMemo(() => new Map((cells || []).map((c) => [c.id, c.name])), [cells]);
+  const cellOf = (m) => {
+    const cell = cellNames.get(m.cell_id) || m.cell_name;
+    const also = m.also_cell_id && plainCellName.get(m.also_cell_id);
+    return also ? `${cell} (${also})` : cell;
+  };
   const { data: teams } = useApi(`${base}/teams`);
   const teamNames = useMemo(() => new Map((teams || []).map((t) => [t.id, t.name])), [teams]);
   const [q, setQ] = useState('');
@@ -94,7 +100,7 @@ export default function Members() {
     }
     if (cellFilter === 'none') l = l.filter((m) => !m.cell_id);
     else if (typeof cellFilter === 'string' && cellFilter.startsWith('u')) l = l.filter((m) => (m.org || []).some((x) => `u${x.unit_id}` === cellFilter));
-    else if (cellFilter !== 'all') l = l.filter((m) => m.cell_id === cellFilter);
+    else if (cellFilter !== 'all') l = l.filter((m) => m.cell_id === cellFilter || m.also_cell_id === cellFilter);
     const s = q.trim();
     if (s)
       l = l.filter((m) =>
@@ -322,6 +328,7 @@ function MemberModal({ member, cells, onClose, onSaved }) {
     gender: member.gender || '',
     position: member.position || '',
     cell_id: member.cell_id || '',
+    also_cell_id: member.also_cell_id || '',
     memo: member.memo || '',
   });
   // The 조직도 칸 they are in, with any 직책: only shown here, changed in the 조직도.
@@ -372,13 +379,17 @@ function MemberModal({ member, cells, onClose, onSaved }) {
     if (id && form.cell_id && groupOfCell(form.cell_id) !== id) setForm({ ...form, cell_id: '' });
   };
 
+  // 겸 셀: picked under a 셀 that allows it (총무단).
+  const dualCell = cells.find((c) => String(c.id) === String(form.cell_id) && c.dual);
+  const [alsoOn, setAlsoOn] = useState(!!member.also_cell_id);
+
   const submit = async (e) => {
     e.preventDefault();
     setBusy(true);
     setError(null);
     try {
       const group_id = groupId && groupId !== 'none' ? groupId : null; // with a 셀, the server takes the 셀's
-      const body = { ...form, group_id };
+      const body = { ...form, group_id, also_cell_id: dualCell && alsoOn ? form.also_cell_id || null : null };
       if (member.id) await api(`${base}/members/${member.id}`, { method: 'PATCH', body });
       else await api(`${base}/members`, { method: 'POST', body });
       toast(member.id ? '저장했어요' : `${form.name}님을 추가했어요`);
@@ -487,6 +498,29 @@ function MemberModal({ member, cells, onClose, onSaved }) {
               </Field>
             )}
           </div>
+        )}
+        {!member.pastor && dualCell && (
+          <label className="pick-item mb-16" style={{ border: '1px solid var(--line)', borderRadius: 12 }}>
+            <input type="checkbox" checked={alsoOn} onChange={(e) => setAlsoOn(e.target.checked)} />
+            <span className="grow">
+              다른 {cellLabel}에도 속해요
+              <span className="muted small"> · 출석은 {dualCell.name}에서 체크해요</span>
+            </span>
+          </label>
+        )}
+        {!member.pastor && dualCell && alsoOn && (
+          <Field label={`함께 속한 ${cellLabel}`}>
+            <select className="select" value={form.also_cell_id} onChange={set('also_cell_id')} required>
+              <option value="">{cellLabel}을 골라 주세요</option>
+              {cells
+                .filter((c) => !c.dual && c.id !== dualCell.id)
+                .map((c) => (
+                  <option key={c.id} value={c.id}>
+                    {cellTitle(c, groupLabel)}
+                  </option>
+                ))}
+            </select>
+          </Field>
         )}
         <Field
           label="역할"

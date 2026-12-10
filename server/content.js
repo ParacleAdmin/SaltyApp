@@ -46,6 +46,12 @@ async function belongingsOf(req) {
     const cell = await q.get('SELECT group_id FROM cells WHERE id = ?', m.cell_id);
     if (cell?.group_id) set.add(`group:${cell.group_id}`);
   }
+  // 겸 셀 (총무단 겸 3셀): shared with that 셀 and its 교구 too.
+  if (m.also_cell_id) {
+    set.add(`cell:${m.also_cell_id}`);
+    const also = await q.get('SELECT group_id FROM cells WHERE id = ?', m.also_cell_id);
+    if (also?.group_id) set.add(`group:${also.group_id}`);
+  }
   for (const r of await q.all('SELECT unit_id FROM org_members WHERE member_id = ?', m.id)) set.add(`unit:${r.unit_id}`);
   for (const r of await q.all('SELECT team_id FROM member_teams WHERE member_id = ? AND pending = 0', m.id)) set.add(`team:${r.team_id}`);
   return set;
