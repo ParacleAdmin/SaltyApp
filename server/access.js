@@ -191,8 +191,21 @@ export function accessOf(c) {
       teams: unitId(raw?.layout?.teams),
       pastors: unitId(raw?.layout?.pastors), // the 교역자 칸 (see settlePastorUnit)
       pos: orgPositions(raw?.layout?.pos),
+      admin: adminPlaces(raw?.layout?.admin),
     },
   };
+}
+
+/**
+ * Where a 관리자 셀 the admin dragged stands in the 조직도: { cell id: 칸 id under which it hangs, or 0
+ * standing on its own (where pos a<cell id> says) }. One not here is drawn above the 셀 of its 교구.
+ * It is only where it is drawn: what it looks after stays its 교구.
+ */
+export function adminPlaces(v) {
+  if (!v || typeof v !== 'object' || Array.isArray(v)) return null;
+  const out = {};
+  for (const [k, at] of Object.entries(v).slice(0, 500)) if (/^\d{1,12}$/.test(k) && Number.isInteger(at) && at >= 0) out[k] = at;
+  return Object.keys(out).length ? out : null;
 }
 
 /**
@@ -203,7 +216,7 @@ export function orgPositions(v) {
   if (!v || typeof v !== 'object' || Array.isArray(v)) return null;
   const out = {};
   for (const [k, p] of Object.entries(v).slice(0, 500)) {
-    if (!/^(u\d{1,12}|cells|teams)$/.test(k) || !p || !Number.isFinite(p.x) || !Number.isFinite(p.y)) continue;
+    if (!/^([ua]\d{1,12}|cells|teams)$/.test(k) || !p || !Number.isFinite(p.x) || !Number.isFinite(p.y)) continue;
     const near = (n) => Math.max(-100000, Math.min(100000, Math.round(n)));
     out[k] = { x: near(p.x), y: near(p.y) };
   }

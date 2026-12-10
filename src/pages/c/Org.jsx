@@ -27,7 +27,7 @@ export default function Org() {
   const chartRef = useRef(null);
   const ready = !!(data && cells && members && teams && (groups || !groupLabel));
   const units = data?.units || [];
-  const layout = data?.layout || { cells: null, teams: null, pastors: null, pos: null };
+  const layout = data?.layout || { cells: null, teams: null, pastors: null, pos: null, admin: null };
 
   /*
    * 묶음: each 칸 at the top with all under it, the 교구·셀 and the 사역팀 when they hang under no 칸.
@@ -184,7 +184,16 @@ export default function Org() {
     window.addEventListener('pointerup', onEnd);
     window.addEventListener('pointercancel', onEnd);
   };
-  const blockKey = (src) => (src.kind === 'unit' ? `u${src.id}` : src.kind);
+  const blockKey = (src) => (src.kind === 'unit' ? `u${src.id}` : src.kind === 'admin' ? `a${src.id}` : src.kind);
+  /*
+   * Where a 관리자 셀 the admin dragged is drawn: under 칸 (its id), on its own (0), or, not dragged
+   * (undefined), above the 셀 of its 교구.
+   */
+  const adminAt = (cellId) => {
+    const v = layout.admin?.[cellId];
+    return v === 0 || (v && unitById.has(v)) ? v : undefined;
+  };
+  const putAdmin = (cell, at) => api(`${base}/org/layout`, { method: 'PUT', body: { admin: { cell, at } } });
   const savePos = (next) => api(`${base}/org/layout`, { method: 'PUT', body: { pos: next && Object.keys(next).length ? next : null } });
   /*
    * Dropped on empty space in the chart: the 묶음 stands there (a 칸, 교구·셀 or 사역팀 under another 칸
@@ -211,7 +220,9 @@ export default function Org() {
     setLocalPos(next);
     try {
       if (src.kind === 'unit' && unitById.get(src.id)?.parent_id) await api(`${base}/org/units/${src.id}`, { method: 'PATCH', body: { parent_id: null } });
-      if (src.kind !== 'unit' && layout[src.kind] != null) await api(`${base}/org/layout`, { method: 'PUT', body: { [src.kind]: null } });
+      if (src.kind === 'admin') {
+        if (adminAt(src.id) !== 0) await putAdmin(src.id, 0);
+      } else if (src.kind !== 'unit' && layout[src.kind] != null) await api(`${base}/org/layout`, { method: 'PUT', body: { [src.kind]: null } });
       await savePos(next);
       refresh();
     } catch (err) {
@@ -263,6 +274,10 @@ export default function Org() {
           if (holder?.id === t.id) return;
           await api(`${base}/org/units/${t.id}`, { method: 'PATCH', body: { group_id: src.id } });
         }
+      } else if (src.kind === 'admin') {
+        const at = top ? null : t.id;
+        if ((adminAt(src.id) ?? null) === at) return;
+        await putAdmin(src.id, at);
       } else {
         if ((layout[src.kind] ?? null) === (top ? null : t.id)) return;
         await api(`${base}/org/layout`, { method: 'PUT', body: { [src.kind]: top ? null : t.id } });
@@ -440,11 +455,16 @@ export default function Org() {
         onOpen={me.can.cells.edit ? () => setEditingCell(c) : null}
         personDrag={personDrag}
         sortAt={over?.zone === 'sort' && over.key === `c${c.id}` ? over : null}
-        className={dragCls(`c${c.id}`)}
+        grip={c.dual ? grip({ kind: 'admin', id: c.id, key: `a${c.id}` }, c.name) : null}
+        className={`${dragCls(`c${c.id}`)} ${c.dual ? dragCls(`a${c.id}`) : ''}`}
       />
     ),
     children: [],
   });
+  // A 관리자 셀 dragged elsewhere: drawn there, on its own, and no longer above the 셀 of its 교구.
+  const moved = (c) => c.dual && adminAt(c.id) !== undefined;
+  const adminCells = (cells || []).filter(moved);
+  const adminItem = (c) => ({ ...cellItem(c), key: `a${c.id}` });
   const cellsOf = (gid) => (cells || []).filter((c) => (gid === null ? !c.group_id : c.group_id === gid));
   // Under a 교구, after its 셀: those in the 교구 but in no 셀 of it.
   const inCell = new Set((cells || []).map((c) => c.id));
@@ -457,8 +477,8 @@ export default function Org() {
    * as it looks after them, rather than in the row of 셀.
    */
   const underAdminCell = (list, rest = []) => {
-    const head = list.find((c) => c.dual);
-    const items = [...list.filter((c) => c !== head).map(cellItem), ...rest];
+    const head = list.find((c) => c.dual && !moved(c));
+    const items = [...list.filter((c) => c !== head && !moved(c)).map(cellItem), ...rest];
     return head ? [{ ...cellItem(head), children: items }] : items;
   };
   const groupKids = (gid) => underAdminCell(cellsOf(gid), looseOf(gid));
@@ -484,7 +504,7 @@ export default function Org() {
         ]
       : [];
     // 셀 outside any 교구 (or no 교구 level): a 관리자 셀 among them stands above the whole box.
-    const loose = groupLabel ? cellsOf(null) : cells || [];
+    const loose = (groupLabel ? cellsOf(null) : cells || []).filter((c) => !moved(c));
     const head = loose.find((c) => c.dual);
     parts = head
       ? [{ ...cellItem(head), children: [...parts, ...loose.filter((c) => c !== head).map(cellItem)] }]
@@ -555,6 +575,7 @@ export default function Org() {
         ...(group ? groupKids(group.id) : []),
         ...(layout.cells === u.id ? restItems() : []),
         ...(layout.teams === u.id ? [teamsItem()] : []),
+        ...adminCells.filter((c) => adminAt(c.id) === u.id).map(adminItem),
       ],
     };
   };
@@ -562,6 +583,7 @@ export default function Org() {
     ...(kids.get(null) || []).map(unitItem),
     ...(layout.cells == null ? restItems() : []),
     ...(layout.teams == null && (teams || []).length ? [teamsItem()] : []),
+    ...adminCells.filter((c) => adminAt(c.id) === 0).map(adminItem),
   ];
 
   return (
@@ -600,6 +622,8 @@ export default function Org() {
                 ? `여기에 놓으면 ${josa(groupLabel || '', '과/와')} 칸의 연결을 풀어요`
                 : drag.src.kind === 'teams'
                   ? '여기에 놓으면 맨 아래(셀 밑)로 옮겨요'
+                  : drag.src.kind === 'admin'
+                  ? `여기에 놓으면 원래 자리(${groupLabel || cellLabel} 아래)로 돌아가요`
                   : '여기에 놓으면 맨 위로 옮겨요'}
             </div>
           )}
@@ -870,7 +894,7 @@ function adminOrder(members, cellId) {
     .sort((a, b) => (a.cell_sort ?? 1e9) - (b.cell_sort ?? 1e9) || (a.cell_title ? 0 : 1) - (b.cell_title ? 0 : 1));
 }
 
-function CellBox({ cell, members, onOpen, personDrag, sortAt, className = '' }) {
+function CellBox({ cell, members, onOpen, personDrag, sortAt, grip = null, className = '' }) {
   const { cellLabel } = useCommunity();
   // The 셀장 and 부셀장 on their own coloured lines; the rest of the 셀원 below.
   const mine = members.filter((m) => m.cell_id === cell.id && m.id !== cell.leader_member_id);
@@ -890,6 +914,7 @@ function CellBox({ cell, members, onOpen, personDrag, sortAt, className = '' }) 
       onClick={onOpen || undefined}
       onKeyDown={(e) => onOpen && e.key === 'Enter' && onOpen()}
     >
+      {grip}
       <p className="org-card-title">{cell.name}</p>
       {cell.dual ? (
         // 관리자 셀: its people with their 직책, like a 칸.

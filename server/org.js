@@ -181,7 +181,10 @@ orgRouter.delete('/org/units/:id', editOrg, async (req, res) => {
     await q.run('DELETE FROM org_units WHERE id = ?', u.id);
   });
   const access = accessOf(req.c);
-  if (access.layout.cells === u.id || access.layout.teams === u.id) {
+  // A 관리자 셀 under it moves up with the rest.
+  const admin = Object.entries(access.layout.admin || {}).filter(([, at]) => at === u.id);
+  for (const [cell] of admin) access.layout.admin[cell] = u.parent_id || 0;
+  if (access.layout.cells === u.id || access.layout.teams === u.id || admin.length) {
     if (access.layout.cells === u.id) access.layout.cells = u.parent_id;
     if (access.layout.teams === u.id) access.layout.teams = u.parent_id;
     await q.run('UPDATE communities SET access = ? WHERE id = ?', JSON.stringify(access), req.c.id);
@@ -217,6 +220,16 @@ orgRouter.put('/org/layout', editOrg, async (req, res) => {
   for (const k of ['cells', 'teams']) {
     if (req.body[k] === undefined) continue;
     access.layout[k] = req.body[k] ? (await own(req, 'org_units', req.body[k])).id : null;
+  }
+  // admin: { cell, at } puts a 관리자 셀 under 칸 at, on its own (0), or back above its 교구 (null).
+  if (req.body.admin !== undefined) {
+    const cell = await own(req, 'cells', req.body.admin?.cell);
+    if (!cell.dual) fail(400, '관리자 셀만 따로 옮길 수 있어요.');
+    const at = req.body.admin?.at;
+    const map = { ...(access.layout.admin || {}) };
+    if (at == null) delete map[cell.id];
+    else map[cell.id] = at ? (await own(req, 'org_units', at)).id : 0;
+    access.layout.admin = Object.keys(map).length ? map : null;
   }
   if (req.body.pos !== undefined) access.layout.pos = orgPositions(req.body.pos);
   await q.run('UPDATE communities SET access = ? WHERE id = ?', JSON.stringify(access), req.c.id);
