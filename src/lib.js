@@ -25,8 +25,8 @@ async function send(path, method, body) {
   const json = body !== undefined ? { 'Content-Type': 'application/json' } : {};
   const payload = body !== undefined ? JSON.stringify(body) : undefined;
   if (import.meta.env.MODE === 'supabase') {
-    const { accessToken } = await import('./supabase.js');
-    const token = await accessToken();
+    // The list of social logins is public: don't wait for the stored sign-in (which can hang, e.g. while another window refreshes it).
+    const token = path === '/auth/providers' ? null : await (await import('./supabase.js')).accessToken();
     return fetch(`${SUPABASE_URL}/functions/v1/api${path}`, {
       method,
       headers: { ...json, apikey: SUPABASE_KEY, ...(token ? { Authorization: `Bearer ${token}` } : {}) },
