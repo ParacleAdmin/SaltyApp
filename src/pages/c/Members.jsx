@@ -24,7 +24,7 @@ function PastorNote({ groupLabel, cellLabel }) {
   );
 }
 
-const titlesOf = (m) => [...new Set([...(m.org || []), ...(m.team_titles || [])].map((x) => x.title).filter(Boolean))];
+const titlesOf = (m) => [...new Set([m.cell_title, ...[...(m.org || []), ...(m.team_titles || [])].map((x) => x.title)].filter(Boolean))];
 
 export default function Members() {
   const { base, me, cellLabel, community, reload: reloadCommunity } = useCommunity();
@@ -329,6 +329,7 @@ function MemberModal({ member, cells, onClose, onSaved }) {
     position: member.position || '',
     cell_id: member.cell_id || '',
     also_cell_id: member.also_cell_id || '',
+    pastor_title: member.pastor_title || '',
     memo: member.memo || '',
   });
   // The 조직도 칸 they are in, with any 직책: only shown here, changed in the 조직도.
@@ -390,6 +391,7 @@ function MemberModal({ member, cells, onClose, onSaved }) {
     try {
       const group_id = groupId && groupId !== 'none' ? groupId : null; // with a 셀, the server takes the 셀's
       const body = { ...form, group_id, also_cell_id: dualCell && alsoOn ? form.also_cell_id || null : null };
+      if (!member.pastor) delete body.pastor_title;
       if (member.id) await api(`${base}/members/${member.id}`, { method: 'PATCH', body });
       else await api(`${base}/members`, { method: 'POST', body });
       toast(member.id ? '저장했어요' : `${form.name}님을 추가했어요`);
@@ -499,6 +501,11 @@ function MemberModal({ member, cells, onClose, onSaved }) {
             )}
           </div>
         )}
+        {member.id && member.pastor ? (
+          <Field label="직책" hint="조직도의 교역자 칸과 태그에 보여요.">
+            <input className="input" value={form.pastor_title} onChange={set('pastor_title')} maxLength={20} placeholder="예) 담임목사, 전도사" />
+          </Field>
+        ) : null}
         {!member.pastor && dualCell && (
           <label className="pick-item mb-16" style={{ border: '1px solid var(--line)', borderRadius: 12 }}>
             <input type="checkbox" checked={alsoOn} onChange={(e) => setAlsoOn(e.target.checked)} />

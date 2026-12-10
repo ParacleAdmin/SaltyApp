@@ -438,6 +438,7 @@ const ADDED_COLUMNS = [
   ['routines', 'timed', 'INTEGER NOT NULL DEFAULT 0'], // 시간 측정 루틴
   ['cells', 'dual', 'INTEGER NOT NULL DEFAULT 0'], // 겸 셀: its people may keep another 셀 (총무단)
   ['members', 'also_cell_id', 'INTEGER REFERENCES cells(id) ON DELETE SET NULL'], // that 겸 셀
+  ['members', 'cell_title', 'TEXT'], // 직책 in a 관리자 셀 (총무, 회계 …)
   ['events', 'ranged', 'INTEGER NOT NULL DEFAULT 0'], // shared with chosen 교구 · 셀 · 칸 · 팀 only (event_audience)
   ['communities', 'home_notice', 'TEXT'], // 홈 welcome card: the 관리자's message for everyone
   ['users', 'login_provider', 'TEXT'],

@@ -57,6 +57,7 @@ function PeopleTable() {
             cell && cell.leader_member_id === m.id && `${cellLabel}장`,
             m.deputy && `부${cellLabel}장`,
             teamLeaders.has(m.id) && '팀장',
+            m.cell_title, // 직책 in a 관리자 셀
             ...(m.org || []).map((x) => x.title),
             ...(m.team_titles || []).map((x) => x.title),
           ].filter(Boolean);

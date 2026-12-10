@@ -843,7 +843,18 @@ function CellBox({ cell, members, onOpen, personDrag, className = '' }) {
     >
       <p className="org-card-title">{cell.name}</p>
       {cell.dual ? (
-        <p className="muted small">관리자 {cellLabel}</p>
+        // 관리자 셀: its people with their 직책, like a 칸.
+        <div className="org-people">
+          {[...members.filter((m) => m.cell_id === cell.id)]
+            .sort((a, b) => (a.cell_title ? 0 : 1) - (b.cell_title ? 0 : 1))
+            .map((m) => (
+              <span key={m.id} {...personDrag(m, `c${cell.id}`)}>
+                {m.cell_title && <b>{m.cell_title} </b>}
+                {m.name}
+              </span>
+            ))}
+          {!members.some((m) => m.cell_id === cell.id) && <span className="muted">구성원 없음</span>}
+        </div>
       ) : cell.leader_name ? (
         <p className="org-role org-role-leader" title={`${cellLabel}장`}>
           {cell.leader_name}
@@ -851,22 +862,24 @@ function CellBox({ cell, members, onOpen, personDrag, className = '' }) {
       ) : (
         <p className="muted small">{cellLabel}장 미지정</p>
       )}
-      {deputies.map((m) => (
+      {!cell.dual && deputies.map((m) => (
         <p key={m.id} {...personDrag(m, `c${cell.id}`)} className={`org-role org-role-deputy ${personDrag(m, '').className || ''}`}>
           {m.name}
         </p>
       ))}
-      <div className="org-people">
-        {people.length ? (
-          people.map((m) => (
-            <span key={m.id} {...personDrag(m, `c${cell.id}`)}>
-              {m.name}
-            </span>
-          ))
-        ) : (
-          <span className="muted">{deputies.length ? '' : '구성원 없음'}</span>
-        )}
-      </div>
+      {!cell.dual && (
+        <div className="org-people">
+          {people.length ? (
+            people.map((m) => (
+              <span key={m.id} {...personDrag(m, `c${cell.id}`)}>
+                {m.name}
+              </span>
+            ))
+          ) : (
+            <span className="muted">{deputies.length ? '' : '구성원 없음'}</span>
+          )}
+        </div>
+      )}
     </div>
   );
 }

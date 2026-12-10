@@ -27,6 +27,7 @@ export function autoRoles(c) {
 
 const TITLED = `(EXISTS (SELECT 1 FROM cells x WHERE x.leader_member_id = members.id AND x.archived = 0)
   OR members.deputy_cell_id IS NOT NULL
+  OR EXISTS (SELECT 1 FROM cells x WHERE x.id = members.cell_id AND x.dual = 1 AND x.archived = 0)
   OR EXISTS (SELECT 1 FROM teams x WHERE x.leader_member_id = members.id)
   OR EXISTS (SELECT 1 FROM member_teams x WHERE x.member_id = members.id AND x.pending = 0 AND COALESCE(x.title, '') <> '')
   OR EXISTS (SELECT 1 FROM org_members x WHERE x.member_id = members.id AND COALESCE(x.title, '') <> ''))`;

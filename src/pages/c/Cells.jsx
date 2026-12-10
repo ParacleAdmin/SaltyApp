@@ -198,6 +198,8 @@ export function CellModal({ cell, members, groups, cells, onClose, onSaved }) {
     () => new Set(members.filter((m) => (cell.id && m.cell_id === cell.id) || (m.id === cell.leader_member_id && !m.cell_id)).map((m) => m.id)),
   );
   const [deputies, setDeputies] = useState(() => new Set(members.filter((m) => cell.id && m.cell_id === cell.id && m.deputy).map((m) => m.id)));
+  // 관리자 셀: member id → 직책 (총무, 회계 …), in place of 셀장·부셀장.
+  const [titles, setTitles] = useState(() => Object.fromEntries(members.filter((m) => cell.id && m.cell_id === cell.id && m.cell_title).map((m) => [m.id, m.cell_title])));
   const [q, setQ] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState(null);
@@ -240,7 +242,11 @@ export function CellModal({ cell, members, groups, cells, onClose, onSaved }) {
       else id = (await api(`${base}/cells`, { method: 'POST', body })).id;
       await api(`${base}/cells/${id}/members`, {
         method: 'PUT',
-        body: { member_ids: [...picked], deputy_ids: dual ? [] : [...deputies].filter((d) => picked.has(d)) },
+        body: {
+          member_ids: [...picked],
+          deputy_ids: dual ? [] : [...deputies].filter((d) => picked.has(d)),
+          ...(dual ? { titles: Object.fromEntries([...picked].map((id) => [id, (titles[id] || '').trim()])) } : {}),
+        },
       });
       toast('저장했어요');
       onSaved();
@@ -320,7 +326,7 @@ export function CellModal({ cell, members, groups, cells, onClose, onSaved }) {
           label={`구성원 선택 · ${picked.size}명`}
           hint={
             dual
-              ? `관리자 ${cellLabel}은 ${cellLabel}장·부${cellLabel}장 없이 모두 같은 자리예요. 이미 다른 곳에 정해진 사람은 고를 수 없어요. 그곳에서 먼저 빼 주면 미지정이 되고, 그다음 여기서 고를 수 있어요.`
+              ? `관리자 ${cellLabel}은 ${cellLabel}장·부${cellLabel}장 대신 직책(예: 총무, 회계)을 써요. 직책은 조직도와 태그에 보여요. 이미 다른 곳에 정해진 사람은 고를 수 없어요. 그곳에서 먼저 빼 주면 미지정이 되고, 그다음 여기서 고를 수 있어요.`
               : `고른 ${cellLabel}원 옆에서 ${cellLabel}장·부${cellLabel}장을 정해요. 이미 다른 곳에 정해진 사람은 고를 수 없어요. 그곳에서 먼저 빼 주면 미지정이 되고, 그다음 여기서 고를 수 있어요.`
           }
         >
@@ -350,6 +356,17 @@ export function CellModal({ cell, members, groups, cells, onClose, onSaved }) {
                     <span className="grow">{m.name}</span>
                     {!picked.has(m.id) && m.cell_id !== cell.id && placeOf(m) && <span className="muted small">{placeOf(m)}</span>}
                   </label>
+                  {picked.has(m.id) && dual && (
+                    <input
+                      className="input input-sm"
+                      style={{ width: 120 }}
+                      value={titles[m.id] || ''}
+                      onChange={(e) => setTitles({ ...titles, [m.id]: e.target.value })}
+                      maxLength={20}
+                      placeholder="직책 (선택)"
+                      aria-label={`${m.name} 직책`}
+                    />
+                  )}
                   {picked.has(m.id) && !dual && (
                     <select
                       className={`select role-select ${roleOf(m.id) ? 'on' : ''}`}

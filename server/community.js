@@ -634,6 +634,7 @@ communityRouter.get('/members', async (req, res) => {
   const org = await orgByMember(req.c.id);
   const tags = await namesByMember(req, 'tags');
   const pastors = await pastorMembers(req.c.id);
+  const pastorUnit = accessOf(req.c).layout.pastors;
   // units: the 조직도 칸 they are in (shown as 소속); org also has each 직책.
   const extra = (m) => {
     const mine = org.get(m.id) || [];
@@ -644,7 +645,9 @@ communityRouter.get('/members', async (req, res) => {
       org: mine,
       tags: tags.get(m.id) || [],
       deputy: m.deputy_cell_id != null && m.deputy_cell_id === m.cell_id ? 1 : 0, // 부셀장 of their 셀
+      cell_title: m.cell_title || null, // 직책 in their 관리자 셀
       pastor: pastors.has(m.id) ? 1 : 0, // 권한 교역자: in no 교구 or 셀
+      pastor_title: pastors.has(m.id) ? mine.find((x) => x.unit_id === pastorUnit)?.title || null : null, // 직책 in the 교역자 칸 (담임목사 …)
     };
   };
   // 메모 stays with those who may edit the 명부.
@@ -965,6 +968,11 @@ communityRouter.post('/members/import', requireCan('members', 'edit'), async (re
       out.created++;
       if (!cellId) out.noCell++;
     }
+    // A 셀 changed by the file: a 직책 stays only in a 관리자 셀.
+    await q.run(
+      'UPDATE members SET cell_title = NULL WHERE community_id = ? AND cell_title IS NOT NULL AND (cell_id IS NULL OR cell_id NOT IN (SELECT id FROM cells WHERE dual = 1))',
+      req.c.id,
+    );
     // A 셀 changed by the file: a 겸 셀 stays only beside a 셀 that allows it.
     await q.run(
       'UPDATE members SET also_cell_id = NULL WHERE community_id = ? AND also_cell_id IS NOT NULL AND (cell_id IS NULL OR cell_id = also_cell_id OR cell_id NOT IN (SELECT id FROM cells WHERE dual = 1))',
@@ -983,6 +991,18 @@ communityRouter.post('/members/import', requireCan('members', 'edit'), async (re
   }
 });
 
+/** A 교역자's 직책 in the 교역자 칸 (made by settlePastorUnit; nothing to do while there is none). */
+async function setPastorTitle(req, memberId, title) {
+  const unit = accessOf(req.c).layout.pastors;
+  if (!unit || !(await q.get('SELECT 1 AS x FROM org_units WHERE id = ? AND community_id = ?', unit, req.c.id))) return;
+  const row = await q.get('SELECT 1 AS x FROM org_members WHERE unit_id = ? AND member_id = ?', unit, memberId);
+  if (row) await q.run('UPDATE org_members SET title = ? WHERE unit_id = ? AND member_id = ?', title, unit, memberId);
+  else {
+    const n = await q.get('SELECT COUNT(*) AS n FROM org_members WHERE unit_id = ?', unit);
+    await q.run('INSERT INTO org_members (unit_id, member_id, title, sort) VALUES (?, ?, ?, ?)', unit, memberId, title, Number(n?.n) || 0);
+  }
+}
+
 communityRouter.patch('/members/:id', requireCan('members', 'edit'), async (req, res) => {
   const cur = await own(req, 'members', req.params.id);
   if (req.body.archived !== undefined && Object.keys(req.body).length === 1) {
@@ -991,7 +1011,8 @@ communityRouter.patch('/members/:id', requireCan('members', 'edit'), async (req,
   }
   const m = await memberInput(req, req.body);
   // 교역자 are in no 교구 or 셀 (see roles.js).
-  if ((await pastorMembers(req.c.id)).has(cur.id)) {
+  const isPastor = (await pastorMembers(req.c.id)).has(cur.id);
+  if (isPastor) {
     m.cell_id = null;
     m.group_id = null;
   }
@@ -1012,8 +1033,11 @@ communityRouter.patch('/members/:id', requireCan('members', 'edit'), async (req,
       m.memo,
       cur.id,
     );
+    if (m.cell_id !== cur.cell_id) await q.run('UPDATE members SET cell_title = NULL WHERE id = ?', cur.id);
     if (m.cell_id) await settleRequest(cur.id);
     await setMemberLists(req, cur.id);
+    // 교역자: their 직책 (담임목사, 전도사 …) in the 교역자 칸, set from the 명부 too.
+    if (isPastor && req.body.pastor_title !== undefined) await setPastorTitle(req, cur.id, str(req.body.pastor_title, 20));
   });
   res.json(await q.get('SELECT * FROM members WHERE id = ?', cur.id));
 });
@@ -1075,7 +1099,7 @@ communityRouter.patch('/cells/:id', requireCan('cells', 'edit'), async (req, res
   const joinOpen = req.body.join_open !== undefined ? (req.body.join_open ? 1 : 0) : cell.join_open;
   const dual = req.body.dual !== undefined ? (req.body.dual ? 1 : 0) : cell.dual;
   // 겸 셀 turned off: its people let their 겸 셀 go; turned on: nobody may keep it as a 겸 셀.
-  if (cell.dual && !dual) await q.run('UPDATE members SET also_cell_id = NULL WHERE cell_id = ?', cell.id);
+  if (cell.dual && !dual) await q.run('UPDATE members SET also_cell_id = NULL, cell_title = NULL WHERE cell_id = ?', cell.id);
   if (!cell.dual && dual) await q.run('UPDATE members SET also_cell_id = NULL WHERE also_cell_id = ?', cell.id);
   await q.run(
     'UPDATE cells SET name = ?, leader_member_id = ?, group_id = ?, join_open = ?, dual = ?, archived = ?, sort = ? WHERE id = ?',
@@ -1096,6 +1120,8 @@ communityRouter.put('/cells/:id/members', requireCan('cells', 'edit'), async (re
   const ids = (Array.isArray(req.body.member_ids) ? req.body.member_ids : []).map(Number);
   // deputy_ids: the 부셀장, from among member_ids (left as they were when not sent).
   const deputies = Array.isArray(req.body.deputy_ids) ? new Set(req.body.deputy_ids.map(Number).filter((id) => ids.includes(id))) : null;
+  // 관리자 셀: { member id: 직책 } (left as they were when not sent); other 셀 have none.
+  const titles = req.body.titles && typeof req.body.titles === 'object' && !Array.isArray(req.body.titles) ? req.body.titles : null;
   await tx(async () => {
     await q.run('UPDATE members SET cell_id = NULL WHERE cell_id = ?', cell.id);
     if (deputies) {
@@ -1111,6 +1137,9 @@ communityRouter.put('/cells/:id/members', requireCan('cells', 'edit'), async (re
         req.c.id,
       );
     }
+    if (!cell.dual) await q.run('UPDATE members SET cell_title = NULL WHERE cell_id = ?', cell.id);
+    else if (titles) for (const id of ids) await q.run('UPDATE members SET cell_title = ? WHERE id = ? AND cell_id = ?', str(titles[id], 20), id, cell.id);
+    await q.run('UPDATE members SET cell_title = NULL WHERE cell_id IS NULL AND community_id = ?', req.c.id);
     // 겸 셀: only in a 셀 that allows it, and never the 셀 itself.
     await q.run(
       cell.dual ? 'UPDATE members SET also_cell_id = NULL WHERE cell_id = ? AND also_cell_id = cell_id' : 'UPDATE members SET also_cell_id = NULL WHERE cell_id = ?',
