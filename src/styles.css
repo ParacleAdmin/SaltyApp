@@ -5626,3 +5626,19 @@ a.board-row:hover {
   opacity: 0.85;
   background: repeating-linear-gradient(135deg, var(--ev) 0 4px, color-mix(in srgb, var(--ev) 70%, #fff) 4px 8px);
 }
+/* 일정 · 선택한 범위 */
+.audience {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 12px;
+  background: var(--surface-2, #f6f7fb);
+  border-radius: 12px;
+}
+.audience-label {
+  display: block;
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--text-3);
+  margin-bottom: 6px;
+}

@@ -35,19 +35,48 @@ async function upcomingBirthdays(req, days) {
     .sort((a, b) => a.date.localeCompare(b.date));
 }
 
+/** What the caller belongs to, as 'cell:1', 'group:2', 'unit:3', 'team:4' (for events shared with a chosen range). */
+async function belongingsOf(req) {
+  const set = new Set();
+  const m = req.myMember;
+  for (const id of req.leaderCellIds || []) set.add(`cell:${id}`);
+  if (!m) return set;
+  if (m.cell_id) {
+    set.add(`cell:${m.cell_id}`);
+    const cell = await q.get('SELECT group_id FROM cells WHERE id = ?', m.cell_id);
+    if (cell?.group_id) set.add(`group:${cell.group_id}`);
+  }
+  for (const r of await q.all('SELECT unit_id FROM org_members WHERE member_id = ?', m.id)) set.add(`unit:${r.unit_id}`);
+  for (const r of await q.all('SELECT team_id FROM member_teams WHERE member_id = ? AND pending = 0', m.id)) set.add(`team:${r.team_id}`);
+  return set;
+}
+
 /** Events overlapping [from, to] that the caller may see (private ones only for their author). */
 async function visibleEvents(req, from, to) {
-  return (await q
-    .all(
-      `SELECT * FROM events
-       WHERE community_id = ? AND start_date <= ? AND end_date >= ? AND (private = 0 OR created_by = ?)
-       ORDER BY start_date, start_time IS NOT NULL, start_time, time`,
+  const rows = await q.all(
+    `SELECT * FROM events
+     WHERE community_id = ? AND start_date <= ? AND end_date >= ? AND (private = 0 OR created_by = ?)
+     ORDER BY start_date, start_time IS NOT NULL, start_time, time`,
+    req.c.id,
+    to,
+    from,
+    req.user.id,
+  );
+  const audiences = new Map();
+  if (rows.some((e) => e.ranged)) {
+    for (const a of await q.all(
+      'SELECT a.event_id, a.kind, a.ref_id FROM event_audience a JOIN events e ON e.id = a.event_id WHERE e.community_id = ? AND e.ranged = 1',
       req.c.id,
-      to,
-      from,
-      req.user.id,
-    ))
-    .filter((e) => !e.leaders_only || req.isAdmin || req.isLeader);
+    )) {
+      if (!audiences.has(a.event_id)) audiences.set(a.event_id, []);
+      audiences.get(a.event_id).push({ kind: a.kind, id: a.ref_id });
+    }
+  }
+  const mine = rows.some((e) => e.ranged) && !req.isAdmin ? await belongingsOf(req) : null;
+  return rows
+    .filter((e) => !e.leaders_only || req.isAdmin || req.isLeader)
+    .filter((e) => !e.ranged || req.isAdmin || e.created_by === req.user.id || (audiences.get(e.id) || []).some((a) => mine?.has(`${a.kind}:${a.id}`)))
+    .map((e) => (e.ranged ? { ...e, audience: audiences.get(e.id) || [] } : e));
 }
 
 /** What 홈's greeting knows about the caller: how long ago they attended, 생일, how new they are. */
@@ -757,8 +786,13 @@ function eventInput(req) {
     if (end === start && toMinutes(endTime) <= toMinutes(startTime)) fail(400, '끝나는 시간이 시작 시간보다 늦어야 해요.');
   }
   const isPrivate = !req.isAdmin || !!body.private;
+  const ranged = !isPrivate && !!body.ranged;
+  const audience = ranged ? parseAudience(body.audience) : [];
+  if (ranged && !audience.length) fail(400, '공유할 범위를 하나 이상 골라 주세요.');
   return {
     isPrivate,
+    ranged,
+    audience,
     values: [
       required(body.title, '일정 이름', 60),
       start,
@@ -768,12 +802,62 @@ function eventInput(req) {
       endTime,
       str(body.location, 100),
       str(body.memo, 2000),
-      !isPrivate && body.leaders_only ? 1 : 0,
+      !isPrivate && !ranged && body.leaders_only ? 1 : 0,
       isPrivate ? 1 : 0,
       str(body.color, 20),
     ],
   };
 }
+
+const AUDIENCE_KINDS = { group: 'cell_groups', cell: 'cells', unit: 'org_units', team: 'teams' };
+
+/** The chosen range from the request: [{ kind, id }], no repeats, only known kinds. */
+function parseAudience(list) {
+  const seen = new Set();
+  const out = [];
+  for (const a of Array.isArray(list) ? list : []) {
+    const id = Number(a?.id);
+    if (!AUDIENCE_KINDS[a?.kind] || !Number.isInteger(id) || seen.has(`${a.kind}:${id}`)) continue;
+    seen.add(`${a.kind}:${id}`);
+    out.push({ kind: a.kind, id });
+  }
+  return out.slice(0, 100);
+}
+
+/** The chosen range limited to ones that exist in this community; a shared event needs at least one. */
+async function checkedAudience(req, ranged, audience) {
+  if (!ranged) return [];
+  const valid = [];
+  for (const a of audience) {
+    if (await q.get(`SELECT id FROM ${AUDIENCE_KINDS[a.kind]} WHERE id = ? AND community_id = ?`, a.id, req.c.id)) valid.push(a);
+  }
+  if (!valid.length) fail(400, '공유할 범위를 하나 이상 골라 주세요.');
+  return valid;
+}
+
+/** Replaces who an event is shared with. */
+async function saveAudience(eventId, audience) {
+  await q.run('DELETE FROM event_audience WHERE event_id = ?', eventId);
+  for (const a of audience) await q.run('INSERT INTO event_audience (event_id, kind, ref_id) VALUES (?, ?, ?) ON CONFLICT DO NOTHING', eventId, a.kind, a.id);
+}
+
+/** What an admin may share an event with: 교구, 셀, 조직도 칸 (with the path above it) and 팀. */
+contentRouter.get('/events/targets', requireAdmin, async (req, res) => {
+  const cid = req.c.id;
+  const units = await q.all('SELECT id, parent_id, name FROM org_units WHERE community_id = ? ORDER BY sort, id', cid);
+  const byId = new Map(units.map((u) => [u.id, u]));
+  const path = (u) => {
+    const names = [];
+    for (let cur = u, n = 0; cur && n < 10; cur = byId.get(cur.parent_id), n++) names.unshift(cur.name);
+    return names.join(' › ');
+  };
+  res.json({
+    groups: await q.all('SELECT id, name FROM cell_groups WHERE community_id = ? AND archived = 0 ORDER BY sort, id', cid),
+    cells: await q.all('SELECT id, name, group_id FROM cells WHERE community_id = ? AND archived = 0 ORDER BY sort, id', cid),
+    units: units.map((u) => ({ id: u.id, name: path(u) })),
+    teams: await q.all('SELECT id, name FROM teams WHERE community_id = ? ORDER BY sort, id', cid),
+  });
+});
 
 /** Private events belong to their author; community events to the admins. */
 async function editableEvent(req) {
@@ -783,28 +867,34 @@ async function editableEvent(req) {
 }
 
 contentRouter.post('/events', async (req, res) => {
-  const { values } = eventInput(req);
+  const { values, ranged, audience: wanted } = eventInput(req);
+  const audience = await checkedAudience(req, ranged, wanted);
   const { id } = await q.run(
     `INSERT INTO events (title, start_date, end_date, time, start_time, end_time, location, memo, leaders_only, private, color,
-       community_id, created_by)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+       community_id, created_by, ranged)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
     ...values,
     req.c.id,
     req.user.id,
+    ranged ? 1 : 0,
   );
+  if (ranged) await saveAudience(id, audience);
   res.status(201).json(await q.get('SELECT * FROM events WHERE id = ?', id));
 });
 
 contentRouter.patch('/events/:id', async (req, res) => {
   const e = await editableEvent(req);
-  const { isPrivate, values } = eventInput(req);
+  const { isPrivate, values, ranged, audience: wanted } = eventInput(req);
+  const audience = await checkedAudience(req, ranged, wanted);
   await q.run(
     `UPDATE events SET title = ?, start_date = ?, end_date = ?, time = ?, start_time = ?, end_time = ?, location = ?, memo = ?,
-       leaders_only = ?, private = ?, color = ?
+       leaders_only = ?, private = ?, color = ?, ranged = ?
      WHERE id = ?`,
     ...values,
+    ranged ? 1 : 0,
     e.id,
   );
+  await saveAudience(e.id, audience);
   // An admin turning a community event into a private one becomes its owner, so it stays visible to them.
   if (isPrivate && !e.private) await q.run('UPDATE events SET created_by = ? WHERE id = ?', req.user.id, e.id);
   res.json(await q.get('SELECT * FROM events WHERE id = ?', e.id));

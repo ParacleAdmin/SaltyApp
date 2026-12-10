@@ -399,6 +399,14 @@ CREATE TABLE IF NOT EXISTS events (
   created_at TEXT NOT NULL DEFAULT (datetime('now','localtime'))
 );
 
+-- 일정 공유 범위: who a "선택한 범위" event is shared with (교구 · 셀 · 조직도 칸 · 팀).
+CREATE TABLE IF NOT EXISTS event_audience (
+  event_id INTEGER NOT NULL REFERENCES events(id) ON DELETE CASCADE,
+  kind TEXT NOT NULL,
+  ref_id INTEGER NOT NULL,
+  PRIMARY KEY (event_id, kind, ref_id)
+);
+
 CREATE TABLE IF NOT EXISTS budgets (
   id INTEGER PRIMARY KEY,
   community_id INTEGER NOT NULL REFERENCES communities(id) ON DELETE CASCADE,
@@ -428,6 +436,7 @@ CREATE INDEX IF NOT EXISTS idx_finance_c ON finance(community_id, date);
 const ADDED_COLUMNS = [
   ['communities', 'sermon_channel', 'TEXT'],
   ['routines', 'timed', 'INTEGER NOT NULL DEFAULT 0'], // 시간 측정 루틴
+  ['events', 'ranged', 'INTEGER NOT NULL DEFAULT 0'], // shared with chosen 교구 · 셀 · 칸 · 팀 only (event_audience)
   ['communities', 'home_notice', 'TEXT'], // 홈 welcome card: the 관리자's message for everyone
   ['users', 'login_provider', 'TEXT'],
   ['qts', 'images', 'TEXT'],

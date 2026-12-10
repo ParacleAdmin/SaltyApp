@@ -2,16 +2,17 @@ import { useState } from 'react';
 import { Clock, Lock, MapPin } from 'lucide-react';
 import { useAuth } from '../auth.jsx';
 import { useCommunity } from './CommunityLayout.jsx';
-import { api, eventWhen, fmtDuration, fromMinutes, toMinutes } from '../lib.js';
+import { api, eventWhen, fmtDuration, fromMinutes, toMinutes, useApi } from '../lib.js';
 import { Badge, Button, ErrorBox, Field, Modal, confirmDialog, toast } from './ui.jsx';
 
 export const EVENT_COLORS = ['#2b6cee', '#12a37f', '#e8890c', '#7c5cf0', '#e5484d', '#1798b5'];
 
 const VISIBILITY = [
   ['all', '공동체 전체'],
-  ['leaders', '관리자 · 리더만'],
+  ['range', '선택한 범위'],
   ['private', '나만 보기'],
 ];
+const LEGACY_LEADERS = ['leaders', '관리자 · 리더만']; // only shown for events that already have it
 
 /** Private events belong to their author; community events are edited by admins. */
 export function useCanEditEvent() {
@@ -24,6 +25,7 @@ export function EventBadges({ event: e }) {
   return (
     <>
       {e.leaders_only ? <Badge tone="purple">리더만</Badge> : null}
+      {e.ranged ? <Badge tone="blue">선택한 범위</Badge> : null}
       {e.private ? (
         <Badge tone="gray">
           <Lock size={11} style={{ verticalAlign: -1 }} /> 나만
@@ -77,8 +79,10 @@ function EventForm({ event, onClose, onSaved }) {
     location: event.location || '',
     memo: event.memo || '',
     color: event.color || EVENT_COLORS[0],
-    visibility: !me.isAdmin || event.private ? 'private' : event.leaders_only ? 'leaders' : 'all',
+    visibility: !me.isAdmin || event.private ? 'private' : event.leaders_only ? 'leaders' : event.ranged ? 'range' : 'all',
+    audience: (event.audience || []).map((a) => `${a.kind}:${a.id}`), // 'cell:1' …
   }));
+  const targets = useApi(me.isAdmin && form.visibility === 'range' ? `${base}/events/targets` : null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState(null);
   const set = (k) => (e) => setForm({ ...form, [k]: e.target.value });
@@ -97,6 +101,7 @@ function EventForm({ event, onClose, onSaved }) {
 
   const submit = async (e) => {
     e.preventDefault();
+    if (form.visibility === 'range' && !form.audience.length) return setError(new Error('공유할 범위를 하나 이상 골라 주세요.'));
     if (duration !== null && duration <= 0) return setError(new Error('끝나는 시간이 시작 시간보다 늦어야 해요.'));
     setBusy(true);
     setError(null);
@@ -112,6 +117,8 @@ function EventForm({ event, onClose, onSaved }) {
       color: form.color,
       leaders_only: form.visibility === 'leaders',
       private: form.visibility === 'private',
+      ranged: form.visibility === 'range',
+      audience: form.audience.map((k) => ({ kind: k.split(':')[0], id: Number(k.split(':')[1]) })),
     };
     try {
       if (event.id) await api(`${base}/events/${event.id}`, { method: 'PATCH', body });
@@ -197,7 +204,7 @@ function EventForm({ event, onClose, onSaved }) {
         {me.isAdmin ? (
           <Field label="공개 범위">
             <div className="chips">
-              {VISIBILITY.map(([v, l]) => (
+              {[...VISIBILITY, ...(event.leaders_only ? [LEGACY_LEADERS] : [])].map(([v, l]) => (
                 <button
                   key={v}
                   type="button"
@@ -208,6 +215,9 @@ function EventForm({ event, onClose, onSaved }) {
                 </button>
               ))}
             </div>
+            {form.visibility === 'range' && (
+              <AudiencePicker targets={targets} value={form.audience} onChange={(audience) => setForm({ ...form, audience })} />
+            )}
           </Field>
         ) : (
           <p className="muted small mb-16">
@@ -226,5 +236,42 @@ function EventForm({ event, onClose, onSaved }) {
         </div>
       </form>
     </Modal>
+  );
+}
+
+/** Pick who a "선택한 범위" event is shared with: 교구, 셀, 조직도 칸, 팀 (any number; anyone in one sees it). */
+function AudiencePicker({ targets, value, onChange }) {
+  const { community, cellLabel } = useCommunity();
+  const { data, loading, error } = targets;
+  const toggle = (key) => onChange(value.includes(key) ? value.filter((k) => k !== key) : [...value, key]);
+  if (loading && !data) return <p className="muted small mt-8">불러오는 중…</p>;
+  if (error) return <p className="muted small mt-8">범위 목록을 불러오지 못했어요.</p>;
+  if (!data) return null;
+  const sections = [
+    [community.group_label || '교구', 'group', data.groups],
+    [cellLabel, 'cell', data.cells],
+    ['조직도', 'unit', data.units],
+    ['팀', 'team', data.teams],
+  ].filter(([, , list]) => list.length);
+  return (
+    <div className="audience mt-8">
+      {sections.map(([label, kind, list]) => (
+        <div key={kind} className="audience-sec">
+          <span className="audience-label">{label}</span>
+          <div className="chips">
+            {list.map((t) => {
+              const key = `${kind}:${t.id}`;
+              return (
+                <button key={key} type="button" className={`chip ${value.includes(key) ? 'active' : ''}`} onClick={() => toggle(key)} aria-pressed={value.includes(key)}>
+                  {t.name}
+                </button>
+              );
+            })}
+          </div>
+        </div>
+      ))}
+      {!sections.length && <p className="muted small">고를 수 있는 교구 · 셀 · 조직도 · 팀이 아직 없어요.</p>}
+      <p className="muted small mt-8">{value.length ? `${value.length}곳에 공유해요. 그곳에 속한 사람이 이 일정을 봐요.` : '공유할 곳을 눌러 골라 주세요. 여러 곳도 괜찮아요.'}</p>
+    </div>
   );
 }
