@@ -23,8 +23,9 @@ export function youtubeId(url) {
 }
 
 const sundayOf = (d) => addDays(d, -parseDate(d).getDay());
-const md = (d) => `${Number(d.slice(5, 7))}월 ${Number(d.slice(8, 10))}일`;
-const weekName = (n) => (n === 0 ? '이번 주 설교' : n === 1 ? '지난 주 설교' : `${n}주 전 설교`);
+const NTH = ['첫째', '둘째', '셋째', '넷째', '다섯째'];
+/** '12월 첫째 주 주일 설교': the Sunday's month and which Sunday of it. */
+const sundayName = (d) => `${Number(d.slice(5, 7))}월 ${NTH[Math.ceil(Number(d.slice(8, 10)) / 7) - 1]} 주 주일 설교`;
 const MAX_BACK = 52;
 
 /** 설교: one a week (this week's, last week's …) with its 라이브 thumbnail, 말씀 요약 and your own 노트. */
@@ -74,10 +75,7 @@ export default function Sermons() {
               <ChevronLeft size={20} />
             </button>
             <div className="week-nav-title">
-              <strong>{weekName(back)}</strong>
-              <small>
-                {md(start)} ~ {md(addDays(start, 6))}
-              </small>
+              <strong>{sundayName(start)}</strong>
             </div>
             <button type="button" className="mini-cal-nav" onClick={() => setBack((b) => Math.max(0, b - 1))} disabled={back === 0} aria-label="다음 주">
               <ChevronRight size={20} />
