@@ -592,6 +592,19 @@ contentRouter.get('/sermon-notes', async (req, res) => {
   );
 });
 
+/** Everyone else's notes on one 설교: 관리자 and 교역자 only. */
+contentRouter.get('/sermons/:id/notes', requirePastor, async (req, res) => {
+  const s = await own(req, 'sermons', req.params.id);
+  res.json(
+    await q.all(
+      `SELECT u.name, n.body, n.updated_at FROM sermon_notes n JOIN users u ON u.id = n.user_id
+       WHERE n.sermon_id = ? AND n.user_id <> ? AND n.body <> '' ORDER BY n.updated_at DESC`,
+      s.id,
+      req.user.id,
+    ),
+  );
+});
+
 contentRouter.put('/sermons/:id/note', async (req, res) => {
   const s = await own(req, 'sermons', req.params.id);
   const body = str(req.body.body, 20000) || '';

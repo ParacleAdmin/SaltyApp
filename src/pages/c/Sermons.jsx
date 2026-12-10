@@ -125,12 +125,13 @@ export default function Sermons() {
               data={data}
               channel={community.sermon_channel}
               base={base}
+              writer={writer}
               onChanged={load}
             />
           ) : null}
         </>
       ) : !notes?.length ? (
-        <Empty icon={NotebookPen} title="아직 쓴 노트가 없어요">주별 설교 화면에서 "내 노트"에 적으면 여기에 모여요. 노트는 나만 볼 수 있어요.</Empty>
+        <Empty icon={NotebookPen} title="아직 쓴 노트가 없어요">주별 설교 화면에서 "내 노트"에 적으면 여기에 모여요.</Empty>
       ) : (
         <div className="list">
           {notes.map((n) => (
@@ -225,7 +226,7 @@ function SermonMenu({ sermon, onEdit, onAdd, onRemove }) {
   );
 }
 
-function WeekSermon({ data, channel, base, onChanged }) {
+function WeekSermon({ data, channel, base, writer, onChanged }) {
   const { sermon, live } = data;
   const url = sermon?.video_url || live?.url || null;
   const id = url ? youtubeId(url) : null;
@@ -233,6 +234,7 @@ function WeekSermon({ data, channel, base, onChanged }) {
   const [busy, setBusy] = useState(false);
   useEffect(() => setNote(null), [sermon?.id]);
   const text = note ?? data.mine?.body ?? '';
+  const { data: others } = useApi(writer && sermon ? `${base}/sermons/${sermon.id}/notes` : null);
 
   const saveNote = async () => {
     setBusy(true);
@@ -285,11 +287,26 @@ function WeekSermon({ data, channel, base, onChanged }) {
       </div>
       {sermon && (
         <div className="card mt-12">
-          <span className="label-sm">내 노트 · 나만 볼 수 있어요</span>
+          <span className="label-sm">내 노트</span>
           <textarea className="textarea mt-4" rows={7} maxLength={20000} value={text} onChange={(e) => setNote(e.target.value)} placeholder="들은 말씀과 느낀 점을 적어 보세요." />
           <Button className="mt-8" block loading={busy} disabled={note === null} onClick={saveNote}>
             노트 저장
           </Button>
+        </div>
+      )}
+      {writer && sermon && (
+        <div className="card mt-12">
+          <span className="label-sm">구성원 노트 · 교역자와 관리자만 볼 수 있어요</span>
+          {others?.length ? (
+            others.map((n) => (
+              <div key={n.name + n.updated_at} className="sermon-summary">
+                <p className="strong small">{n.name}</p>
+                <p className="pre mt-4">{n.body}</p>
+              </div>
+            ))
+          ) : (
+            <p className="muted mt-4">아직 구성원이 쓴 노트가 없어요.</p>
+          )}
         </div>
       )}
     </>
