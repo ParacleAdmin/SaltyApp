@@ -5298,3 +5298,12 @@ body.org-dragging {
   flex: 1;
   min-width: 0;
 }
+.routine-row.compact {
+  padding: 10px 12px;
+  border-color: transparent;
+  border-left-color: var(--c);
+  background: var(--surface-2, #f6f7fb);
+}
+.routine-row.compact.done {
+  background: color-mix(in srgb, var(--c) 8%, #fff);
+}

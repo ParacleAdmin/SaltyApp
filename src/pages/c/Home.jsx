@@ -5,6 +5,7 @@ import { useCommunity } from '../../components/CommunityLayout.jsx';
 import JoinRequests from '../../components/JoinRequests.jsx';
 import { InstallCard } from '../../components/InstallApp.jsx';
 import TeamRequests from '../../components/TeamRequests.jsx';
+import HomeRoutines from '../../components/HomeRoutines.jsx';
 import { addDays, appUrl, eventWhen, fmtDate, parseDate, timeAgo, today, toDateStr, useApi } from '../../lib.js';
 import { Badge, ErrorBox, Loading } from '../../components/ui.jsx';
 
@@ -308,6 +309,7 @@ export default function Home() {
           <JoinRequests />
           <TeamRequests />
           {requestCard}
+          <HomeRoutines />
           <div className="home-grid">
             {qtCard}
 
