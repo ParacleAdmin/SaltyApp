@@ -416,6 +416,10 @@ img {
   display: none;
 }
 .mobile-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
   position: sticky;
   top: 0;
   z-index: 20;
@@ -581,6 +585,52 @@ img {
 }
 .mobile-top .switcher-btn {
   width: auto;
+}
+.mobile-top .switcher {
+  min-width: 0;
+}
+.account-chip {
+  position: relative;
+  flex-shrink: 0;
+}
+.account-chip-btn {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  border: none;
+  background: transparent;
+  padding: 4px 6px;
+  border-radius: 999px;
+  max-width: 140px;
+}
+.account-chip-btn:hover {
+  background: var(--line-2);
+}
+.account-chip-name {
+  font-size: 13px;
+  font-weight: 700;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.account-chip .account-chip-menu {
+  left: auto;
+  right: 0;
+  min-width: 230px;
+  max-width: calc(100vw - 24px);
+}
+.account-chip-who {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 8px 10px 10px;
+  border-bottom: 1px solid var(--line);
+  margin-bottom: 4px;
+}
+.account-chip-who small {
+  color: var(--text-3);
+  font-size: 12px;
+  overflow-wrap: anywhere;
 }
 .switcher-menu {
   position: absolute;

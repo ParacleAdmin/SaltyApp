@@ -26,7 +26,7 @@ import {
 } from 'lucide-react';
 import { rememberCommunity, useAuth } from '../auth.jsx';
 import { meLabel, useApi } from '../lib.js';
-import { ErrorBox, Loading, Logo } from './ui.jsx';
+import { Avatar, ErrorBox, Loading, Logo } from './ui.jsx';
 import { ReportModal } from './ReportProblem.jsx';
 import { InviteModal } from './InviteShare.jsx';
 import { useInstallAction } from './InstallApp.jsx';
@@ -94,6 +94,43 @@ function CommunitySwitcher({ community }) {
           ))}
           <Link to="/start" className="switcher-item switcher-add" onClick={() => setOpen(false)}>
             <Plus size={16} /> 공동체 만들기 · 참여하기
+          </Link>
+        </div>
+      )}
+    </div>
+  );
+}
+
+const PROVIDER_NAMES = { email: '이메일', google: '구글', kakao: '카카오', naver: '네이버', apple: '애플' };
+
+/** Phone header, right side: who is signed in (name; the e-mail and sign-in method only once opened). */
+function AccountChip() {
+  const { user } = useAuth();
+  const [open, setOpen] = useState(false);
+  const ref = useRef(null);
+  useEffect(() => {
+    const close = (e) => ref.current && !ref.current.contains(e.target) && setOpen(false);
+    document.addEventListener('mousedown', close);
+    return () => document.removeEventListener('mousedown', close);
+  }, []);
+  return (
+    <div className="account-chip" ref={ref}>
+      <button type="button" className="account-chip-btn" onClick={() => setOpen((o) => !o)} aria-expanded={open} aria-label="내 계정">
+        <Avatar name={user.name} size={30} />
+        <span className="account-chip-name">{user.name}</span>
+      </button>
+      {open && (
+        <div className="switcher-menu account-chip-menu">
+          <div className="account-chip-who">
+            <strong>{user.name}</strong>
+            <small>{user.email}</small>
+            {user.provider && <small>{PROVIDER_NAMES[user.provider] || user.provider} 인증</small>}
+          </div>
+          <Link to="/me" className="switcher-item" onClick={() => setOpen(false)}>
+            내 정보
+          </Link>
+          <Link to="/logout" className="switcher-item" onClick={() => setOpen(false)}>
+            로그아웃
           </Link>
         </div>
       )}
@@ -188,6 +225,7 @@ export default function CommunityLayout() {
 
         <header className="mobile-top">
           <CommunitySwitcher community={data.community} />
+          <AccountChip />
         </header>
 
         <main className="main">
