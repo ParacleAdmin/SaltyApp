@@ -87,7 +87,22 @@ export default function Org() {
     if (src.kind === 'person') {
       const box = document.elementFromPoint(x, y)?.closest('[data-pdrop]');
       const key = box?.dataset.pdrop;
-      if (!key || key === src.from) return null;
+      if (!key) return null;
+      if (key === src.from) {
+        // 관리자 셀: one of its people dragged among the others takes a new place in its order.
+        if (!box.dataset.psort || !me.can.cells.edit) return null;
+        const els = [...box.querySelectorAll('[data-pid]')];
+        if (els.length < 2) return null;
+        const near = els
+          .map((el) => {
+            const r = el.getBoundingClientRect();
+            return { el, r, d: Math.abs(x - (r.left + r.width / 2)) + Math.abs(y - (r.top + r.height / 2)) * 3 };
+          })
+          .sort((a, b) => a.d - b.d)[0];
+        const pid = Number(near.el.dataset.pid);
+        if (pid === src.id) return null;
+        return { key, id: Number(key.slice(1)), zone: 'sort', pid, after: x > near.r.left + near.r.width / 2 };
+      }
       if (key[0] === 'c' && !me.can.cells.edit) return null;
       if (key[0] === 't' && !me.isAdmin) return null;
       return { key, id: Number(key.slice(1)), zone: 'inside' };
@@ -157,7 +172,8 @@ export default function Org() {
       }
       if (started && ev.type === 'pointerup') {
         if (src.kind === 'person') {
-          if (target) dropPerson(src, target, ev.ctrlKey || ev.metaKey);
+          if (target?.zone === 'sort') sortInCell(src, target);
+          else if (target) dropPerson(src, target, ev.ctrlKey || ev.metaKey);
           // Onto no box at all (not back onto its own): out of the 사역팀 it came from.
           else if (!document.elementFromPoint(ev.clientX, ev.clientY)?.closest('[data-pdrop]')) leaveTeam(src);
         } else if (target) dropOn(src, target);
@@ -342,6 +358,23 @@ export default function Org() {
     reloadCells();
     reloadTeams();
   };
+  /** 관리자 셀: one of its people put before or after another, and the order saved. */
+  const sortInCell = async (src, t) => {
+    const cell = (cells || []).find((c) => c.id === t.id);
+    if (!cell) return;
+    const before = adminOrder(members || [], cell.id).map((m) => m.id);
+    const ids = before.filter((id) => id !== src.id);
+    const at = ids.indexOf(t.pid);
+    if (at < 0) return;
+    ids.splice(at + (t.after ? 1 : 0), 0, src.id);
+    if (ids.join() === before.join()) return;
+    try {
+      await api(`${base}/cells/${cell.id}/members`, { method: 'PUT', body: { member_ids: ids, order: ids } });
+    } catch (err) {
+      toast(err.message, 'error');
+    }
+    reloadMembers();
+  };
   /** A 팀원 dragged out onto empty space leaves that 사역팀 (the 팀장 is changed in the team itself). */
   const leaveTeam = async (src) => {
     if (src.from?.[0] !== 't' || !me.isAdmin) return;
@@ -406,6 +439,7 @@ export default function Org() {
         members={members || []}
         onOpen={me.can.cells.edit ? () => setEditingCell(c) : null}
         personDrag={personDrag}
+        sortAt={over?.zone === 'sort' && over.key === `c${c.id}` ? over : null}
         className={dragCls(`c${c.id}`)}
       />
     ),
@@ -829,7 +863,14 @@ function LooseBox({ title, people, personDrag }) {
   );
 }
 
-function CellBox({ cell, members, onOpen, personDrag, className = '' }) {
+/** A 관리자 셀's people in their order: as set (cell_sort), then those with a 직책. */
+function adminOrder(members, cellId) {
+  return members
+    .filter((m) => m.cell_id === cellId)
+    .sort((a, b) => (a.cell_sort ?? 1e9) - (b.cell_sort ?? 1e9) || (a.cell_title ? 0 : 1) - (b.cell_title ? 0 : 1));
+}
+
+function CellBox({ cell, members, onOpen, personDrag, sortAt, className = '' }) {
   const { cellLabel } = useCommunity();
   // The 셀장 and 부셀장 on their own coloured lines; the rest of the 셀원 below.
   const mine = members.filter((m) => m.cell_id === cell.id && m.id !== cell.leader_member_id);
@@ -842,6 +883,7 @@ function CellBox({ cell, members, onOpen, personDrag, className = '' }) {
     <div
       className={`org-card ${cell.dual ? '' : 'org-auto org-leaf'} ${onOpen ? 'org-clickable' : ''} ${className}`}
       data-pdrop={`c${cell.id}`}
+      data-psort={cell.dual ? '1' : undefined}
       role={onOpen ? 'button' : undefined}
       tabIndex={onOpen ? 0 : undefined}
       title={onOpen ? `눌러서 구성원과 ${cellLabel}장·부${cellLabel}장 정하기` : undefined}
@@ -852,14 +894,22 @@ function CellBox({ cell, members, onOpen, personDrag, className = '' }) {
       {cell.dual ? (
         // 관리자 셀: its people with their 직책, like a 칸.
         <div className="org-people">
-          {[...members.filter((m) => m.cell_id === cell.id)]
-            .sort((a, b) => (a.cell_sort ?? 1e9) - (b.cell_sort ?? 1e9) || (a.cell_title ? 0 : 1) - (b.cell_title ? 0 : 1))
-            .map((m) => (
-              <span key={m.id} {...personDrag(m, `c${cell.id}`)}>
+          {adminOrder(members, cell.id).map((m) => {
+            const drag = personDrag(m, `c${cell.id}`);
+            const mark = sortAt?.pid === m.id ? (sortAt.after ? 'sort-after' : 'sort-before') : '';
+            return (
+              <span
+                key={m.id}
+                data-pid={m.id}
+                {...drag}
+                className={`${drag.className || ''} ${mark}`}
+                title={drag.title && '끌어서 순서를 바꾸거나, 다른 칸·셀·팀으로 옮기기'}
+              >
                 {m.cell_title && <b>{m.cell_title} </b>}
                 {m.name}
               </span>
-            ))}
+            );
+          })}
           {!members.some((m) => m.cell_id === cell.id) && <span className="muted">구성원 없음</span>}
         </div>
       ) : cell.leader_name ? (

@@ -3995,6 +3995,13 @@ body.org-dragging {
   background: var(--primary-weak);
   color: var(--text);
 }
+/* 관리자 셀: where the name dragged among its people would go */
+.org-person.sort-before {
+  box-shadow: -3px 0 0 var(--primary);
+}
+.org-person.sort-after {
+  box-shadow: 3px 0 0 var(--primary);
+}
 /* A 칸's people on one line, side by side; a 셀's or 팀's people one under another. */
 .org-card:not(.org-auto) {
   max-width: none;
