@@ -4849,3 +4849,111 @@ body.org-dragging {
   background: var(--danger, #e5484d);
   border: 2px solid #fff;
 }
+.chat-pics {
+  display: grid;
+  gap: 4px;
+  margin-top: 4px;
+  max-width: 360px;
+}
+.chat-pics.n2,
+.chat-pics.n4 {
+  grid-template-columns: 1fr 1fr;
+}
+.chat-pics.n3 {
+  grid-template-columns: 1fr 1fr 1fr;
+}
+.chat-pics a {
+  display: block;
+  border-radius: 10px;
+  overflow: hidden;
+  background: var(--line-2);
+}
+.chat-pics img {
+  display: block;
+  width: 100%;
+  max-height: 320px;
+  object-fit: cover;
+}
+.chat-pics:not(.n1) img {
+  aspect-ratio: 1;
+  height: 100%;
+}
+.chat-pick {
+  display: flex;
+  gap: 8px;
+  padding: 10px 12px 0;
+  border-top: 1px solid var(--line-2);
+}
+.chat-pick + .chat-compose {
+  border-top: none;
+}
+.chat-pick-item {
+  position: relative;
+  width: 64px;
+  height: 64px;
+  border-radius: 10px;
+  overflow: hidden;
+}
+.chat-pick-item img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.chat-pick-item button {
+  position: absolute;
+  top: 3px;
+  right: 3px;
+  width: 20px;
+  height: 20px;
+  border: none;
+  border-radius: 50%;
+  background: rgba(0, 0, 0, 0.6);
+  color: #fff;
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+  padding: 0;
+}
+/* 메신저: what I sent sits on the right in a blue bubble; others' on the left in a grey one. */
+.chat-msg-main {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+}
+.chat-msg-body {
+  display: inline-block;
+  max-width: min(100%, 520px);
+  padding: 7px 12px;
+  border-radius: 4px 14px 14px 14px;
+  background: var(--surface-2);
+  border: 1px solid var(--line-2);
+  margin-top: 2px;
+}
+.chat-msg.mine .chat-msg-main {
+  align-items: flex-end;
+}
+.chat-msg.mine .chat-msg-body {
+  border-radius: 14px 4px 14px 14px;
+  background: var(--primary-soft, #e8f0fe);
+  border-color: transparent;
+}
+.chat-msg.mine .chat-pics {
+  justify-self: end;
+}
+.chat-msg.mine .chat-msg-tools {
+  right: auto;
+  left: 10px;
+}
+.chat-msg.mine .chat-msg-menu {
+  left: 0;
+  right: auto;
+}
+.chat-msg:hover {
+  background: none;
+}
+.chat-pics {
+  width: min(100%, 360px);
+}
+.chat-msg.mine {
+  padding-left: 48px;
+}

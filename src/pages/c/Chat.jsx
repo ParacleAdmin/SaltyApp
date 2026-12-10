@@ -1,10 +1,11 @@
 import { Fragment, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { ChevronLeft, Hash, MessagesSquare, MoreHorizontal, Pencil, Plus, Send, Trash2 } from 'lucide-react';
+import { ChevronLeft, Hash, ImagePlus, MessagesSquare, MoreHorizontal, Pencil, Plus, Send, Trash2, X } from 'lucide-react';
 import { useCommunity } from '../../components/CommunityLayout.jsx';
-import { api, fmtDate } from '../../lib.js';
+import { api, fmtDate, imageToDataUrl } from '../../lib.js';
 import { Avatar, Button, ErrorBox, Field, IconButton, Loading, Modal, confirmDialog, toast } from '../../components/ui.jsx';
 
 const POLL_MS = 4000;
+const MAX_IMAGES = 4;
 const time = (dt) => {
   const h = Number(dt.slice(11, 13));
   return `${h < 12 ? '오전' : '오후'} ${h % 12 || 12}:${dt.slice(14, 16)}`;
@@ -131,6 +132,8 @@ function Room({ channel, onBack, onEdit, onRead, onSent }) {
   const [more, setMore] = useState(false);
   const [error, setError] = useState(null);
   const [text, setText] = useState('');
+  const [pics, setPics] = useState([]); // pictures to send, as data URLs
+  const fileRef = useRef(null);
   const [sending, setSending] = useState(false);
   const [menuFor, setMenuFor] = useState(null);
   const [editMsg, setEditMsg] = useState(null);
@@ -201,13 +204,26 @@ function Room({ channel, onBack, onEdit, onRead, onSent }) {
     requestAnimationFrame(() => (el.scrollTop = el.scrollHeight - h));
   };
 
+  const addPics = async (files) => {
+    const list = [...files].filter((f) => f.type.startsWith('image/'));
+    if (!list.length) return;
+    const room = MAX_IMAGES - pics.length;
+    if (list.length > room) toast(`사진은 한 번에 ${MAX_IMAGES}장까지 보낼 수 있어요.`);
+    try {
+      const urls = await Promise.all(list.slice(0, Math.max(0, room)).map((f) => imageToDataUrl(f)));
+      setPics((p) => [...p, ...urls].slice(0, MAX_IMAGES));
+    } catch (e) {
+      toast(e.message, 'error');
+    }
+  };
   const send = async () => {
     const body = text.trim();
-    if (!body || sending) return;
+    if ((!body && !pics.length) || sending) return;
     setSending(true);
     try {
-      await api(`${url}/messages`, { method: 'POST', body: { body } });
+      await api(`${url}/messages`, { method: 'POST', body: { body, images: pics } });
       setText('');
+      setPics([]);
       const ta = document.querySelector('.chat-compose textarea');
       if (ta) ta.style.height = 'auto';
       stick.current = true;
@@ -278,18 +294,34 @@ function Room({ channel, onBack, onEdit, onRead, onSent }) {
                       <span>{fmtDate(m.created_at.slice(0, 10), { year: true })}</span>
                     </div>
                   )}
-                  <div className={`chat-msg ${run ? 'run' : ''}`}>
-                    <div className="chat-msg-avatar">{!run && <Avatar name={m.author} size={34} />}</div>
+                  <div className={`chat-msg ${run ? 'run' : ''} ${m.mine ? 'mine' : ''}`}>
+                    {!m.mine && <div className="chat-msg-avatar">{!run && <Avatar name={m.author} size={34} />}</div>}
                     <div className="chat-msg-main">
-                      {!run && (
-                        <p className="chat-msg-who">
-                          <strong>{m.author}</strong> <small>{time(m.created_at)}</small>
+                      {!run &&
+                        (m.mine ? (
+                          <p className="chat-msg-who">
+                            <small>{time(m.created_at)}</small>
+                          </p>
+                        ) : (
+                          <p className="chat-msg-who">
+                            <strong>{m.author}</strong> <small>{time(m.created_at)}</small>
+                          </p>
+                        ))}
+                      {m.body && (
+                        <p className="chat-msg-body">
+                          <Linked text={m.body} />
+                          {m.edited_at && <small className="muted"> (수정됨)</small>}
                         </p>
                       )}
-                      <p className="chat-msg-body">
-                        <Linked text={m.body} />
-                        {m.edited_at && <small className="muted"> (수정됨)</small>}
-                      </p>
+                      {m.images?.length > 0 && (
+                        <div className={`chat-pics n${Math.min(m.images.length, 4)}`}>
+                          {m.images.map((src) => (
+                            <a key={src} href={src} target="_blank" rel="noopener noreferrer">
+                              <img src={src} alt="" loading="lazy" onLoad={() => stick.current && listRef.current && (listRef.current.scrollTop = listRef.current.scrollHeight)} />
+                            </a>
+                          ))}
+                        </div>
+                      )}
                     </div>
                     {m.mine ? (
                       <div className="chat-msg-tools">
@@ -324,8 +356,39 @@ function Room({ channel, onBack, onEdit, onRead, onSent }) {
           </>
         )}
       </div>
+      {pics.length > 0 && (
+        <div className="chat-pick">
+          {pics.map((src, i) => (
+            <span key={i} className="chat-pick-item">
+              <img src={src} alt="" />
+              <button type="button" aria-label="사진 빼기" onClick={() => setPics((p) => p.filter((_, j) => j !== i))}>
+                <X size={13} />
+              </button>
+            </span>
+          ))}
+        </div>
+      )}
       <div className="chat-compose">
+        <input
+          ref={fileRef}
+          type="file"
+          accept="image/*"
+          multiple
+          hidden
+          onChange={(e) => {
+            addPics(e.target.files);
+            e.target.value = '';
+          }}
+        />
+        <IconButton icon={ImagePlus} label="사진 보내기" onClick={() => fileRef.current?.click()} disabled={pics.length >= MAX_IMAGES} />
         <textarea
+          onPaste={(e) => {
+            const files = [...(e.clipboardData?.files || [])];
+            if (files.some((f) => f.type.startsWith('image/'))) {
+              e.preventDefault();
+              addPics(files);
+            }
+          }}
           className="textarea"
           rows={1}
           value={text}
@@ -339,7 +402,7 @@ function Room({ channel, onBack, onEdit, onRead, onSent }) {
           placeholder={`#${channel.name}에 메시지 보내기`}
           maxLength={4000}
         />
-        <Button icon={Send} onClick={send} loading={sending} disabled={!text.trim()} aria-label="보내기" />
+        <Button icon={Send} onClick={send} loading={sending} disabled={!text.trim() && !pics.length} aria-label="보내기" />
       </div>
       {editMsg && (
         <EditMessage

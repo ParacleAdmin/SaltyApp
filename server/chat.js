@@ -1,7 +1,7 @@
 import { Router } from 'express';
 import { q } from './db.js';
 import { own, requireAdmin } from './access.js';
-import { fail, localStamp, required, str } from './util.js';
+import { fail, localStamp, required, saveImage, str } from './util.js';
 
 /*
  * 관리자 메신저: channels and messages only the community's 관리자 read and write (like Slack).
@@ -12,6 +12,15 @@ chatRouter.use('/chat', requireAdmin);
 
 const DEFAULT_CHANNEL = '일반';
 const PAGE = 100;
+const MAX_IMAGES = 4;
+const imagesOf = (m) => {
+  try {
+    const list = JSON.parse(m.images || '[]');
+    return Array.isArray(list) ? list : [];
+  } catch {
+    return [];
+  }
+};
 
 /** The community's channels, with how many messages each has that I have not read; makes 일반 when there is none. */
 async function channelsOf(req) {
@@ -30,7 +39,7 @@ async function channelsOf(req) {
       read?.last_id || 0,
     );
     const last = await q.get(
-      'SELECT m.body, m.created_at, u.name AS author FROM chat_messages m JOIN users u ON u.id = m.user_id WHERE m.channel_id = ? ORDER BY m.id DESC LIMIT 1',
+      "SELECT COALESCE(NULLIF(m.body, ''), '사진') AS body, m.created_at, u.name AS author FROM chat_messages m JOIN users u ON u.id = m.user_id WHERE m.channel_id = ? ORDER BY m.id DESC LIMIT 1",
       ch.id,
     );
     out.push({ id: ch.id, name: ch.name, topic: ch.topic, unread: Number(unread.n), last: last || null });
@@ -96,7 +105,7 @@ chatRouter.get('/chat/channels/:id/messages', async (req, res) => {
   const ch = await own(req, 'chat_channels', req.params.id);
   const after = Number(req.query.after) || 0;
   const before = Number(req.query.before) || 0;
-  const cols = 'm.id, m.user_id, m.body, m.created_at, m.edited_at, u.name AS author';
+  const cols = 'm.id, m.user_id, m.body, m.images, m.created_at, m.edited_at, u.name AS author';
   let rows;
   if (after)
     rows = await q.all(
@@ -112,17 +121,22 @@ chatRouter.get('/chat/channels/:id/messages', async (req, res) => {
         ...(before ? [before] : []),
       )
     ).reverse();
-  res.json({ messages: rows.map((m) => ({ ...m, mine: m.user_id === req.user.id })), more: !after && rows.length === PAGE });
+  res.json({ messages: rows.map((m) => ({ ...m, images: imagesOf(m), mine: m.user_id === req.user.id })), more: !after && rows.length === PAGE });
 });
 
 chatRouter.post('/chat/channels/:id/messages', async (req, res) => {
   const ch = await own(req, 'chat_channels', req.params.id);
-  const body = required(req.body.body, '메시지', 4000);
+  // Up to 4 pictures; with a picture the text may be left empty.
+  const given = Array.isArray(req.body.images) ? req.body.images.slice(0, MAX_IMAGES) : [];
+  const images = [];
+  for (const img of given) if (typeof img === 'string' && img) images.push(await saveImage(img));
+  const body = images.length ? str(req.body.body, 4000) || '' : required(req.body.body, '메시지', 4000);
   const { id } = await q.run(
-    'INSERT INTO chat_messages (channel_id, user_id, body, created_at) VALUES (?, ?, ?, ?)',
+    'INSERT INTO chat_messages (channel_id, user_id, body, images, created_at) VALUES (?, ?, ?, ?, ?)',
     ch.id,
     req.user.id,
     body,
+    images.length ? JSON.stringify(images) : null,
     localStamp(),
   );
   await markRead(ch.id, req.user.id, id);
