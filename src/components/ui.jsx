@@ -134,7 +134,7 @@ export function Field({ label, hint, error, children, required, inline }) {
   );
 }
 
-export function Modal({ title, onClose, children, footer, small, wide }) {
+export function Modal({ title, onClose, children, footer, small, wide, actions }) {
   useEffect(() => {
     const onKey = (e) => e.key === 'Escape' && onClose?.();
     window.addEventListener('keydown', onKey);
@@ -150,7 +150,10 @@ export function Modal({ title, onClose, children, footer, small, wide }) {
         {title && (
           <div className="modal-head">
             <h3>{title}</h3>
-            <IconButton icon={X} label="닫기" onClick={onClose} />
+            <div className="modal-head-actions">
+              {actions}
+              <IconButton icon={X} label="닫기" onClick={onClose} />
+            </div>
           </div>
         )}
         <div className="modal-body">{children}</div>

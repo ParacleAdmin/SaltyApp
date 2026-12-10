@@ -154,8 +154,24 @@ export function MemberPrayerModal({ member, onClose }) {
     }
   };
   return (
-    <Modal title={`${member.name}님의 기도제목`} onClose={onClose} small>
-      <form onSubmit={submit}>
+    <Modal
+      title={`${member.name}님의 기도제목`}
+      onClose={onClose}
+      small
+      actions={
+        <>
+          {current && (
+            <Button type="button" size="sm" variant="secondary" onClick={editing ? cancelEdit : () => setEditing(true)}>
+              {editing ? '취소' : '수정'}
+            </Button>
+          )}
+          <Button type="submit" form="member-prayer-form" size="sm" icon={Send} loading={busy} disabled={locked || (!current && !body.trim() && !news.trim())}>
+            저장
+          </Button>
+        </>
+      }
+    >
+      <form id="member-prayer-form" onSubmit={submit}>
         <p className="muted small mb-4">
           {weekName(thisSunday)} · 한 주에 하나씩 적어요.
         </p>
@@ -167,16 +183,6 @@ export function MemberPrayerModal({ member, onClose }) {
           기도제목
         </label>
         <textarea id="member-prayer" className="textarea mt-4" rows={3} value={body} onChange={(e) => setBody(e.target.value)} placeholder="기도제목을 적어 주세요" disabled={locked} />
-        <div className="row gap-8 mt-8" style={{ justifyContent: 'flex-end' }}>
-          {current && (
-            <Button type="button" size="sm" variant="secondary" onClick={editing ? cancelEdit : () => setEditing(true)}>
-              {editing ? '취소' : '수정'}
-            </Button>
-          )}
-          <Button type="submit" size="sm" icon={Send} loading={busy} disabled={locked || (!current && !body.trim() && !news.trim())}>
-            저장
-          </Button>
-        </div>
         {earlier.length > 0 && (
           <div className="mt-12">
             {earlier.map((p) => (

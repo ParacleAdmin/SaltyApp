@@ -4549,3 +4549,8 @@ body.org-dragging {
 .mb-8 {
   margin-bottom: 8px;
 }
+.modal-head-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
