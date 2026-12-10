@@ -4,7 +4,7 @@ import { Archive, ArchiveRestore, Check, Download, Phone, Search, Upload, UserPl
 import { useCommunity } from '../../components/CommunityLayout.jsx';
 import { api, birthdayText, cellTitle, downloadCsv, formatBirthday, formatPhone, josa, useApi, hasText } from '../../lib.js';
 import { sheetsOfExcel, sheetsOfText, withoutDuplicates } from '../../rosterImport.js';
-import { Avatar, Badge, Button, Empty, ErrorBox, Field, FilterChips, Loading, Modal, PageHeader, Segmented, confirmDialog, toast } from '../../components/ui.jsx';
+import { Avatar, Badge, Button, Empty, ErrorBox, Field, Loading, Modal, PageHeader, Segmented, confirmDialog, toast } from '../../components/ui.jsx';
 
 /** A member's 직책 from the 조직도 and the 사역팀 (회장, 총무 …), shown as tags by the name. */
 // 역할 that follow where someone stands, when the community has all three (server/roles.js).
@@ -41,6 +41,7 @@ export default function Members() {
   const teamNames = useMemo(() => new Map((teams || []).map((t) => [t.id, t.name])), [teams]);
   const [q, setQ] = useState('');
   const [cellFilter, setCellFilter] = useState('all');
+  const [groupFilter, setGroupFilter] = useState('all'); // 교구: 'all' | 'none' (교구도 셀도 없는 사람) | 'nogroup' (교구 없는 셀) | a 교구 id
   const [view, setView] = useState('all'); // 'all' | 'verified' (앱에 연결된 사람) | 'dups' (이름이나 연락처가 같은 사람)
   const [editing, setEditing] = useState(null);
   const [importing, setImporting] = useState(false);
@@ -67,12 +68,24 @@ export default function Members() {
     groups.sort((x, y) => x.title.localeCompare(y.title, 'ko'));
     return { dupInfo: info, dupGroups: groups };
   }, [data, archived]);
+  const groups = useMemo(() => {
+    const seen = new Map();
+    for (const c of cells || []) if (c.group_id && !seen.has(c.group_id)) seen.set(c.group_id, c.group_name || '');
+    return [...seen].map(([id, name]) => ({ id, name }));
+  }, [cells]);
+  const hasGroups = !!community.group_label && groups.length > 0;
+  const cellsShown = (cells || []).filter((c) =>
+    !hasGroups || groupFilter === 'all' || groupFilter === 'none' ? true : groupFilter === 'nogroup' ? !c.group_id : c.group_id === groupFilter,
+  );
   const verifiedCount = (data || []).filter((m) => m.user_id).length;
 
   const list = useMemo(() => {
     let l = data || [];
     if (view === 'verified') l = l.filter((m) => m.user_id);
     else if (view === 'dups') l = l.filter((m) => dupInfo.has(m.id));
+    if (groupFilter === 'none') l = l.filter((m) => !m.cell_id && !m.group_id);
+    else if (groupFilter === 'nogroup') l = l.filter((m) => m.cell_id && !m.group_id);
+    else if (groupFilter !== 'all') l = l.filter((m) => m.group_id === groupFilter);
     if (cellFilter === 'none') l = l.filter((m) => !m.cell_id);
     else if (cellFilter !== 'all') l = l.filter((m) => m.cell_id === cellFilter);
     const s = q.trim();
@@ -81,7 +94,7 @@ export default function Members() {
         [m.name, m.phone, m.position, cellOf(m), ...titlesOf(m), ...(m.team_ids || []).map((id) => teamNames.get(id))].some((v) => v && hasText(v, s)),
       );
     return l;
-  }, [data, cellFilter, q, cellNames, teamNames, view, dupInfo]);
+  }, [data, cellFilter, groupFilter, q, cellNames, teamNames, view, dupInfo]);
 
   const refresh = () => {
     reload();
@@ -189,17 +202,41 @@ export default function Members() {
           ))}
         </div>
       )}
-      {cells?.length > 0 && (
-        <FilterChips
-          label={`${cellLabel}로 보기`}
+      {hasGroups && (
+        <select
+          className="select filter-select"
+          aria-label={`${community.group_label}로 보기`}
+          value={groupFilter}
+          onChange={(e) => {
+            setGroupFilter(e.target.value === 'all' || e.target.value === 'none' || e.target.value === 'nogroup' ? e.target.value : Number(e.target.value));
+            setCellFilter('all');
+          }}
+        >
+          <option value="all">{community.group_label} 전체</option>
+          {groups.map((g) => (
+            <option key={g.id} value={g.id}>
+              {g.name}
+            </option>
+          ))}
+          {(cells || []).some((c) => !c.group_id) && <option value="nogroup">{community.group_label} 없음</option>}
+          <option value="none">{community.group_label} 미배정</option>
+        </select>
+      )}
+      {cells?.length > 0 && groupFilter !== 'none' && (!hasGroups || groupFilter !== 'all') && (
+        <select
+          className="select filter-select"
+          aria-label={`${cellLabel}로 보기`}
           value={cellFilter}
-          onChange={setCellFilter}
-          options={[
-            { value: 'all', label: `${cellLabel} 전체` },
-            ...cells.map((c) => ({ value: c.id, label: c.name, group: community.group_label ? c.group_name || null : null })),
-            { value: 'none', label: `${cellLabel} 미배정` },
-          ]}
-        />
+          onChange={(e) => setCellFilter(e.target.value === 'all' || e.target.value === 'none' ? e.target.value : Number(e.target.value))}
+        >
+          <option value="all">{cellLabel} 전체</option>
+          {cellsShown.map((c) => (
+            <option key={c.id} value={c.id}>
+              {c.name}
+            </option>
+          ))}
+          {!hasGroups && <option value="none">{cellLabel} 미배정</option>}
+        </select>
       )}
       </div>
       <ErrorBox error={error} onRetry={reload} />
