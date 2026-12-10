@@ -5476,3 +5476,8 @@ a.board-row:hover {
 .welcome-card .welcome-text + .welcome-text {
   margin-top: 2px;
 }
+/* 홈 인사 카드: text starts at the top, level with 오늘의 묵상's first line */
+.welcome-card {
+  justify-content: flex-start;
+  padding-top: 18px;
+}
