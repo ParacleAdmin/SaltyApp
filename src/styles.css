@@ -4495,3 +4495,31 @@ body.org-dragging {
   padding-top: 14px;
   border-top: 1px solid var(--line-2);
 }
+.pray-sheet td {
+  white-space: pre-wrap;
+  vertical-align: top;
+  min-width: 160px;
+  max-width: 340px;
+}
+.pray-sheet td.sticky-col {
+  min-width: 90px;
+  white-space: nowrap;
+}
+.pray-sheet .pray-group td {
+  background: var(--surface-2);
+  font-weight: 700;
+  font-size: 13px;
+  max-width: none;
+}
+.link-btn {
+  background: none;
+  border: none;
+  padding: 0;
+  font: inherit;
+  font-weight: 650;
+  color: inherit;
+  cursor: pointer;
+  text-decoration: underline;
+  text-decoration-color: var(--line);
+  text-underline-offset: 3px;
+}

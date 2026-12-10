@@ -168,6 +168,82 @@ export function MemberPrayerModal({ member, onClose }) {
   );
 }
 
+/**
+ * 출석: every member's latest 근황 and 기도제목 on one sheet, grouped like the 출석 sheet (관리자·교역자).
+ * groups: [{ key, title, members }].
+ */
+export function PrayerSheetModal({ groups, onClose }) {
+  const { base } = useCommunity();
+  const { data, error, loading, reload } = useApi(`${base}/prayers/sheet`);
+  const [onlyWritten, setOnlyWritten] = useState(true);
+  const [writeFor, setWriteFor] = useState(null);
+  // The latest non-empty 근황 and 기도제목 of each person (the rows arrive newest first).
+  const latest = {};
+  for (const r of data || []) {
+    const l = (latest[r.member_id] ||= {});
+    if (r.news && !l.news) l.news = r.news;
+    if (r.body && !l.body) l.body = r.body;
+  }
+  const shown = groups
+    .map((g) => ({ ...g, members: g.members.filter((m) => !onlyWritten || latest[m.id]) }))
+    .filter((g) => g.members.length);
+  return (
+    <Modal title="기도제목 모아 보기" onClose={onClose} wide>
+      <ErrorBox error={error} onRetry={reload} />
+      <label className="check mb-12">
+        <input type="checkbox" checked={onlyWritten} onChange={(e) => setOnlyWritten(e.target.checked)} />
+        적은 사람만 보기
+      </label>
+      {loading && !data ? (
+        <Loading />
+      ) : !shown.length ? (
+        <p className="muted">{onlyWritten ? '아직 적은 근황이나 기도제목이 없어요.' : '구성원이 없어요.'}</p>
+      ) : (
+        <div className="table-wrap" style={{ maxHeight: '60vh' }}>
+          <table className="table pray-sheet">
+            <thead>
+              <tr>
+                <th className="sticky-col">이름</th>
+                <th>근황</th>
+                <th>기도제목</th>
+              </tr>
+            </thead>
+            <tbody>
+              {shown.map((g) => [
+                <tr key={`g${g.key}`} className="pray-group">
+                  <td colSpan={3}>
+                    {g.title} <span className="muted small">{g.members.length}</span>
+                  </td>
+                </tr>,
+                ...g.members.map((m) => (
+                  <tr key={m.id}>
+                    <td className="sticky-col">
+                      <button type="button" className="link-btn" onClick={() => setWriteFor(m)}>
+                        {m.name}
+                      </button>
+                    </td>
+                    <td>{latest[m.id]?.news || <span className="muted">-</span>}</td>
+                    <td>{latest[m.id]?.body || <span className="muted">-</span>}</td>
+                  </tr>
+                )),
+              ])}
+            </tbody>
+          </table>
+        </div>
+      )}
+      {writeFor && (
+        <MemberPrayerModal
+          member={writeFor}
+          onClose={() => {
+            setWriteFor(null);
+            reload();
+          }}
+        />
+      )}
+    </Modal>
+  );
+}
+
 function PrayerComposer({ onPosted }) {
   const { base, me } = useCommunity();
   const [body, setBody] = useState('');

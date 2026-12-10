@@ -366,6 +366,17 @@ contentRouter.get('/prayers', async (req, res) => {
   res.json(out);
 });
 
+/** 출석's 근황·기도제목 of everyone, newest first, for the sheet in 출석: 관리자 and 교역자 only. */
+contentRouter.get('/prayers/sheet', requirePastor, async (req, res) => {
+  res.json(
+    await q.all(
+      `SELECT member_id, news, body, created_at FROM prayers
+       WHERE community_id = ? AND member_id IS NOT NULL ORDER BY id DESC LIMIT 5000`,
+      req.c.id,
+    ),
+  );
+});
+
 contentRouter.post('/prayers', async (req, res) => {
   // member_id: a 기도제목 the caller writes for someone on the 명부 (only those they may check in 출석).
   const member = req.body.member_id ? await own(req, 'members', req.body.member_id) : null;

@@ -6,7 +6,7 @@ import { useCommunity } from '../../components/CommunityLayout.jsx';
 import { api, appUrl, ATTENDED, copyText, fmtDate, STATUS, STATUS_ORDER, statusCounts, statusLabel, useApi } from '../../lib.js';
 import { Button, ErrorBox, FilterChips, IconButton, Loading, Modal, PageHeader, confirmDialog, toast } from '../../components/ui.jsx';
 import { ServiceModal } from './Attendance.jsx';
-import { MemberPrayerModal } from './Prayers.jsx';
+import { MemberPrayerModal, PrayerSheetModal } from './Prayers.jsx';
 
 // A tap: 출석 → 출석+셀 → 결석 → 출석 … (an old 지각·온라인 goes on as 출석). A long press also picks 셀 모임만.
 const NEXT = { undefined: 'present', present: 'both', both: 'absent', absent: 'present', late: 'both', online: 'both', cell: 'absent' };
@@ -20,6 +20,7 @@ export default function ServiceCheck() {
   const [filter, setFilter] = useState(null);
   const [menuFor, setMenuFor] = useState(null);
   const [prayerFor, setPrayerFor] = useState(null);
+  const [sheetOpen, setSheetOpen] = useState(false);
   const [qrOpen, setQrOpen] = useState(false);
   const [editOpen, setEditOpen] = useState(false);
   const [guestName, setGuestName] = useState('');
@@ -179,6 +180,11 @@ export default function ServiceCheck() {
                 QR 출석
               </Button>
             )}
+            {seesAll && (
+              <Button size="sm" variant="soft" icon={HandHeart} onClick={() => setSheetOpen(true)}>
+                기도제목
+              </Button>
+            )}
             <Button size="sm" variant="secondary" icon={Copy} onClick={copyReport}>
               보고 복사
             </Button>
@@ -318,6 +324,16 @@ export default function ServiceCheck() {
             </button>
           </div>
         </Modal>
+      )}
+      {sheetOpen && (
+        <PrayerSheetModal
+          onClose={() => setSheetOpen(false)}
+          groups={[
+            ...units.map((u) => ({ key: `u${u.id}`, title: u.name, members: data.members.filter((m) => m.unit_id === u.id) })),
+            ...orderedCells.map((c) => ({ key: c.id, title: cellTitle(c), members: data.members.filter((m) => inCell(m, c.id)) })),
+            { key: 'none', title: `${cellLabel} 미배정`, members: data.members.filter((m) => m.unit_id == null && !orderedCells.some((c) => c.id === m.cell_id)) },
+          ].filter((g) => g.members.length)}
+        />
       )}
       {prayerFor && <MemberPrayerModal member={prayerFor} onClose={() => setPrayerFor(null)} />}
       {qrOpen && <QrModal service={service} onClose={() => setQrOpen(false)} onChange={(s) => setData((d) => ({ ...d, service: s }))} />}
