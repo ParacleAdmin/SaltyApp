@@ -60,14 +60,19 @@ async function appUser(au) {
     }
     return row;
   }
+  // Birthday and gender come from a Naver login (see /naver); the sign-up form shows them filled in.
+  const birthday = /^[0-9]{4}-[0-9]{2}-[0-9]{2}$/.test(au.meta.birthday || '') ? au.meta.birthday : null;
+  const gender = au.meta.gender === '남' || au.meta.gender === '여' ? au.meta.gender : null;
   return await q.get(
-    `INSERT INTO users (auth_id, email, name, phone) VALUES (?, ?, ?, ?)
+    `INSERT INTO users (auth_id, email, name, phone, birthday, gender) VALUES (?, ?, ?, ?, ?, ?)
      ON CONFLICT (email) DO UPDATE SET auth_id = excluded.auth_id
      RETURNING id, auth_id, email, username, name, phone, birthday, gender`,
     au.id,
     email,
     metaName(au.meta) || email.split('@')[0].slice(0, 40),
     str(au.meta.phone, 30),
+    birthday,
+    gender,
   );
 }
 
@@ -127,6 +132,13 @@ async function authAdmin(path, body) {
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
+/** Naver's birthyear ("1990") and birthday ("03-15") as 1990-03-15, when both were shared and make a real date. */
+function naverBirthday(me) {
+  const date = /^[0-9]{4}$/.test(me.birthyear || '') && /^[0-9]{2}-[0-9]{2}$/.test(me.birthday || '') ? `${me.birthyear}-${me.birthday}` : null;
+  const d = date && new Date(`${date}T00:00:00Z`);
+  return d && !Number.isNaN(d.getTime()) && d.toISOString().slice(0, 10) === date ? date : null;
+}
+
 /**
  * Naver login: the browser comes back from Naver with a code; this trades it for the Naver
  * profile, makes sure a Supabase Auth user with that e-mail exists (an account that already
@@ -160,7 +172,12 @@ identityRouter.post('/naver', async (req, res) => {
   const created = await authAdmin('/users', {
     email,
     email_confirm: true,
-    user_metadata: { name: str(me.name || me.nickname, 40) || undefined, phone: str(me.mobile, 30) || undefined },
+    user_metadata: {
+      name: str(me.name || me.nickname, 40) || undefined,
+      phone: str(me.mobile, 30) || undefined,
+      birthday: naverBirthday(me) || undefined,
+      gender: me.gender === 'M' ? '남' : me.gender === 'F' ? '여' : undefined,
+    },
     app_metadata: { naver_id: me.id },
   });
   // 422 email_exists: the e-mail already has an account, which this login opens.

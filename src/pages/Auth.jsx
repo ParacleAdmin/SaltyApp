@@ -403,7 +403,13 @@ export function CompleteSignup() {
         <MailCheck size={16} /> <span className="grow">{user.email}</span> <span className="ok">확인됨</span>
       </p>
       <AccountForm
-        initial={{ phone: user.phone || '' }}
+        initial={{
+          phone: user.phone || '',
+          birthday: user.birthday || '',
+          gender: user.gender || '',
+          // Not the e-mail's first part, which is only the stand-in when no name was shared.
+          name: user.name && user.name !== user.email.split('@')[0].slice(0, 40) ? user.name : '',
+        }}
         submitLabel="가입 완료"
         onSubmit={async (f) => {
           setSession(await completeSignup(f));
@@ -447,9 +453,9 @@ function AccountForm({ initial, withEmail, submitLabel, onSubmit }) {
     username: '',
     password: '',
     password2: '',
-    name: '',
-    birthday: '',
-    gender: '',
+    name: initial?.name || '',
+    birthday: initial?.birthday || '',
+    gender: initial?.gender || '',
     phone: formatPhone(initial?.phone || ''),
   });
   const [agree, setAgree] = useState({ terms: false, privacy: false });
