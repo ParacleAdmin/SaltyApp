@@ -112,30 +112,29 @@ export default function Start() {
             <form onSubmit={join}>
               <ErrorBox error={error} />
               <Field>
-                <input
-                  className="input code-input"
-                  value={code}
-                  onKeyDown={(e) => {
-                    // A letter key types its English letter whatever the keyboard language is, so 한글 never starts.
-                    const m = /^Key([A-Z])$/.exec(e.code || '');
-                    if (!m || e.ctrlKey || e.metaKey || e.altKey) return;
-                    e.preventDefault();
-                    const { selectionStart: a, selectionEnd: b } = e.target;
-                    const next = cleanCode(code.slice(0, a) + m[1] + code.slice(b));
-                    setCode(next);
-                    const at = Math.min(a + 1, next.length);
-                    requestAnimationFrame(() => e.target.setSelectionRange?.(at, at));
-                  }}
-                  // Phone keyboards give no key codes: let a 한글 letter finish, then turn it into its English letter.
-                  onChange={(e) => setCode(e.nativeEvent.isComposing ? e.target.value : cleanCode(e.target.value))}
-                  onCompositionEnd={(e) => setCode(cleanCode(e.target.value))}
-                  placeholder="ABC123"
-                  lang="en"
-                  autoCapitalize="characters"
-                  autoCorrect="off"
-                  spellCheck={false}
-                  autoFocus
-                />
+                <div className="code-wrap">
+                  <div className="input code-input code-shown" aria-hidden="true">
+                    {code || <span className="code-ph">ABC123</span>}
+                  </div>
+                  <input
+                    // A password-type box makes browsers switch the keyboard to English (no 한글 composing at all); the letters are drawn beside it.
+                    type="password"
+                    name="invite-code"
+                    autoComplete="off"
+                    data-lpignore="true"
+                    data-1p-ignore="true"
+                    className="code-hidden"
+                    value={code}
+                    // Anything 한글 that still gets in (pasted, a phone keyboard) is turned into its English letter.
+                    onChange={(e) => setCode(e.nativeEvent.isComposing ? e.target.value : cleanCode(e.target.value))}
+                    onCompositionEnd={(e) => setCode(cleanCode(e.target.value))}
+                    lang="en"
+                    autoCapitalize="characters"
+                    autoCorrect="off"
+                    spellCheck={false}
+                    autoFocus
+                  />
+                </div>
               </Field>
               <Button type="submit" block size="lg">
                 다음

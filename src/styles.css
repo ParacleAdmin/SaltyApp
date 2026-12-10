@@ -1236,6 +1236,33 @@ a.list-item:hover {
   letter-spacing: 0.3em;
   text-align: center;
 }
+/* The invite code is typed into an invisible password-type box (browsers keep its keyboard in English); this shows the letters. */
+.code-wrap {
+  position: relative;
+}
+.code-shown {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding-left: 0.3em; /* balances the letter-spacing after the last letter */
+}
+.code-wrap:focus-within .code-shown {
+  border-color: var(--primary);
+  box-shadow: 0 0 0 3px var(--primary-weak);
+}
+.code-ph {
+  color: var(--text-3);
+  font-weight: 600;
+}
+.code-hidden {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  opacity: 0;
+  font-size: 16px;
+  cursor: text;
+}
 .auth-links {
   display: flex;
   justify-content: center;
