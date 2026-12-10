@@ -1,4 +1,3 @@
-import { Sparkles } from 'lucide-react';
 import { useAuth } from '../auth.jsx';
 import { useCommunity } from './CommunityLayout.jsx';
 import { addDays, parseDate, today, useApi } from '../lib.js';
@@ -77,9 +76,6 @@ export default function HomeWelcome({ facts }) {
 
   return (
     <div className="card welcome-card">
-      <span className="label-sm">
-        <Sparkles size={15} /> 안내
-      </span>
       <h2 className="welcome-title">
         {t.icon} {user?.name}님, {t.hello}
       </h2>
