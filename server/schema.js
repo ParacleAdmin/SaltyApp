@@ -396,6 +396,8 @@ const ADDED_COLUMNS = [
   ['prayers', 'member_id', 'INTEGER REFERENCES members(id) ON DELETE SET NULL'],
   // 공동체 전체 기도제목 wait for a 관리자 or 교역자 (0 = waiting).
   ['prayers', 'approved', 'INTEGER NOT NULL DEFAULT 1'],
+  // 근황 written with a 기도제목 for someone from 출석.
+  ['prayers', 'news', 'TEXT'],
   // Unused since every 칸 looks after what is below it (see access.js managedCells); kept to match the DB.
   ['org_units', 'manages', 'INTEGER NOT NULL DEFAULT 0'],
   // Joining as 교역자, or into a 교구's 총무단 (the 칸 linked to it), waiting for approval.

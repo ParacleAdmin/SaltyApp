@@ -76,7 +76,7 @@ contentRouter.get('/home', async (req, res) => {
     req.c.id,
   );
   const prayers = (await q
-    .all('SELECT * FROM prayers WHERE community_id = ? AND answered = 0 ORDER BY id DESC LIMIT 50', req.c.id))
+    .all("SELECT * FROM prayers WHERE community_id = ? AND scope = 'all' AND answered = 0 ORDER BY id DESC LIMIT 50", req.c.id))
     .filter((p) => canSeePrayer(req, p)).length;
   res.json({
     today,
@@ -330,17 +330,19 @@ contentRouter.delete('/comments/:id', async (req, res) => {
 
 /* ---------- prayer requests ---------- */
 
-const SCOPES = ['all', 'cell', 'leader', 'pastor'];
-
+/* 나눔's 기도제목 are the ones shared with everyone (scope 'all'); the ones written from 출석 for someone
+   stay with their 셀 and are read per person with ?member_id=. */
 contentRouter.get('/prayers', async (req, res) => {
+  const memberId = Number(req.query.member_id) || null;
   const rows = await q.all(
     `SELECT p.*, u.name AS author, c.name AS cell_name, mm.name AS member_name,
        (SELECT COUNT(*) FROM prayer_marks k WHERE k.prayer_id = p.id) AS prayed,
        CASE WHEN EXISTS (SELECT 1 FROM prayer_marks k WHERE k.prayer_id = p.id AND k.user_id = ?) THEN 1 ELSE 0 END AS iprayed
      FROM prayers p JOIN users u ON u.id = p.user_id LEFT JOIN cells c ON c.id = p.cell_id LEFT JOIN members mm ON mm.id = p.member_id
-     WHERE p.community_id = ? ORDER BY p.answered, p.id DESC LIMIT 200`,
+     WHERE p.community_id = ? AND ${memberId ? 'p.member_id = ?' : "p.scope = 'all'"} ORDER BY p.answered, p.id DESC LIMIT 200`,
     req.user.id,
     req.c.id,
+    ...(memberId ? [memberId] : []),
   );
   const out = [];
   for (const p of rows.filter((p) => canSeePrayer(req, p))) {
@@ -365,22 +367,27 @@ contentRouter.get('/prayers', async (req, res) => {
 });
 
 contentRouter.post('/prayers', async (req, res) => {
-  const scope = SCOPES.includes(req.body.scope) ? req.body.scope : 'all';
   // member_id: a 기도제목 the caller writes for someone on the 명부 (only those they may check in 출석).
   const member = req.body.member_id ? await own(req, 'members', req.body.member_id) : null;
   if (member && !(await canCheckMember(req, member))) fail(403, `담당 ${req.c.cell_label}의 구성원만 기도제목을 적을 수 있어요.`);
+  // Written for someone from 출석: it stays in their 셀 (교역자 only when they have none). Otherwise it is shared with everyone.
+  const scope = !member ? 'all' : member.cell_id ? 'cell' : 'pastor';
   const cellId = member ? member.cell_id : req.myCellId;
   if ((scope === 'cell' || scope === 'leader') && !cellId)
     fail(400, `소속된 ${req.c.cell_label}이 없어서 이 공개 범위를 쓸 수 없어요.`);
+  // From 출석 a 근황 may stand alone; a shared 기도제목 always needs its text.
+  const news = member ? str(req.body.news, 2000) : null;
+  const text = member && news && !str(req.body.body, 2000) ? '' : required(req.body.body, '기도제목', 2000);
   const { id } = await q.run(
-    'INSERT INTO prayers (community_id, user_id, cell_id, body, scope, anonymous, member_id) VALUES (?, ?, ?, ?, ?, ?, ?)',
+    'INSERT INTO prayers (community_id, user_id, cell_id, body, scope, anonymous, member_id, news) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
     req.c.id,
     req.user.id,
     cellId,
-    required(req.body.body, '기도제목', 2000),
+    text,
     scope,
     member ? 0 : req.body.anonymous ? 1 : 0,
     member?.id ?? null,
+    news || null,
   );
   // 공동체 전체 waits for a 관리자 or 교역자 unless one of them wrote it.
   if (scope === 'all' && !req.isAdmin && !req.isPastor) await q.run('UPDATE prayers SET approved = 0 WHERE id = ?', id);
@@ -592,14 +599,14 @@ contentRouter.get('/sermon-notes', async (req, res) => {
   );
 });
 
-/** Everyone else's notes on one 설교: 관리자 and 교역자 only. */
-contentRouter.get('/sermons/:id/notes', requirePastor, async (req, res) => {
-  const s = await own(req, 'sermons', req.params.id);
+/** Every member's notes on all 설교, newest first: 관리자 and 교역자 only. */
+contentRouter.get('/sermon-notes/all', requirePastor, async (req, res) => {
   res.json(
     await q.all(
-      `SELECT u.name, n.body, n.updated_at FROM sermon_notes n JOIN users u ON u.id = n.user_id
-       WHERE n.sermon_id = ? AND n.user_id <> ? AND n.body <> '' ORDER BY n.updated_at DESC`,
-      s.id,
+      `SELECT n.sermon_id, u.name AS author, n.body, n.updated_at, s.date, s.title, s.passage
+       FROM sermon_notes n JOIN sermons s ON s.id = n.sermon_id JOIN users u ON u.id = n.user_id
+       WHERE s.community_id = ? AND n.user_id <> ? AND n.body <> '' ORDER BY s.date DESC, s.id DESC, n.updated_at DESC`,
+      req.c.id,
       req.user.id,
     ),
   );

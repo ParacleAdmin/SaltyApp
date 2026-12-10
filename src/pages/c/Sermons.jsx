@@ -52,7 +52,9 @@ export default function Sermons() {
     if (view === 'week') load();
   }, [view, load]);
 
-  const { data: notes, reload: reloadNotes } = useApi(view === 'notes' ? `${base}/sermon-notes` : null);
+  const { data: mine, reload: reloadNotes } = useApi(view === 'notes' ? `${base}/sermon-notes` : null);
+  const { data: others } = useApi(view === 'members' ? `${base}/sermon-notes/all` : null);
+  const notes = view === 'members' ? others : mine;
   const [openNote, setOpenNote] = useState(null); // a sermon id from 내 노트
   const data = state.data;
   const removeSermon = async () => {
@@ -92,6 +94,7 @@ export default function Sermons() {
           options={[
             { value: 'week', label: '주별 설교' },
             { value: 'notes', label: '내 노트' },
+            ...(writer ? [{ value: 'members', label: '구성원 노트' }] : []),
           ]}
         />
       </div>
@@ -125,19 +128,20 @@ export default function Sermons() {
               data={data}
               channel={community.sermon_channel}
               base={base}
-              writer={writer}
               onChanged={load}
             />
           ) : null}
         </>
       ) : !notes?.length ? (
-        <Empty icon={NotebookPen} title="아직 쓴 노트가 없어요">주별 설교 화면에서 "내 노트"에 적으면 여기에 모여요.</Empty>
+        <Empty icon={NotebookPen} title="아직 쓴 노트가 없어요">
+          {view === 'members' ? '구성원이 설교 노트를 쓰면 여기에 모여요.' : '주별 설교 화면에서 "내 노트"에 적으면 여기에 모여요.'}
+        </Empty>
       ) : (
         <div className="list">
           {notes.map((n) => (
-            <button key={n.sermon_id} type="button" className="list-item" onClick={() => setOpenNote(n)}>
+            <button key={n.sermon_id + (n.author || '')} type="button" className="list-item" onClick={() => setOpenNote(n)}>
               <div className="grow">
-                <div className="list-title">{n.title}</div>
+                <div className="list-title">{n.author ? `${n.author} · ${n.title}` : n.title}</div>
                 <div className="list-sub">{[fmtDate(n.date), n.passage].filter(Boolean).join(' · ')}</div>
                 <p className="small mt-4 pre" style={{ color: 'var(--text-2)' }}>
                   {n.body.length > 120 ? `${n.body.slice(0, 120)}…` : n.body}
@@ -148,7 +152,7 @@ export default function Sermons() {
         </div>
       )}
       {openNote && (
-        <Modal title={openNote.title} onClose={() => setOpenNote(null)}>
+        <Modal title={openNote.author ? `${openNote.author} · ${openNote.title}` : openNote.title} onClose={() => setOpenNote(null)}>
           <p className="muted small">{[fmtDate(openNote.date), openNote.passage].filter(Boolean).join(' · ')}</p>
           <p className="pre mt-12">{openNote.body}</p>
           <Button
@@ -226,7 +230,7 @@ function SermonMenu({ sermon, onEdit, onAdd, onRemove }) {
   );
 }
 
-function WeekSermon({ data, channel, base, writer, onChanged }) {
+function WeekSermon({ data, channel, base, onChanged }) {
   const { sermon, live } = data;
   const url = sermon?.video_url || live?.url || null;
   const id = url ? youtubeId(url) : null;
@@ -234,7 +238,6 @@ function WeekSermon({ data, channel, base, writer, onChanged }) {
   const [busy, setBusy] = useState(false);
   useEffect(() => setNote(null), [sermon?.id]);
   const text = note ?? data.mine?.body ?? '';
-  const { data: others } = useApi(writer && sermon ? `${base}/sermons/${sermon.id}/notes` : null);
 
   const saveNote = async () => {
     setBusy(true);
@@ -292,21 +295,6 @@ function WeekSermon({ data, channel, base, writer, onChanged }) {
           <Button className="mt-8" block loading={busy} disabled={note === null} onClick={saveNote}>
             노트 저장
           </Button>
-        </div>
-      )}
-      {writer && sermon && (
-        <div className="card mt-12">
-          <span className="label-sm">구성원 노트 · 교역자와 관리자만 볼 수 있어요</span>
-          {others?.length ? (
-            others.map((n) => (
-              <div key={n.name + n.updated_at} className="sermon-summary">
-                <p className="strong small">{n.name}</p>
-                <p className="pre mt-4">{n.body}</p>
-              </div>
-            ))
-          ) : (
-            <p className="muted mt-4">아직 구성원이 쓴 노트가 없어요.</p>
-          )}
         </div>
       )}
     </>
