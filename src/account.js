@@ -44,6 +44,12 @@ export function signup({ email, username, password, name, birthday, gender, phon
 export async function sendEmailCode(email, { create }) {
   email = email.trim().toLowerCase();
   if (!EMAIL_RE.test(email)) throw new ApiError(400, '이메일 형식을 확인해 주세요.');
+  // Sign-up: an address that already has an account is told so, not sent a code.
+  if (create && (await api('/auth/email-exists', { method: 'POST', body: { email } }).catch(() => ({}))).exists) {
+    const err = new ApiError(409, '이미 가입된 이메일이에요. 로그인해 주세요.');
+    err.exists = true;
+    throw err;
+  }
   const { supabase, authError } = await sb();
   const { error } = await supabase.auth.signInWithOtp({ email, options: { shouldCreateUser: create } });
   if (error?.code === 'otp_disabled' && !create) throw new ApiError(404, '이 이메일로 가입한 계정을 찾지 못했어요.');

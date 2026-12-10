@@ -305,6 +305,13 @@ function EmailCodeForm({ create, onVerified }) {
     return (
       <form onSubmit={send}>
         <ErrorBox error={error} />
+        {error?.exists && (
+          <p className="mb-12">
+            <Link to="/login" className="btn btn-secondary btn-block">
+              로그인하러 가기
+            </Link>
+          </p>
+        )}
         <Field label="이메일">
           <input
             className="input"

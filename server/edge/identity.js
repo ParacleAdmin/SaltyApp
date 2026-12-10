@@ -139,6 +139,14 @@ identityRouter.get('/providers', async (_req, res) => {
   res.json({ providers: await enabledProviders(), naver_client_id: naverConfig()?.id || null });
 });
 
+/** Sign-up asks first whether an e-mail already has a finished account, to say so before sending a code. */
+identityRouter.post('/email-exists', async (req, res) => {
+  const email = (str(req.body.email, 200) || '').toLowerCase();
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return res.json({ exists: false });
+  const row = await q.get('SELECT 1 AS ok FROM users WHERE email = ? AND username IS NOT NULL', email);
+  res.json({ exists: !!row });
+});
+
 async function authAdmin(path, body) {
   const res = await fetch(`${SUPABASE_URL}/auth/v1/admin${path}`, {
     method: 'POST',
