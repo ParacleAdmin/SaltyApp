@@ -833,7 +833,7 @@ function CellBox({ cell, members, onOpen, personDrag, className = '' }) {
   const people = mine.filter((m) => !m.deputy);
   return (
     <div
-      className={`org-card org-auto org-leaf ${onOpen ? 'org-clickable' : ''} ${className}`}
+      className={`org-card ${cell.dual ? '' : 'org-auto org-leaf'} ${onOpen ? 'org-clickable' : ''} ${className}`}
       data-pdrop={`c${cell.id}`}
       role={onOpen ? 'button' : undefined}
       tabIndex={onOpen ? 0 : undefined}
@@ -846,7 +846,7 @@ function CellBox({ cell, members, onOpen, personDrag, className = '' }) {
         // 관리자 셀: its people with their 직책, like a 칸.
         <div className="org-people">
           {[...members.filter((m) => m.cell_id === cell.id)]
-            .sort((a, b) => (a.cell_title ? 0 : 1) - (b.cell_title ? 0 : 1))
+            .sort((a, b) => (a.cell_sort ?? 1e9) - (b.cell_sort ?? 1e9) || (a.cell_title ? 0 : 1) - (b.cell_title ? 0 : 1))
             .map((m) => (
               <span key={m.id} {...personDrag(m, `c${cell.id}`)}>
                 {m.cell_title && <b>{m.cell_title} </b>}

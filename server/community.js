@@ -646,6 +646,7 @@ communityRouter.get('/members', async (req, res) => {
       tags: tags.get(m.id) || [],
       deputy: m.deputy_cell_id != null && m.deputy_cell_id === m.cell_id ? 1 : 0, // 부셀장 of their 셀
       cell_title: m.cell_title || null, // 직책 in their 관리자 셀
+      cell_sort: m.cell_sort ?? null, // their place in it
       pastor: pastors.has(m.id) ? 1 : 0, // 권한 교역자: in no 교구 or 셀
       pastor_title: pastors.has(m.id) ? mine.find((x) => x.unit_id === pastorUnit)?.title || null : null, // 직책 in the 교역자 칸 (담임목사 …)
     };
@@ -1122,6 +1123,8 @@ communityRouter.put('/cells/:id/members', requireCan('cells', 'edit'), async (re
   const deputies = Array.isArray(req.body.deputy_ids) ? new Set(req.body.deputy_ids.map(Number).filter((id) => ids.includes(id))) : null;
   // 관리자 셀: { member id: 직책 } (left as they were when not sent); other 셀 have none.
   const titles = req.body.titles && typeof req.body.titles === 'object' && !Array.isArray(req.body.titles) ? req.body.titles : null;
+  // 관리자 셀: the order its people show in (member ids), when sent.
+  const order = Array.isArray(req.body.order) ? req.body.order.map(Number).filter((id) => ids.includes(id)) : null;
   await tx(async () => {
     await q.run('UPDATE members SET cell_id = NULL WHERE cell_id = ?', cell.id);
     if (deputies) {
@@ -1139,6 +1142,7 @@ communityRouter.put('/cells/:id/members', requireCan('cells', 'edit'), async (re
     }
     if (!cell.dual) await q.run('UPDATE members SET cell_title = NULL WHERE cell_id = ?', cell.id);
     else if (titles) for (const id of ids) await q.run('UPDATE members SET cell_title = ? WHERE id = ? AND cell_id = ?', str(titles[id], 20), id, cell.id);
+    if (cell.dual && order) for (const [i, id] of order.entries()) await q.run('UPDATE members SET cell_sort = ? WHERE id = ? AND cell_id = ?', i, id, cell.id);
     await q.run('UPDATE members SET cell_title = NULL WHERE cell_id IS NULL AND community_id = ?', req.c.id);
     // 겸 셀: only in a 셀 that allows it, and never the 셀 itself.
     await q.run(
