@@ -407,6 +407,7 @@ CREATE INDEX IF NOT EXISTS idx_finance_c ON finance(community_id, date);
 /** Columns added after the first release: [table, column, definition]. */
 const ADDED_COLUMNS = [
   ['communities', 'sermon_channel', 'TEXT'],
+  ['communities', 'home_notice', 'TEXT'], // 홈 welcome card: the 관리자's message for everyone
   ['users', 'login_provider', 'TEXT'],
   ['qts', 'images', 'TEXT'],
   ['qt_notes', 'prayer', 'TEXT'],

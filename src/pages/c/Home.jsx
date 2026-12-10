@@ -6,6 +6,7 @@ import JoinRequests from '../../components/JoinRequests.jsx';
 import { InstallCard } from '../../components/InstallApp.jsx';
 import TeamRequests from '../../components/TeamRequests.jsx';
 import HomeRoutines from '../../components/HomeRoutines.jsx';
+import HomeWelcome from '../../components/HomeWelcome.jsx';
 import { addDays, appUrl, eventWhen, fmtDate, parseDate, timeAgo, today, toDateStr, useApi } from '../../lib.js';
 import { Badge, ErrorBox, Loading } from '../../components/ui.jsx';
 
@@ -310,6 +311,7 @@ export default function Home() {
           <TeamRequests />
           {requestCard}
           <div className="home-grid">
+            <HomeWelcome />
             {qtCard}
 
             {/* 최근 예배 출석 lives in 출석 now; members keep a link to their own record */}

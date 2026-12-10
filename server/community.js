@@ -299,6 +299,13 @@ communityRouter.patch('/', requireAdmin, async (req, res) => {
   res.json(await q.get('SELECT * FROM communities WHERE id = ?', req.c.id));
 });
 
+/** 홈's welcome card message, left by a 관리자 for everyone (empty text removes it). */
+communityRouter.put('/home-notice', requireAdmin, async (req, res) => {
+  const text = str(req.body.text, 300) || null;
+  await q.run('UPDATE communities SET home_notice = ? WHERE id = ?', text, req.c.id);
+  res.json({ ok: true });
+});
+
 /* ---------- 역할: the roles members get on 명부 (교역자, 교사 …), set by admins ---------- */
 
 const DEFAULT_POSITIONS = ['교역자', '교사', '임원', '리더', '청년', '학생', '어린이', '새가족'];

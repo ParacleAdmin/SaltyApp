@@ -5356,3 +5356,19 @@ body.org-dragging {
   border-color: #fff;
   color: var(--c);
 }
+.welcome-card {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 4px;
+}
+.welcome-title {
+  font-size: 20px;
+  font-weight: 800;
+  margin: 6px 0 2px;
+  word-break: keep-all;
+}
+.welcome-text {
+  font-size: 14px;
+  line-height: 1.5;
+}
