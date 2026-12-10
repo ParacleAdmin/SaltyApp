@@ -5372,3 +5372,10 @@ body.org-dragging {
   font-size: 14px;
   line-height: 1.5;
 }
+/* 홈 인사 제목: always one line (a long name is cut with …) */
+.welcome-title {
+  font-size: clamp(15px, 4.4vw, 18px);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
