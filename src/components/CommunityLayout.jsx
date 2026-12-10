@@ -55,7 +55,7 @@ export function Gate({ allow, children }) {
 export const useCommunity = () => useContext(CommunityCtx);
 
 /** What 그냥 참여하기 people may open: 홈, the 오늘의 묵상 it shows, 더보기 and 공동체 나가기. */
-const plainPaths = (base) => [base, `${base}/qt`, `${base}/more`, `${base}/settings`];
+const plainPaths = (base) => [base, `${base}/more`, `${base}/settings`];
 
 /** A menu link is lit on its own page and on the pages it holds as tabs (`also`). */
 function NavItem({ item, className, children }) {
@@ -218,7 +218,7 @@ export default function CommunityLayout() {
   if (!data || data.community.id !== Number(cid)) return <Loading />;
 
   const base = `/c/${cid}`;
-  // 그냥 참여하기 people reach nothing but 홈 (and what it links to) until they are placed.
+  // 준회원 reach nothing but the waiting page of 홈 (and leaving) until they are placed.
   if (data.me.plain && !plainPaths(base).includes(location.pathname.replace(/[/]+$/, ''))) return <Navigate to={base} replace />;
   const ctx = { ...data, base, cellLabel: data.community.cell_label || '셀', reload, chatUnread, refreshChatUnread: () => refreshChatUnread.current() };
   const items = navItems(ctx);

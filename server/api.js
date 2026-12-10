@@ -1,6 +1,6 @@
 import { Router } from 'express';
 import { authRouter, loadUser, requireAuth } from './auth.js';
-import { loadCommunity } from './access.js';
+import { holdPlain, loadCommunity } from './access.js';
 import { communityRouter, publicCommunityRouter } from './community.js';
 import { attendanceRouter, checkinRouter } from './attendance.js';
 import { contentRouter, publicBulletinRouter } from './content.js';
@@ -32,7 +32,7 @@ export function createApi() {
   api.use(publicCommunityRouter);
 
   const scoped = Router({ mergeParams: true });
-  scoped.use(requireAuth, loadCommunity);
+  scoped.use(requireAuth, loadCommunity, holdPlain);
   scoped.use(communityRouter);
   scoped.use(attendanceRouter);
   scoped.use(contentRouter);

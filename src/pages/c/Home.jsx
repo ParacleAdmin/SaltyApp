@@ -181,7 +181,7 @@ function FitLine({ children, max = 19, min = 13, className = '', bold }) {
 
 export default function Home() {
   const { base, me, counts, community, cellLabel } = useCommunity();
-  const { data, error, loading, reload } = useApi(`${base}/home`);
+  const { data, error, loading, reload } = useApi(me.plain ? null : `${base}/home`); // 준회원: nothing to load
 
   if (loading && !data) return <Loading />;
 
@@ -236,11 +236,26 @@ export default function Home() {
   return (
     <div className="page">
       <ErrorBox error={error} onRetry={reload} />
-      {data && me.plain && (
-        <>
-          {requestCard}
-          <div className="home-grid">{qtCard}</div>
-        </>
+      {me.plain && (
+        <div className="card waiting-card">
+          <div className="choice-icon">
+            <Hourglass size={22} />
+          </div>
+          <h2>가입 승인을 기다리고 있어요</h2>
+          {me.request && (
+            <p className="strong">
+              {me.request.cell_name
+                ? `${me.request.leader_name ? `${me.request.leader_name} ${cellLabel}장 · ` : ''}${me.request.cell_name}`
+                : me.request.group_name}{' '}
+              참여를 신청했어요
+            </p>
+          )}
+          <p className="muted">
+            가입은 끝났고, 관리자나 {cellLabel}장이 소속을 정해 주면 모든 화면을 볼 수 있어요.
+            <br />
+            오래 걸리면 관리자나 {cellLabel}장에게 문의해 주세요.
+          </p>
+        </div>
       )}
       {data && !me.plain && (
         <>

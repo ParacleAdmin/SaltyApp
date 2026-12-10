@@ -2,7 +2,7 @@ import { Router } from 'express';
 import { autoRoles } from './roles.js';
 import { q, tx } from './db.js';
 import { requireAuth } from './auth.js';
-import { accessOf, MENUS, myAccess, orgTree, own, requireAdmin, requireCan, requireStaff } from './access.js';
+import { accessOf, isPlain, MENUS, myAccess, orgTree, own, requireAdmin, requireCan, requireStaff } from './access.js';
 import { importOrgUnits, orgByMember, setMemberOrg } from './org.js';
 import { fail, int, josa, localStamp, randomCode, required, str } from './util.js';
 
@@ -250,18 +250,8 @@ communityRouter.get('/', async (req, res) => {
           m.id,
         )
       : null;
-  // 그냥 참여하기: joined without a 셀, 교구, 조직도 칸 or 사역팀 and leads nothing. Home shows them 오늘의 묵상 only.
-  let plain = false;
-  if (req.mem.role === 'member' && !req.isLeader && m) {
-    const placed =
-      m.cell_id != null ||
-      m.group_id != null ||
-      m.deputy_cell_id != null ||
-      (await q.get('SELECT 1 AS x FROM org_members WHERE member_id = ?', m.id)) ||
-      (await q.get('SELECT 1 AS x FROM member_teams WHERE member_id = ? AND pending = 0', m.id)) ||
-      (await q.get('SELECT 1 AS x FROM teams WHERE leader_member_id = ?', m.id));
-    plain = !placed;
-  }
+  // 준회원: joined without a 셀, 교구, 조직도 칸 or 사역팀 and leads nothing. Home shows them a waiting page only.
+  const plain = await isPlain(req);
   // The invite code goes to the 관리자 and to everyone placed in the community; 그냥 참여하기 people don't get it.
   if (!req.isAdmin && plain) delete c.invite_code;
   res.json({

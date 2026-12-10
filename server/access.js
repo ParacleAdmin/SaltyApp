@@ -274,6 +274,35 @@ export function requireCan(menu, action) {
   };
 }
 
+/**
+ * 준회원 (그냥 참여하기): joined, but placed nowhere — no 셀, 교구, 조직도 칸 or 사역팀 — and leads
+ * nothing. They see the waiting page of 홈 and nothing else until a 관리자 or 셀장 places them.
+ */
+export async function isPlain(req) {
+  if (req._plain !== undefined) return req._plain;
+  const m = req.myMember;
+  let plain = false;
+  if (req.mem.role === 'member' && !req.isLeader && m) {
+    const placed =
+      m.cell_id != null ||
+      m.group_id != null ||
+      m.deputy_cell_id != null ||
+      (await q.get('SELECT 1 AS x FROM org_members WHERE member_id = ?', m.id)) ||
+      (await q.get('SELECT 1 AS x FROM member_teams WHERE member_id = ? AND pending = 0', m.id)) ||
+      (await q.get('SELECT 1 AS x FROM teams WHERE leader_member_id = ?', m.id));
+    plain = !placed;
+  }
+  req._plain = plain;
+  return plain;
+}
+
+/** 준회원 reach only their 홈 (the community itself), leaving it, and reporting a problem; the rest answers 403. */
+export async function holdPlain(req, _res, next) {
+  const open = (req.method === 'GET' && req.path === '/') || (req.method === 'POST' && (req.path === '/leave' || req.path === '/reports'));
+  if (!open && (await isPlain(req))) fail(403, '가입 승인을 기다리는 중이라 아직 볼 수 없어요. 관리자나 셀장에게 문의해 주세요.');
+  next();
+}
+
 export function requireStaff(req, _res, next) {
   if (!req.isAdmin && !req.isLeader) fail(403, '관리자나 리더만 할 수 있어요.');
   next();
