@@ -2,6 +2,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { ArrowLeft, ArrowRight, BookOpen, Check, ChevronLeft, ChevronRight, ImagePlus, Maximize2, Pencil, Plus, Trash2, X } from 'lucide-react';
 import { useCommunity } from '../../components/CommunityLayout.jsx';
 import { addDays, api, fmtDate, imageToDataUrl, parseDate, timeAgo, today, toDateStr, useApi } from '../../lib.js';
+import { ShareTabs } from './Board.jsx';
 import { Avatar, Button, Empty, ErrorBox, Field, IconButton, Loading, Modal, PageHeader, confirmDialog, toast } from '../../components/ui.jsx';
 
 const WD = ['일', '월', '화', '수', '목', '금', '토'];
@@ -40,6 +41,7 @@ export default function Qt() {
 
   return (
     <div className="page">
+      <ShareTabs />
       <PageHeader
         title="묵상"
         sub="말씀을 묵상하고 서로의 은혜를 나눠요."

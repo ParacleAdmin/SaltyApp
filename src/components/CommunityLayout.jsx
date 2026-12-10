@@ -39,6 +39,17 @@ export const useCommunity = () => useContext(CommunityCtx);
 /** What 그냥 참여하기 people may open: 홈, the 오늘의 묵상 it shows, 더보기 and 공동체 나가기. */
 const plainPaths = (base) => [base, `${base}/qt`, `${base}/more`, `${base}/settings`];
 
+/** A menu link is lit on its own page and on the pages it holds as tabs (`also`). */
+function NavItem({ item, className, children }) {
+  const { pathname } = useLocation();
+  const held = (item.also || []).some((p) => pathname.startsWith(`${item.to.replace(/[/]board$/, '')}/${p}`));
+  return (
+    <NavLink to={item.to} end={item.end} className={({ isActive }) => `${className} ${isActive || held ? 'active' : ''}`}>
+      {children}
+    </NavLink>
+  );
+}
+
 export function navItems(ctx) {
   const { base, me, cellLabel } = ctx;
   // 그냥 참여하기: only 홈 for now.
@@ -48,9 +59,8 @@ export function navItems(ctx) {
     // 구성원: for admins and 셀 리더 only (a leader always has a 셀).
     me.can.people.view && { to: `${base}/people`, label: '구성원', icon: Contact, group: 'main', noTab: true },
     { to: `${base}/attendance`, label: '출석', icon: ClipboardCheck, group: 'main' },
-    { to: `${base}/qt`, label: '묵상', icon: BookOpen, group: 'main' },
-    { to: `${base}/board`, label: '나눔', icon: MessageCircle, group: 'main' },
-    { to: `${base}/prayers`, label: '기도제목', icon: HandHeart, group: 'main' },
+    // 나눔 holds 나눔 · 설교 · 기도제목 · 묵상 as tabs of its own, so they are one entry here.
+    { to: `${base}/board`, label: '나눔', icon: MessageCircle, group: 'main', also: ['sermons', 'prayers', 'qt'] },
     { to: `${base}/calendar`, label: '일정', icon: CalendarDays, group: 'main' },
     { to: `${base}/day`, label: '하루 일정', icon: CalendarClock, group: 'main' },
     { to: `${base}/bulletins`, label: '주보', icon: Newspaper, group: 'main' },
@@ -191,9 +201,9 @@ export default function CommunityLayout() {
             {items
               .filter((i) => i.group === 'main')
               .map((i) => (
-                <NavLink key={i.to} to={i.to} end={i.end} className="side-link">
+                <NavItem key={i.to} item={i} className="side-link">
                   <i.icon size={19} /> {i.label}
-                </NavLink>
+                </NavItem>
               ))}
             {items.some((i) => i.group === 'manage') && <div className="side-section">관리</div>}
             {items
@@ -237,10 +247,10 @@ export default function CommunityLayout() {
 
         <nav className="tabbar">
           {mobileTabs.map((i) => (
-            <NavLink key={i.to} to={i.to} end={i.end} className="tab">
+            <NavItem key={i.to} item={i} className="tab">
               <i.icon size={22} />
               <span>{i.label}</span>
-            </NavLink>
+            </NavItem>
           ))}
           <NavLink to={`${base}/more`} className="tab">
             <Menu size={22} />

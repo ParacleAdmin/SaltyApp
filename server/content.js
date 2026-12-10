@@ -422,6 +422,105 @@ contentRouter.post('/prayers/:id/pray', async (req, res) => {
   res.json({ iprayed: !had, prayed: (await q.get('SELECT COUNT(*) n FROM prayer_marks WHERE prayer_id = ?', p.id)).n });
 });
 
+/* ---------- 설교 ---------- */
+
+const sermonWriter = (req) => req.isAdmin || req.isPastor;
+
+/** A video link must be http(s); anything else is dropped rather than shown as a link. */
+function videoUrl(v) {
+  const s = str(v, 500);
+  if (!s) return null;
+  if (!/^https?:[/][/][^\s]+$/i.test(s)) fail(400, '영상 링크는 https://로 시작하는 주소로 적어 주세요.');
+  return s;
+}
+
+contentRouter.get('/sermons', async (req, res) => {
+  res.json(
+    await q.all(
+      `SELECT s.id, s.date, s.title, s.passage, s.preacher, s.video_url,
+         CASE WHEN EXISTS (SELECT 1 FROM sermon_notes n WHERE n.sermon_id = s.id AND n.user_id = ? AND n.body <> '') THEN 1 ELSE 0 END AS has_note
+       FROM sermons s WHERE s.community_id = ? ORDER BY s.date DESC, s.id DESC LIMIT 200`,
+      req.user.id,
+      req.c.id,
+    ),
+  );
+});
+
+contentRouter.get('/sermons/:id', async (req, res) => {
+  const sermon = await own(req, 'sermons', req.params.id);
+  const mine = await q.get('SELECT body, updated_at FROM sermon_notes WHERE sermon_id = ? AND user_id = ?', sermon.id, req.user.id);
+  res.json({ sermon, mine: mine || null });
+});
+
+contentRouter.post('/sermons', requirePastor, async (req, res) => {
+  if (!isDate(req.body.date)) fail(400, '날짜 형식이 올바르지 않아요.');
+  const r = await q.run(
+    'INSERT INTO sermons (community_id, date, title, passage, preacher, video_url, summary, created_by) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
+    req.c.id,
+    req.body.date,
+    required(req.body.title, '제목', 100),
+    str(req.body.passage, 100),
+    str(req.body.preacher, 50),
+    videoUrl(req.body.video_url),
+    str(req.body.summary, 20000),
+    req.user.id,
+  );
+  res.status(201).json(await q.get('SELECT * FROM sermons WHERE id = ?', r.id));
+});
+
+contentRouter.patch('/sermons/:id', requirePastor, async (req, res) => {
+  const s = await own(req, 'sermons', req.params.id);
+  if (req.body.date !== undefined && !isDate(req.body.date)) fail(400, '날짜 형식이 올바르지 않아요.');
+  await q.run(
+    'UPDATE sermons SET date = ?, title = ?, passage = ?, preacher = ?, video_url = ?, summary = ? WHERE id = ?',
+    req.body.date ?? s.date,
+    req.body.title !== undefined ? required(req.body.title, '제목', 100) : s.title,
+    req.body.passage !== undefined ? str(req.body.passage, 100) : s.passage,
+    req.body.preacher !== undefined ? str(req.body.preacher, 50) : s.preacher,
+    req.body.video_url !== undefined ? videoUrl(req.body.video_url) : s.video_url,
+    req.body.summary !== undefined ? str(req.body.summary, 20000) : s.summary,
+    s.id,
+  );
+  res.json(await q.get('SELECT * FROM sermons WHERE id = ?', s.id));
+});
+
+contentRouter.delete('/sermons/:id', requirePastor, async (req, res) => {
+  const s = await own(req, 'sermons', req.params.id);
+  await q.run('DELETE FROM sermons WHERE id = ?', s.id);
+  res.json({ ok: true });
+});
+
+/** My 설교 노트, newest sermon first (only mine, with the sermon's date and title). */
+contentRouter.get('/sermon-notes', async (req, res) => {
+  res.json(
+    await q.all(
+      `SELECT n.sermon_id, n.body, n.updated_at, s.date, s.title, s.passage
+       FROM sermon_notes n JOIN sermons s ON s.id = n.sermon_id
+       WHERE s.community_id = ? AND n.user_id = ? AND n.body <> '' ORDER BY s.date DESC, s.id DESC`,
+      req.c.id,
+      req.user.id,
+    ),
+  );
+});
+
+contentRouter.put('/sermons/:id/note', async (req, res) => {
+  const s = await own(req, 'sermons', req.params.id);
+  const body = str(req.body.body, 20000) || '';
+  if (!body) {
+    await q.run('DELETE FROM sermon_notes WHERE sermon_id = ? AND user_id = ?', s.id, req.user.id);
+    return res.json({ ok: true, body: '' });
+  }
+  await q.run(
+    `INSERT INTO sermon_notes (sermon_id, user_id, body, updated_at) VALUES (?, ?, ?, ?)
+     ON CONFLICT (sermon_id, user_id) DO UPDATE SET body = excluded.body, updated_at = excluded.updated_at`,
+    s.id,
+    req.user.id,
+    body,
+    localStamp(),
+  );
+  res.json({ ok: true, body });
+});
+
 /* ---------- calendar ---------- */
 
 contentRouter.get('/events', async (req, res) => {

@@ -252,6 +252,31 @@ CREATE TABLE IF NOT EXISTS reports (
   created_at TEXT NOT NULL DEFAULT (datetime('now','localtime'))
 );
 
+-- 설교: posted by 교역자 and 관리자 (video link, 말씀 요약), and each member's own 설교 노트 on it (private).
+CREATE TABLE IF NOT EXISTS sermons (
+  id INTEGER PRIMARY KEY,
+  community_id INTEGER NOT NULL REFERENCES communities(id) ON DELETE CASCADE,
+  date TEXT NOT NULL,
+  title TEXT NOT NULL,
+  passage TEXT,
+  preacher TEXT,
+  video_url TEXT,
+  summary TEXT,
+  created_by INTEGER REFERENCES users(id) ON DELETE SET NULL,
+  created_at TEXT NOT NULL DEFAULT (datetime('now','localtime'))
+);
+CREATE INDEX IF NOT EXISTS sermons_community ON sermons (community_id, date);
+
+CREATE TABLE IF NOT EXISTS sermon_notes (
+  id INTEGER PRIMARY KEY,
+  sermon_id INTEGER NOT NULL REFERENCES sermons(id) ON DELETE CASCADE,
+  user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  body TEXT NOT NULL DEFAULT '',
+  created_at TEXT NOT NULL DEFAULT (datetime('now','localtime')),
+  updated_at TEXT NOT NULL DEFAULT (datetime('now','localtime')),
+  UNIQUE (sermon_id, user_id)
+);
+
 CREATE TABLE IF NOT EXISTS comments (
   id INTEGER PRIMARY KEY,
   post_id INTEGER NOT NULL REFERENCES posts(id) ON DELETE CASCADE,
