@@ -298,8 +298,13 @@ export function CellModal({ cell, members, groups, cells, onClose, onSaved }) {
   const lockedOut = (m) =>
     !picked.has(m.id) && (m.cell_id ? m.cell_id !== cell.id : !!(community.group_label && m.group_id && String(m.group_id) !== String(groupId)));
   const rankOf = (m) => (rank.has(m.id) ? rank.get(m.id) : lockedOut(m) ? 4 : 3);
+  // Those of a 관리자 셀 who belong to this 셀 too: not 셀원 here, but one of them may be its 셀장.
+  const alsoHere = cell.id && !dual ? members.filter((m) => m.also_cell_id === cell.id && m.cell_id !== cell.id) : [];
   // A 셀장 from before who is in another 셀: shown apart until changed.
-  const outsideLeader = leader && !picked.has(Number(leader)) ? members.find((m) => String(m.id) === String(leader)) : null;
+  const outsideLeader =
+    leader && !picked.has(Number(leader)) && !alsoHere.some((m) => String(m.id) === String(leader))
+      ? members.find((m) => String(m.id) === String(leader))
+      : null;
 
   return (
     <Modal title={cell.id ? `${cellLabel} 편집` : `${cellLabel} 만들기`} onClose={onClose}>
@@ -423,6 +428,29 @@ export function CellModal({ cell, members, groups, cells, onClose, onSaved }) {
             )}
           </div>
         </Field>
+        {alsoHere.length > 0 && (
+          <Field label={`함께 속한 사람 · ${alsoHere.length}명`} hint={`관리자 ${cellLabel}에 있으면서 이 ${cellLabel}에도 속한 사람이에요. ${cellLabel}장으로 정할 수 있어요. 출석은 관리자 ${cellLabel}에서 체크해요.`}>
+            <div className="pick-list">
+              {alsoHere.map((m) => (
+                <div key={m.id} className="pick-item">
+                  <span className="grow">
+                    {m.name}
+                    <span className="muted small"> ({m.cell_name})</span>
+                  </span>
+                  <select
+                    className={`select role-select ${String(leader) === String(m.id) ? 'on' : ''}`}
+                    value={String(leader) === String(m.id) ? 'leader' : ''}
+                    onChange={(e) => (e.target.value === 'leader' ? setLeader(m.id) : String(leader) === String(m.id) && setLeader(''))}
+                    aria-label={`${m.name} 직책`}
+                  >
+                    <option value="">함께 속함</option>
+                    <option value="leader">{cellLabel}장</option>
+                  </select>
+                </div>
+              ))}
+            </div>
+          </Field>
+        )}
         <Button type="submit" block loading={busy}>
           저장
         </Button>
