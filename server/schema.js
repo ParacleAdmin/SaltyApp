@@ -306,6 +306,28 @@ CREATE TABLE IF NOT EXISTS chat_reads (
   PRIMARY KEY (channel_id, user_id)
 );
 
+-- 루틴: what each person does regularly (their own) and the days they checked it off.
+CREATE TABLE IF NOT EXISTS routines (
+  id INTEGER PRIMARY KEY,
+  community_id INTEGER NOT NULL REFERENCES communities(id) ON DELETE CASCADE,
+  user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  name TEXT NOT NULL,
+  days TEXT NOT NULL DEFAULT '0,1,2,3,4,5,6',
+  time TEXT,
+  color TEXT,
+  note TEXT,
+  archived INTEGER NOT NULL DEFAULT 0,
+  sort INTEGER NOT NULL DEFAULT 0,
+  created_at TEXT NOT NULL DEFAULT (datetime('now','localtime'))
+);
+CREATE INDEX IF NOT EXISTS routines_user ON routines (user_id, community_id);
+
+CREATE TABLE IF NOT EXISTS routine_logs (
+  routine_id INTEGER NOT NULL REFERENCES routines(id) ON DELETE CASCADE,
+  date TEXT NOT NULL,
+  PRIMARY KEY (routine_id, date)
+);
+
 CREATE TABLE IF NOT EXISTS comments (
   id INTEGER PRIMARY KEY,
   post_id INTEGER NOT NULL REFERENCES posts(id) ON DELETE CASCADE,

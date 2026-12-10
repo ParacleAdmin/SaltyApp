@@ -3,7 +3,7 @@ import { Link, Navigate, NavLink, Outlet, useLocation, useNavigate, useParams } 
 import {
   Lock,
   BookOpen,
-  CalendarClock,
+  Repeat,
   CalendarDays,
   Check,
   ChevronDown,
@@ -80,7 +80,7 @@ export function navItems(ctx) {
     // 나눔 holds 설교 · 기도제목 · 묵상 as tabs of its own, so they are one entry here (it opens on 설교).
     { to: `${base}/sermons`, label: '나눔', icon: MessageCircle, group: 'main', also: ['board', 'prayers', 'qt'] },
     { to: `${base}/calendar`, label: '일정', icon: CalendarDays, group: 'main' },
-    { to: `${base}/day`, label: '하루 일정', icon: CalendarClock, group: 'main' },
+    { to: `${base}/routine`, label: '루틴', icon: Repeat, group: 'main' },
     { to: `${base}/bulletins`, label: '주보', icon: Newspaper, group: 'main' },
     // 명부 · 구성원 · 셀 관리 · 재정 follow 조직도 > 메뉴 권한.
     me.can.members.view && { to: `${base}/members`, label: '명부', icon: Users, group: 'manage' },

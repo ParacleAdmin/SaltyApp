@@ -4,9 +4,16 @@ import { Cake, CalendarClock, ChevronLeft, ChevronRight, Clock, MapPin, Plus } f
 import { useCommunity } from '../../components/CommunityLayout.jsx';
 import EventModal, { EventBadges } from '../../components/EventModal.jsx';
 import { addDays, eventWhen, fmtDate, parseDate, today, toDateStr, useApi } from '../../lib.js';
-import { Button, ErrorBox, IconButton, PageHeader } from '../../components/ui.jsx';
+import { Button, ErrorBox, IconButton, PageHeader, Segmented } from '../../components/ui.jsx';
+import DayTimeline from './DayTimeline.jsx';
 
 const WD = ['일', '월', '화', '수', '목', '금', '토'];
+const VIEWS = [
+  { value: 'month', label: '월' },
+  { value: 'week', label: '주' },
+  { value: 'day', label: '일' },
+];
+const VIEW_KEY = 'saltybank-calendar-view';
 
 /** What a hovered day holds: every 일정 and every 생일 (the cell itself only has room for a few). */
 function DayPopup({ date, pos, events, birthdays }) {
@@ -36,6 +43,7 @@ function DayPopup({ date, pos, events, birthdays }) {
 
 export default function Calendar() {
   const { base } = useCommunity();
+  const [view, setViewState] = useState(() => (VIEWS.some((v) => v.value === localStorage.getItem(VIEW_KEY)) ? localStorage.getItem(VIEW_KEY) : 'month'));
   const [month, setMonth] = useState(() => today().slice(0, 7));
   const [selected, setSelected] = useState(today());
   const [editing, setEditing] = useState(null);
@@ -44,7 +52,21 @@ export default function Calendar() {
   const first = parseDate(`${month}-01`);
   const gridStart = addDays(`${month}-01`, -first.getDay());
   const days = Array.from({ length: 42 }, (_, i) => addDays(gridStart, i));
-  const { data, error, reload } = useApi(`${base}/events?from=${days[0]}&to=${days[41]}`);
+  // 주: the Sunday–Saturday week of the selected day.
+  const weekStart = addDays(selected, -parseDate(selected).getDay());
+  const weekDays = Array.from({ length: 7 }, (_, i) => addDays(weekStart, i));
+  const range = view === 'week' ? [weekDays[0], weekDays[6]] : [days[0], days[41]];
+  // 일 shows the timeline, which loads its own day.
+  const { data, error, reload } = useApi(view === 'day' ? null : `${base}/events?from=${range[0]}&to=${range[1]}`);
+  const setView = (v) => {
+    localStorage.setItem(VIEW_KEY, v);
+    setMonth(selected.slice(0, 7));
+    setViewState(v);
+  };
+  const goTo = (d) => {
+    setSelected(d);
+    setMonth(d.slice(0, 7));
+  };
 
   const eventsOn = (d) => (data?.events || []).filter((e) => e.start_date <= d && e.end_date >= d);
   const birthdaysOn = (d) => (data?.birthdays || []).filter((b) => b.date === d);
@@ -78,7 +100,65 @@ export default function Calendar() {
           </Button>
         }
       />
+      <div className="mb-12">
+        <Segmented value={view} onChange={setView} options={VIEWS} />
+      </div>
       <ErrorBox error={error} onRetry={reload} />
+      {view === 'day' && (
+        <>
+          <DayTimeline embedded date={selected} onDate={goTo} />
+          {editing && <EventModal event={editing} onClose={() => setEditing(null)} onSaved={reload} />}
+        </>
+      )}
+      {view === 'week' && (
+        <>
+          <div className="cal-head">
+            <h2>
+              {fmtDate(weekDays[0])} – {fmtDate(weekDays[6])}
+            </h2>
+            <div className="row gap-4">
+              <IconButton icon={ChevronLeft} label="이전 주" onClick={() => goTo(addDays(selected, -7))} />
+              <Button size="sm" variant="secondary" onClick={() => goTo(today())}>
+                오늘
+              </Button>
+              <IconButton icon={ChevronRight} label="다음 주" onClick={() => goTo(addDays(selected, 7))} />
+            </div>
+          </div>
+          <div className="cal-week">
+            {weekDays.map((d) => {
+              const evs = eventsOn(d);
+              const bds = birthdaysOn(d);
+              const dow = parseDate(d).getDay();
+              return (
+                <div key={d} className={`cal-wcol ${d === today() ? 'today' : ''} ${d === selected ? 'sel' : ''}`}>
+                  <button type="button" className={`cal-whead ${dow === 0 ? 'sun' : dow === 6 ? 'sat' : ''}`} onClick={() => (goTo(d), setView('day'))} aria-label={`${fmtDate(d)} 하루 일정 보기`}>
+                    <span>{WD[dow]}</span>
+                    <strong>{parseDate(d).getDate()}</strong>
+                  </button>
+                  <div className="cal-wlist">
+                    {bds.length > 0 && (
+                      <div className="cal-wbd">
+                        <Cake size={13} /> {bds.map((b) => b.name).join(', ')}
+                      </div>
+                    )}
+                    {evs.map((e) => (
+                      <button key={e.id} type="button" className="cal-wev" style={{ '--ev': e.color || 'var(--primary)' }} onClick={() => setEditing(e)}>
+                        <small>{e.start_date !== e.end_date && !e.start_time ? `${e.start_date.slice(5).replace("-", "/")} ~ ${e.end_date.slice(5).replace("-", "/")}` : eventWhen(e, { dates: false })}</small>
+                        <strong>{e.title}</strong>
+                        {e.location && <small>{e.location}</small>}
+                      </button>
+                    ))}
+                    {!evs.length && !bds.length && <span className="cal-wnone">일정 없음</span>}
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+          {editing && <EventModal event={editing} onClose={() => setEditing(null)} onSaved={reload} />}
+        </>
+      )}
+      {view === 'month' && (
+      <>
       <div className="cal-head">
         <h2>
           {first.getFullYear()}년 {first.getMonth() + 1}월
@@ -181,6 +261,8 @@ export default function Calendar() {
       </div>
 
       {editing && <EventModal event={editing} onClose={() => setEditing(null)} onSaved={reload} />}
+      </>
+      )}
     </div>
   );
 }

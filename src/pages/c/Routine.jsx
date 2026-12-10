@@ -1,0 +1,399 @@
+import { useState } from 'react';
+import { Check, ChevronLeft, ChevronRight, Flame, Pencil, Plus, Repeat, Trash2, Users } from 'lucide-react';
+import { useCommunity } from '../../components/CommunityLayout.jsx';
+import { api, addDays, fmtDate, parseDate, today, useApi } from '../../lib.js';
+import { Button, Empty, ErrorBox, Field, IconButton, Loading, Modal, PageHeader, Segmented, confirmDialog, toast } from '../../components/ui.jsx';
+
+const WD = ['일', '월', '화', '수', '목', '금', '토'];
+const COLORS = ['#4c6ef5', '#12b886', '#f59f00', '#e8590c', '#d6336c', '#7048e8'];
+const TABS = [
+  { value: 'today', label: '오늘' },
+  { value: 'week', label: '이번 주' },
+  { value: 'manage', label: '관리' },
+];
+const PEOPLE_TAB = { value: 'people', label: '구성원' }; // 관리자 only
+
+const weekdayOf = (d) => parseDate(d).getDay();
+const sundayOf = (d) => addDays(d, -weekdayOf(d));
+
+/** '매일', '평일', '주말' or '월·수·금'. */
+function daysLabel(days) {
+  const set = new Set(days);
+  if (set.size === 7) return '매일';
+  if (set.size === 5 && [1, 2, 3, 4, 5].every((n) => set.has(n))) return '평일';
+  if (set.size === 2 && set.has(0) && set.has(6)) return '주말';
+  return WD.filter((_, i) => set.has(i)).join('·');
+}
+
+export default function Routine() {
+  const { base, me } = useCommunity();
+  const [tab, setTabState] = useState('today');
+  const [weekStart, setWeekStart] = useState(() => sundayOf(today()));
+  const [editing, setEditing] = useState(null); // {} new, or a routine
+  const weekEnd = addDays(weekStart, 6);
+  const { data, error, loading, reload, setData } = useApi(`${base}/routines?from=${weekStart}&to=${weekEnd}`);
+  const routines = data?.routines || [];
+  const now = today();
+
+  const setTab = (t) => {
+    if (t !== 'week') setWeekStart(sundayOf(now)); // 오늘 and 관리 look at this week
+    setTabState(t);
+  };
+
+  /** Checks a day off (or takes it back) at once, then tells the server; a refusal puts it back. */
+  const toggle = async (r, date) => {
+    const done = !r.done.includes(date);
+    setData((d) => ({
+      ...d,
+      routines: d.routines.map((x) => (x.id === r.id ? { ...x, done: done ? [...x.done, date].sort() : x.done.filter((y) => y !== date) } : x)),
+    }));
+    try {
+      await api(`${base}/routines/${r.id}/check`, { method: 'PUT', body: { date, done } });
+      reload();
+    } catch (e) {
+      toast(e.message, 'error');
+      reload();
+    }
+  };
+
+  const remove = async (r) => {
+    if (!(await confirmDialog(`"${r.name}" 루틴을 지울까요?`, { okText: '지우기', danger: true, detail: '체크한 기록도 함께 지워져요.' }))) return;
+    try {
+      await api(`${base}/routines/${r.id}`, { method: 'DELETE' });
+      reload();
+    } catch (e) {
+      toast(e.message, 'error');
+    }
+  };
+
+  const scheduledToday = routines.filter((r) => r.days.includes(weekdayOf(now)));
+  const doneToday = scheduledToday.filter((r) => r.done.includes(now));
+
+  return (
+    <div className="page" style={{ maxWidth: 760 }}>
+      <PageHeader
+        title="루틴"
+        sub="매일 또는 정해진 요일에 하는 일을 관리하고, 오늘 한 일을 체크해요. 나와 관리자만 볼 수 있어요."
+        actions={
+          <Button size="sm" icon={Plus} onClick={() => setEditing({})}>
+            루틴 추가
+          </Button>
+        }
+      />
+      <ErrorBox error={error} onRetry={reload} />
+      {loading && !data && <Loading />}
+      {data && !routines.length && !me.isAdmin && (
+        <Empty icon={Repeat} title="아직 루틴이 없어요" action={<Button icon={Plus} onClick={() => setEditing({})}>첫 루틴 만들기</Button>}>
+          말씀 읽기, 기도, 운동처럼 꾸준히 하고 싶은 일을 루틴으로 만들어 보세요.
+        </Empty>
+      )}
+      {data && (routines.length > 0 || me.isAdmin) && (
+        <>
+          <div className="mb-12">
+            <Segmented value={tab} onChange={setTab} options={me.isAdmin ? [...TABS, PEOPLE_TAB] : TABS} />
+          </div>
+          {!routines.length && tab !== 'people' && (
+            <Empty icon={Repeat} title="아직 루틴이 없어요" action={<Button icon={Plus} onClick={() => setEditing({})}>첫 루틴 만들기</Button>}>
+              말씀 읽기, 기도, 운동처럼 꾸준히 하고 싶은 일을 루틴으로 만들어 보세요.
+            </Empty>
+          )}
+
+          {tab === 'people' && <PeopleView base={base} />}
+
+          {tab === 'today' && routines.length > 0 && (
+            <>
+              <div className="card routine-sum">
+                <div className="row between">
+                  <strong>{fmtDate(now)}</strong>
+                  <span className="muted">
+                    {scheduledToday.length ? `${doneToday.length} / ${scheduledToday.length} 완료` : '오늘 할 루틴이 없어요'}
+                  </span>
+                </div>
+                {scheduledToday.length > 0 && (
+                  <div className="routine-bar">
+                    <span style={{ width: `${(doneToday.length / scheduledToday.length) * 100}%` }} />
+                  </div>
+                )}
+              </div>
+              <div className="routine-list">
+                {scheduledToday
+                  .slice()
+                  .sort((a, b) => (a.time || '99:99').localeCompare(b.time || '99:99'))
+                  .map((r) => {
+                    const done = r.done.includes(now);
+                    return (
+                      <button key={r.id} type="button" className={`routine-row ${done ? 'done' : ''}`} style={{ '--c': r.color }} onClick={() => toggle(r, now)} aria-pressed={done}>
+                        <span className="routine-check">{done && <Check size={16} />}</span>
+                        <span className="grow">
+                          <strong>{r.name}</strong>
+                          <small>
+                            {r.time ? `${r.time} · ` : ''}
+                            {daysLabel(r.days)}
+                          </small>
+                        </span>
+                        {r.streak > 0 && (
+                          <span className="routine-streak">
+                            <Flame size={14} /> {r.streak}일
+                          </span>
+                        )}
+                      </button>
+                    );
+                  })}
+                {!scheduledToday.length && <div className="card muted">오늘은 쉬는 날이에요. 다른 요일의 루틴은 "이번 주"에서 볼 수 있어요.</div>}
+              </div>
+            </>
+          )}
+
+          {tab === 'week' && routines.length > 0 && (
+            <>
+              <WeekNav weekStart={weekStart} setWeekStart={setWeekStart} />
+              <WeekCards routines={routines} weekStart={weekStart} onToggle={toggle} />
+            </>
+          )}
+
+          {tab === 'manage' && routines.length > 0 && (
+            <div className="routine-list">
+              {routines.map((r) => (
+                <div key={r.id} className="card routine-manage" style={{ '--c': r.color }}>
+                  <i className="dot" />
+                  <div className="grow">
+                    <strong>{r.name}</strong>
+                    <small className="muted">
+                      {daysLabel(r.days)}
+                      {r.time ? ` · ${r.time}` : ''}
+                      {r.streak > 0 ? ` · ${r.streak}일 연속` : ''}
+                    </small>
+                    {r.note && <p className="small muted mt-4">{r.note}</p>}
+                  </div>
+                  <IconButton icon={Pencil} label="수정" onClick={() => setEditing(r)} />
+                  <IconButton icon={Trash2} label="삭제" onClick={() => remove(r)} />
+                </div>
+              ))}
+            </div>
+          )}
+        </>
+      )}
+
+      {editing && (
+        <RoutineModal
+          routine={editing}
+          base={base}
+          onClose={() => setEditing(null)}
+          onSaved={() => {
+            setEditing(null);
+            reload();
+          }}
+        />
+      )}
+    </div>
+  );
+}
+
+function RoutineModal({ routine, base, onClose, onSaved }) {
+  const isNew = !routine.id;
+  const [form, setForm] = useState({
+    name: routine.name || '',
+    days: routine.days || [0, 1, 2, 3, 4, 5, 6],
+    time: routine.time || '',
+    color: routine.color || COLORS[0],
+    note: routine.note || '',
+  });
+  const [error, setError] = useState(null);
+  const [busy, setBusy] = useState(false);
+  const set = (k, v) => setForm((f) => ({ ...f, [k]: v }));
+  const toggleDay = (n) => set('days', form.days.includes(n) ? form.days.filter((d) => d !== n) : [...form.days, n].sort());
+
+  const save = async (e) => {
+    e?.preventDefault();
+    setBusy(true);
+    setError(null);
+    try {
+      const body = { name: form.name, days: form.days, time: form.time || null, color: form.color, note: form.note };
+      if (isNew) await api(`${base}/routines`, { method: 'POST', body });
+      else await api(`${base}/routines/${routine.id}`, { method: 'PATCH', body });
+      onSaved();
+    } catch (err) {
+      setError(err);
+      setBusy(false);
+    }
+  };
+
+  return (
+    <Modal
+      title={isNew ? '루틴 추가' : '루틴 수정'}
+      onClose={onClose}
+      small
+      footer={
+        <>
+          <Button variant="secondary" onClick={onClose}>
+            취소
+          </Button>
+          <Button type="submit" form="routine-form" loading={busy}>
+            저장
+          </Button>
+        </>
+      }
+    >
+      <form id="routine-form" onSubmit={save}>
+        <ErrorBox error={error} />
+        <Field label="루틴 이름" required>
+          <input className="input" value={form.name} maxLength={40} placeholder="예: 아침 말씀 읽기" onChange={(e) => set('name', e.target.value)} autoFocus={isNew} required />
+        </Field>
+        <Field label="반복 요일">
+          <div className="routine-pick">
+            {WD.map((w, i) => (
+              <button key={w} type="button" className={form.days.includes(i) ? 'on' : ''} onClick={() => toggleDay(i)} aria-pressed={form.days.includes(i)}>
+                {w}
+              </button>
+            ))}
+          </div>
+          <div className="row gap-8 mt-8">
+            <button type="button" className="btn btn-ghost btn-sm" onClick={() => set('days', [0, 1, 2, 3, 4, 5, 6])}>
+              매일
+            </button>
+            <button type="button" className="btn btn-ghost btn-sm" onClick={() => set('days', [1, 2, 3, 4, 5])}>
+              평일
+            </button>
+            <button type="button" className="btn btn-ghost btn-sm" onClick={() => set('days', [0, 6])}>
+              주말
+            </button>
+          </div>
+        </Field>
+        <Field label="시간" hint="정하지 않아도 돼요.">
+          <input className="input" type="time" value={form.time} onChange={(e) => set('time', e.target.value)} />
+        </Field>
+        <Field label="색">
+          <div className="routine-colors">
+            {COLORS.map((c) => (
+              <button key={c} type="button" className={form.color === c ? 'on' : ''} style={{ background: c }} onClick={() => set('color', c)} aria-label={`색 ${c}`} aria-pressed={form.color === c} />
+            ))}
+          </div>
+        </Field>
+        <Field label="메모">
+          <input className="input" value={form.note} maxLength={200} placeholder="선택" onChange={(e) => set('note', e.target.value)} />
+        </Field>
+      </form>
+    </Modal>
+  );
+}
+
+/** The week's name and its previous / this / next buttons. */
+function WeekNav({ weekStart, setWeekStart }) {
+  const now = today();
+  return (
+    <div className="cal-head">
+      <h2>
+        {fmtDate(weekStart)} – {fmtDate(addDays(weekStart, 6))}
+      </h2>
+      <div className="row gap-4">
+        <IconButton icon={ChevronLeft} label="이전 주" onClick={() => setWeekStart(addDays(weekStart, -7))} />
+        <Button size="sm" variant="secondary" onClick={() => setWeekStart(sundayOf(now))}>
+          이번 주
+        </Button>
+        <IconButton icon={ChevronRight} label="다음 주" onClick={() => setWeekStart(addDays(weekStart, 7))} />
+      </div>
+    </div>
+  );
+}
+
+/** Each routine with its seven days of the week; without onToggle the days only show (someone else's). */
+function WeekCards({ routines, weekStart, onToggle }) {
+  const now = today();
+  return (
+    <div className="routine-list">
+      {routines.map((r) => {
+        const week = Array.from({ length: 7 }, (_, i) => addDays(weekStart, i));
+        const planned = week.filter((d) => r.days.includes(weekdayOf(d)) && d <= now);
+        const doneCount = planned.filter((d) => r.done.includes(d)).length;
+        return (
+          <div key={r.id} className="card routine-week" style={{ '--c': r.color }}>
+            <div className="row between gap-8">
+              <span className="routine-name">
+                <i className="dot" /> <strong>{r.name}</strong>
+                {r.time && <small>{r.time}</small>}
+              </span>
+              <span className="muted small">
+                {r.streak > 0 && (
+                  <span className="routine-streak" style={{ marginRight: 8 }}>
+                    <Flame size={14} /> {r.streak}일
+                  </span>
+                )}
+                {planned.length ? `${doneCount}/${planned.length}` : '—'}
+              </span>
+            </div>
+            <div className="routine-days">
+              {week.map((d) => {
+                const on = r.days.includes(weekdayOf(d));
+                const done = r.done.includes(d);
+                const future = d > now;
+                return (
+                  <button
+                    key={d}
+                    type="button"
+                    className={`routine-day ${on ? 'on' : 'off'} ${done ? 'done' : ''} ${d === now ? 'today' : ''} ${on && !done && !future && d < now ? 'missed' : ''}`}
+                    disabled={!on || future || !onToggle}
+                    onClick={() => onToggle?.(r, d)}
+                    aria-label={`${fmtDate(d)} ${r.name} ${done ? '완료' : '안 함'}`}
+                    aria-pressed={done}
+                  >
+                    <small>{WD[weekdayOf(d)]}</small>
+                    <span>{done ? <Check size={15} /> : parseDate(d).getDate()}</span>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+        );
+      })}
+    </div>
+  );
+}
+
+/** 관리자: everyone in the community, then one person's routines to read. */
+function PeopleView({ base }) {
+  const [person, setPerson] = useState(null);
+  const { data, error, loading, reload } = useApi(`${base}/routines/people`);
+  if (person) return <PersonView base={base} person={person} onBack={() => setPerson(null)} />;
+  return (
+    <>
+      <ErrorBox error={error} onRetry={reload} />
+      {loading && !data && <Loading />}
+      <p className="muted small mb-8">구성원의 루틴을 볼 수 있어요. 보기만 하고 바꿀 수는 없어요.</p>
+      <div className="routine-list">
+        {(data || []).map((p) => (
+          <button key={p.id} type="button" className="card card-link routine-person" onClick={() => setPerson(p)}>
+            <Users size={18} />
+            <span className="grow">
+              <strong>{p.name}</strong>
+              <small className="muted">{p.routines ? `루틴 ${p.routines}개` : '루틴 없음'}</small>
+            </span>
+            {p.planned > 0 && <span className="muted small">이번 주 {p.done}/{p.planned}</span>}
+            <ChevronRight size={18} color="var(--text-3)" />
+          </button>
+        ))}
+      </div>
+    </>
+  );
+}
+
+function PersonView({ base, person, onBack }) {
+  const [weekStart, setWeekStart] = useState(() => sundayOf(today()));
+  const { data, error, loading, reload } = useApi(`${base}/routines/user/${person.id}?from=${weekStart}&to=${addDays(weekStart, 6)}`);
+  return (
+    <>
+      <button type="button" className="btn btn-ghost btn-sm mb-8" onClick={onBack}>
+        <ChevronLeft size={15} /> 구성원 목록
+      </button>
+      <h2 className="mb-8">{person.name}님의 루틴</h2>
+      <ErrorBox error={error} onRetry={reload} />
+      {loading && !data && <Loading />}
+      {data && !data.routines.length && <div className="card muted">아직 루틴이 없어요.</div>}
+      {data && data.routines.length > 0 && (
+        <>
+          <WeekNav weekStart={weekStart} setWeekStart={setWeekStart} />
+          <WeekCards routines={data.routines} weekStart={weekStart} />
+        </>
+      )}
+    </>
+  );
+}

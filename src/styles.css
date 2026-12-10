@@ -4970,3 +4970,302 @@ body.org-dragging {
   font-size: 19px;
   margin: 4px 0 0;
 }
+/* 일정 · 주 view: seven days side by side, stacked on a phone. */
+.cal-week {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 8px;
+  align-items: start;
+}
+.cal-wcol {
+  background: var(--surface, #fff);
+  border: 1px solid var(--line-2);
+  border-radius: 12px;
+  overflow: hidden;
+}
+.cal-wcol.today {
+  border-color: var(--primary);
+}
+.cal-whead {
+  display: flex;
+  align-items: baseline;
+  justify-content: center;
+  gap: 6px;
+  width: 100%;
+  padding: 8px 4px;
+  border: none;
+  border-bottom: 1px solid var(--line-2);
+  background: var(--surface-2, #f6f7fb);
+  font: inherit;
+  cursor: pointer;
+}
+.cal-whead strong {
+  font-size: 16px;
+}
+.cal-whead.sun {
+  color: #e03131;
+}
+.cal-whead.sat {
+  color: #1c7ed6;
+}
+.cal-wcol.today .cal-whead strong {
+  background: var(--primary);
+  color: #fff;
+  border-radius: 999px;
+  padding: 0 7px;
+}
+.cal-wlist {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 8px;
+  min-height: 90px;
+}
+.cal-wev {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  text-align: left;
+  padding: 6px 8px;
+  border: none;
+  border-left: 4px solid var(--ev);
+  border-radius: 6px;
+  background: color-mix(in srgb, var(--ev) 12%, #fff);
+  font: inherit;
+  cursor: pointer;
+  min-width: 0;
+}
+.cal-wev strong {
+  font-size: 13px;
+  word-break: keep-all;
+}
+.cal-wev small,
+.cal-wbd {
+  font-size: 11px;
+  color: var(--text-2);
+}
+.cal-wbd {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  color: #c2255c;
+}
+.cal-wnone {
+  font-size: 11px;
+  color: var(--text-3);
+  text-align: center;
+  margin-top: 8px;
+}
+@media (max-width: 800px) {
+  .cal-week {
+    grid-template-columns: 1fr;
+  }
+  .cal-whead {
+    justify-content: flex-start;
+    padding: 8px 12px;
+  }
+  .cal-wlist {
+    min-height: 0;
+  }
+}
+/* 루틴 */
+.routine-sum {
+  margin-bottom: 10px;
+}
+.routine-bar {
+  height: 8px;
+  border-radius: 99px;
+  background: var(--line-2);
+  margin-top: 10px;
+  overflow: hidden;
+}
+.routine-bar span {
+  display: block;
+  height: 100%;
+  background: var(--primary);
+  transition: width 0.25s;
+}
+.routine-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.routine-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  padding: 14px;
+  text-align: left;
+  font: inherit;
+  background: var(--surface, #fff);
+  border: 1px solid var(--line-2);
+  border-left: 5px solid var(--c);
+  border-radius: 12px;
+  cursor: pointer;
+}
+.routine-row strong,
+.routine-row small {
+  display: block;
+}
+.routine-row small {
+  color: var(--text-3);
+  font-size: 12px;
+  margin-top: 2px;
+}
+.routine-check {
+  width: 26px;
+  height: 26px;
+  flex: none;
+  border-radius: 50%;
+  border: 2px solid var(--c);
+  display: grid;
+  place-items: center;
+  color: #fff;
+}
+.routine-row.done {
+  background: color-mix(in srgb, var(--c) 8%, #fff);
+}
+.routine-row.done .routine-check {
+  background: var(--c);
+}
+.routine-row.done strong {
+  color: var(--text-3);
+  text-decoration: line-through;
+}
+.routine-streak {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  font-size: 12px;
+  font-weight: 700;
+  color: #e8590c;
+  white-space: nowrap;
+}
+.routine-name {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+.routine-name small {
+  color: var(--text-3);
+}
+.routine-week .dot,
+.routine-manage .dot {
+  background: var(--c);
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  display: inline-block;
+  flex: none;
+}
+.routine-days {
+  display: grid;
+  grid-template-columns: repeat(7, 1fr);
+  gap: 6px;
+  margin-top: 12px;
+}
+.routine-day {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 3px;
+  padding: 0;
+  border: none;
+  background: none;
+  font: inherit;
+  cursor: pointer;
+}
+.routine-day small {
+  font-size: 11px;
+  color: var(--text-3);
+}
+.routine-day span {
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  font-size: 13px;
+  border: 2px solid var(--line-2);
+  color: var(--text-2);
+}
+.routine-day.on span {
+  border-color: var(--c);
+}
+.routine-day.off span {
+  border-style: dashed;
+  opacity: 0.45;
+}
+.routine-day.done span {
+  background: var(--c);
+  border-color: var(--c);
+  color: #fff;
+}
+.routine-day.missed span {
+  border-color: #e03131;
+  color: #e03131;
+}
+.routine-day.today small {
+  color: var(--primary);
+  font-weight: 700;
+}
+.routine-day:disabled {
+  cursor: default;
+}
+.routine-manage {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.routine-manage strong,
+.routine-manage small {
+  display: block;
+}
+.routine-pick {
+  display: flex;
+  gap: 6px;
+}
+.routine-pick button {
+  flex: 1;
+  height: 38px;
+  border-radius: 10px;
+  border: 1px solid var(--line);
+  background: #fff;
+  font: inherit;
+  cursor: pointer;
+}
+.routine-pick button.on {
+  background: var(--primary);
+  border-color: var(--primary);
+  color: #fff;
+}
+.routine-colors {
+  display: flex;
+  gap: 10px;
+}
+.routine-colors button {
+  width: 30px;
+  height: 30px;
+  border-radius: 50%;
+  border: 3px solid #fff;
+  box-shadow: 0 0 0 1px var(--line);
+  cursor: pointer;
+}
+.routine-colors button.on {
+  box-shadow: 0 0 0 2px var(--text-1, #222);
+}
+.routine-person {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  text-align: left;
+  font: inherit;
+  cursor: pointer;
+}
+.routine-person strong,
+.routine-person small {
+  display: block;
+}

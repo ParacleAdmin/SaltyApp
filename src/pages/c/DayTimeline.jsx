@@ -82,11 +82,15 @@ const nowMinutes = () => {
   return d.getHours() * 60 + d.getMinutes();
 };
 
-export default function DayTimeline() {
+/**
+ * 하루 일정. On its own page the day is in the address (?date=); inside 일정's 일 view (embedded) the
+ * calendar gives the day (date) and takes the change (onDate), and the page header is left to it.
+ */
+export default function DayTimeline({ embedded = false, date: givenDate, onDate }) {
   const { base, community } = useCommunity();
   const [params, setParams] = useSearchParams();
-  const date = isDateStr(params.get('date')) ? params.get('date') : today();
-  const setDate = (d) => setParams(d === today() ? {} : { date: d }, { replace: true });
+  const date = embedded ? givenDate : isDateStr(params.get('date')) ? params.get('date') : today();
+  const setDate = embedded ? onDate : (d) => setParams(d === today() ? {} : { date: d }, { replace: true });
 
   const { data, error, loading, reload } = useApi(`${base}/events?from=${date}&to=${date}`);
   const [editing, setEditing] = useState(null);
@@ -165,23 +169,25 @@ export default function DayTimeline() {
   };
 
   return (
-    <div className="page" style={{ maxWidth: 820 }}>
-      <PageHeader
-        title="하루 일정"
-        sub="00:00부터 23:59까지, 하루를 시간 막대로 봐요."
-        actions={
-          <>
-            {!inPopup && (
-              <a className="btn btn-secondary btn-sm" href={windowUrl} target={windowName} onClick={openWindow}>
-                <ExternalLink size={15} /> 새 창
-              </a>
-            )}
-            <Button size="sm" icon={Plus} onClick={newFromHeader}>
-              일정 추가
-            </Button>
-          </>
-        }
-      />
+    <div className={embedded ? undefined : 'page'} style={embedded ? undefined : { maxWidth: 820 }}>
+      {!embedded && (
+        <PageHeader
+          title="하루 일정"
+          sub="00:00부터 23:59까지, 하루를 시간 막대로 봐요."
+          actions={
+            <>
+              {!inPopup && (
+                <a className="btn btn-secondary btn-sm" href={windowUrl} target={windowName} onClick={openWindow}>
+                  <ExternalLink size={15} /> 새 창
+                </a>
+              )}
+              <Button size="sm" icon={Plus} onClick={newFromHeader}>
+                일정 추가
+              </Button>
+            </>
+          }
+        />
+      )}
 
       <div className="day-nav">
         <IconButton icon={ChevronLeft} label="전날" onClick={() => setDate(addDays(date, -1))} />
@@ -206,9 +212,11 @@ export default function DayTimeline() {
             오늘
           </Button>
         )}
-        <Link to={`${base}/calendar`} className="btn btn-ghost btn-sm day-nav-month">
-          달력
-        </Link>
+        {!embedded && (
+          <Link to={`${base}/calendar`} className="btn btn-ghost btn-sm day-nav-month">
+            달력
+          </Link>
+        )}
       </div>
 
       <ErrorBox error={error} onRetry={reload} />
