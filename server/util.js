@@ -1,4 +1,4 @@
-import { isStoredImage, randomBytes, storeImage, toBase64Url } from './platform.js';
+import { isStoredImage, randomBytes, removeImage, storeImage, toBase64Url } from './platform.js';
 
 export class HttpError extends Error {
   constructor(status, message) {
@@ -75,6 +75,17 @@ export function required(v, label, max = 200) {
 export function int(v) {
   const n = Number(v);
   return Number.isFinite(n) ? Math.round(n) : null;
+}
+
+/** Deletes the stored files of an images column (a JSON list of addresses) once its row is gone. */
+export async function removeImages(json) {
+  let list = [];
+  try {
+    list = JSON.parse(json || '[]');
+  } catch {
+    /* not a list */
+  }
+  if (Array.isArray(list)) for (const url of list) if (typeof url === 'string') await removeImage(url);
 }
 
 const MIME_EXT = { 'image/png': 'png', 'image/jpeg': 'jpg', 'image/webp': 'webp', 'image/gif': 'gif' };

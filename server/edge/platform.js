@@ -28,6 +28,18 @@ export async function storeImage(ext, base64, mime) {
   return publicPrefix() + name;
 }
 
+/** Deletes a photo from the bucket; an address outside it or a missing file is ignored. */
+export async function removeImage(url) {
+  if (!isStoredImage(url)) return;
+  const name = url.slice(publicPrefix().length).split('?')[0];
+  if (!/^[A-Za-z0-9_-]+\.[a-z]+$/.test(name)) return;
+  try {
+    await fetch(`${env('SUPABASE_URL')}/storage/v1/object/${BUCKET}/${name}`, { method: 'DELETE', headers: serviceHeaders() });
+  } catch {
+    /* the message is gone either way; the file can be cleaned up later */
+  }
+}
+
 /** Whether saveImage() can keep this URL as is (a photo already in the bucket). */
 export const isStoredImage = (url) => url.startsWith(publicPrefix());
 

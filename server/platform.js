@@ -32,6 +32,17 @@ export function storeImage(ext, base64) {
   return `/uploads/${name}`;
 }
 
+/** Deletes an image stored by storeImage(); a missing file or a foreign address is ignored. */
+export function removeImage(url) {
+  if (!isStoredImage(url)) return;
+  const file = path.join(UPLOAD_DIR, path.basename(url));
+  try {
+    fs.unlinkSync(file);
+  } catch {
+    /* already gone */
+  }
+}
+
 /** Whether saveImage() can keep this URL as is (an image stored earlier). */
 export const isStoredImage = (url) => url.startsWith('/uploads/');
 

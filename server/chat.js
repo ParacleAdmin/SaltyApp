@@ -1,7 +1,7 @@
 import { Router } from 'express';
 import { q } from './db.js';
 import { own, requireAdmin } from './access.js';
-import { fail, localStamp, required, saveImage, str } from './util.js';
+import { fail, localStamp, removeImages, required, saveImage, str } from './util.js';
 
 /*
  * 관리자 메신저: channels and messages only the community's 관리자 read and write (like Slack).
@@ -96,7 +96,9 @@ chatRouter.delete('/chat/channels/:id', async (req, res) => {
   const ch = await own(req, 'chat_channels', req.params.id);
   const { n } = await q.get('SELECT COUNT(*) AS n FROM chat_channels WHERE community_id = ?', req.c.id);
   if (Number(n) <= 1) fail(400, '채널이 하나는 있어야 해요.');
+  const pics = await q.all('SELECT images FROM chat_messages WHERE channel_id = ? AND images IS NOT NULL', ch.id);
   await q.run('DELETE FROM chat_channels WHERE id = ?', ch.id); // its messages and reads go with it
+  for (const p of pics) await removeImages(p.images); // then the pictures in Storage
   res.json({ ok: true });
 });
 
@@ -163,7 +165,9 @@ chatRouter.patch('/chat/messages/:id', async (req, res) => {
 
 chatRouter.delete('/chat/messages/:id', async (req, res) => {
   const m = await myMessage(req);
+  const pics = await q.get('SELECT images FROM chat_messages WHERE id = ?', m.id);
   await q.run('DELETE FROM chat_messages WHERE id = ?', m.id);
+  await removeImages(pics?.images); // the pictures too, so they stop taking up Storage
   res.json({ ok: true });
 });
 
