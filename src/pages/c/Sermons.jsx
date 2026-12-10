@@ -278,17 +278,10 @@ function WeekSermon({ data, channel, base, onChanged }) {
           {sermon?.title || live?.title}
         </p>
         <p className="muted small mt-4">{[sermon?.passage, sermon?.preacher].filter(Boolean).join(' · ') || '본문과 설교자는 교역자가 적으면 나와요.'}</p>
-
-        {channel && (
-          <a className="btn btn-secondary btn-sm mt-12" href={channel} target="_blank" rel="noopener noreferrer">
-            <Video size={15} /> 라이브 보기 <ExternalLink size={13} />
-          </a>
-        )}
-      </div>
-      <div className="card mt-12">
-        <span className="label-sm">말씀 요약</span>
-        {sermon?.summary ? <p className="pre mt-4">{sermon.summary}</p> : <p className="muted mt-4">아직 올라온 말씀 요약이 없어요.</p>}
-
+        <div className="sermon-summary">
+          <span className="label-sm">말씀 요약</span>
+          {sermon?.summary ? <p className="pre mt-4">{sermon.summary}</p> : <p className="muted mt-4">아직 올라온 말씀 요약이 없어요.</p>}
+        </div>
       </div>
       {sermon && (
         <div className="card mt-12">

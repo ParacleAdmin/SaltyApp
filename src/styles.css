@@ -4490,3 +4490,8 @@ body.org-dragging {
   text-align: left;
   cursor: pointer;
 }
+.sermon-summary {
+  margin-top: 14px;
+  padding-top: 14px;
+  border-top: 1px solid var(--line-2);
+}
