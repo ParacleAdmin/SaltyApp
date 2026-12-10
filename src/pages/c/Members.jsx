@@ -41,11 +41,38 @@ export default function Members() {
   const teamNames = useMemo(() => new Map((teams || []).map((t) => [t.id, t.name])), [teams]);
   const [q, setQ] = useState('');
   const [cellFilter, setCellFilter] = useState('all');
+  const [view, setView] = useState('all'); // 'all' | 'verified' (앱에 연결된 사람) | 'dups' (이름이나 연락처가 같은 사람)
   const [editing, setEditing] = useState(null);
   const [importing, setImporting] = useState(false);
 
+  // 이름이나 연락처가 같은 구성원끼리의 묶음 (한 사람이 두 번 들어갔는지 확인하려는 것).
+  const { dupInfo, dupGroups } = useMemo(() => {
+    const byKey = new Map();
+    for (const m of archived ? [] : data || []) {
+      const name = (m.name || '').replace(/\s+/g, '');
+      const phone = (m.phone || '').replace(/\D/g, '');
+      if (name) byKey.set(`n:${name}`, [...(byKey.get(`n:${name}`) || []), m]);
+      if (phone.length >= 9) byKey.set(`p:${phone}`, [...(byKey.get(`p:${phone}`) || []), m]);
+    }
+    const info = new Set();
+    const groups = [];
+    for (const [key, ms] of byKey) {
+      if (ms.length < 2) continue;
+      const byName = key.startsWith('n:');
+      // 이름만 같은데 모두 인증을 마쳤다면 각자 가입한 다른 사람이라 중복이 아니에요 (연락처가 같으면 묶여요).
+      if (byName && ms.every((m) => m.user_id)) continue;
+      groups.push({ key, why: byName ? '이름이 같아요' : '연락처가 같아요', title: byName ? ms[0].name : ms[0].phone, members: ms });
+      for (const m of ms) info.add(m.id);
+    }
+    groups.sort((x, y) => x.title.localeCompare(y.title, 'ko'));
+    return { dupInfo: info, dupGroups: groups };
+  }, [data, archived]);
+  const verifiedCount = (data || []).filter((m) => m.user_id).length;
+
   const list = useMemo(() => {
     let l = data || [];
+    if (view === 'verified') l = l.filter((m) => m.user_id);
+    else if (view === 'dups') l = l.filter((m) => dupInfo.has(m.id));
     if (cellFilter === 'none') l = l.filter((m) => !m.cell_id);
     else if (cellFilter !== 'all') l = l.filter((m) => m.cell_id === cellFilter);
     const s = q.trim();
@@ -54,13 +81,55 @@ export default function Members() {
         [m.name, m.phone, m.position, cellOf(m), ...titlesOf(m), ...(m.team_ids || []).map((id) => teamNames.get(id))].some((v) => v && hasText(v, s)),
       );
     return l;
-  }, [data, cellFilter, q, cellNames, teamNames]);
+  }, [data, cellFilter, q, cellNames, teamNames, view, dupInfo]);
 
   const refresh = () => {
     reload();
     reloadCells();
     reloadCommunity();
   };
+
+  const renderRow = (m) => (
+              <div
+                key={m.id}
+                className="list-item member-row"
+                role={me.can.members.edit ? 'button' : undefined}
+                tabIndex={me.can.members.edit ? 0 : undefined}
+                onClick={() => me.can.members.edit && setEditing(m)}
+                onKeyDown={(e) => me.can.members.edit && e.key === 'Enter' && setEditing(m)}
+                style={{ cursor: me.can.members.edit ? 'pointer' : 'default' }}
+              >
+                <Avatar name={m.name} />
+                <div className="grow">
+                  <div className="list-title">
+                    {m.name}
+                    {[...cellRoles(m), ...titlesOf(m)].map((t) => (
+                      <Badge key={t} tone="blue">
+                        {t}
+                      </Badge>
+                    ))}
+                    {m.position && <Badge>{m.position}</Badge>}
+                    {m.user_id && (
+                      <span
+                        title={loginText(m) ? `인증 완료 · ${loginText(m)}` : '인증 완료'}
+                        style={{ background: 'var(--primary)', color: '#fff', display: 'inline-flex', borderRadius: '50%', padding: 2 }}
+                      >
+                        <Check size={11} strokeWidth={3.5} />
+                      </span>
+                    )}
+                    {m.user_id && <ProviderMark provider={m.login_provider} size={16} />}
+                  </div>
+                  <div className="list-sub">
+                    {[cellOf(m), m.phone, m.birthday && `🎂 ${birthdayText(m.birthday)}`].filter(Boolean).join(' · ') || `${cellLabel} 미배정`}
+                  </div>
+                </div>
+                {m.phone && (
+                  <a className="icon-btn touch-only" href={`tel:${m.phone}`} onClick={(e) => e.stopPropagation()} aria-label={`${m.name}에게 전화`}>
+                    <Phone size={17} />
+                  </a>
+                )}
+              </div>
+  );
 
   const exportCsv = () =>
     downloadCsv('명부.csv', [
@@ -94,7 +163,10 @@ export default function Members() {
         {me.can.members.edit && (
           <Segmented
             value={archived}
-            onChange={setArchived}
+            onChange={(v) => {
+              setArchived(v);
+              setView('all');
+            }}
             options={[
               { value: false, label: '구성원' },
               { value: true, label: '보관함' },
@@ -102,6 +174,20 @@ export default function Members() {
           />
         )}
       </div>
+      {!archived && (
+        <div className="chips wrap mb-12">
+          {[
+            ['all', '전체', null],
+            ['verified', '인증 완료', verifiedCount],
+            ['dups', '중복 확인', dupGroups.length],
+          ].map(([v, label, n]) => (
+            <button key={v} type="button" className={`chip ${view === v ? 'active' : ''}`} onClick={() => setView(v)}>
+              {v === 'verified' && <Check size={13} strokeWidth={3} style={{ verticalAlign: -2 }} />} {label}
+              {n != null && <span className="muted"> {n}</span>}
+            </button>
+          ))}
+        </div>
+      )}
       {cells?.length > 0 && (
         <FilterChips
           className="mb-12"
@@ -148,49 +234,27 @@ export default function Members() {
               </Button>
             )}
           </div>
-          <div className="list">
-            {list.map((m) => (
-              <div
-                key={m.id}
-                className="list-item member-row"
-                role={me.can.members.edit ? 'button' : undefined}
-                tabIndex={me.can.members.edit ? 0 : undefined}
-                onClick={() => me.can.members.edit && setEditing(m)}
-                onKeyDown={(e) => me.can.members.edit && e.key === 'Enter' && setEditing(m)}
-                style={{ cursor: me.can.members.edit ? 'pointer' : 'default' }}
-              >
-                <Avatar name={m.name} />
-                <div className="grow">
-                  <div className="list-title">
-                    {m.name}
-                    {[...cellRoles(m), ...titlesOf(m)].map((t) => (
-                      <Badge key={t} tone="blue">
-                        {t}
-                      </Badge>
-                    ))}
-                    {m.position && <Badge>{m.position}</Badge>}
-                    {m.user_id && (
-                      <span
-                        title={loginText(m) ? `인증 완료 · ${loginText(m)}` : '인증 완료'}
-                        style={{ background: 'var(--primary)', color: '#fff', display: 'inline-flex', borderRadius: '50%', padding: 2 }}
-                      >
-                        <Check size={11} strokeWidth={3.5} />
-                      </span>
-                    )}
-                    {m.user_id && <ProviderMark provider={m.login_provider} size={16} />}
-                  </div>
-                  <div className="list-sub">
-                    {[cellOf(m), m.phone, m.birthday && `🎂 ${birthdayText(m.birthday)}`].filter(Boolean).join(' · ') || `${cellLabel} 미배정`}
-                  </div>
+          {view === 'dups' && (
+            <p className="muted small mb-12">
+              이름이나 연락처가 같은 구성원을 묶어 보여 줘요. 한 사람이 두 번 들어갔다면 한쪽을 눌러 보관하거나 정보를 맞춰 주세요.
+            </p>
+          )}
+          {view === 'dups' ? (
+            dupGroups.map((g) => {
+              const shown = g.members.filter((m) => list.includes(m));
+              return shown.length ? (
+                <div key={g.key} className="mb-12">
+                  <p className="dup-head">
+                    {g.why} · {g.title}
+                  </p>
+                  <div className="list">{shown.map(renderRow)}</div>
                 </div>
-                {m.phone && (
-                  <a className="icon-btn touch-only" href={`tel:${m.phone}`} onClick={(e) => e.stopPropagation()} aria-label={`${m.name}에게 전화`}>
-                    <Phone size={17} />
-                  </a>
-                )}
-              </div>
-            ))}
-          </div>
+              ) : null;
+            })
+          ) : (
+            <div className="list">{list.map(renderRow)}</div>
+          )}
+          {view === 'dups' && !dupGroups.length && <div className="list-item muted">이름이나 연락처가 같은 구성원이 없어요.</div>}
         </>
       )}
       {editing && <MemberModal member={editing} cells={cells || []} onClose={() => setEditing(null)} onSaved={refresh} />}

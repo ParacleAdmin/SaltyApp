@@ -10,7 +10,34 @@ import { Badge, ErrorBox, Loading } from '../../components/ui.jsx';
 
 const WD = ['일', '월', '화', '수', '목', '금', '토'];
 
-/** The Home 일정: a month with a dot per 일정 and a cake with the 생일 count; the picked day's items are listed under it. */
+/**
+ * The Home 일정: a month where every 일정 is a coloured bar with its title in the day (a multi-day one is one bar across its days),
+ * the cake with the 생일 count beside the date; the picked day is listed under it.
+ */
+const BAR_LANES = 3;
+function weekLayout(week, events) {
+  const first = week[0];
+  const last = week[6];
+  const segs = events
+    .filter((e) => e.start_date <= last && e.end_date >= first)
+    .map((e) => {
+      const s = e.start_date < first ? 0 : week.indexOf(e.start_date);
+      const t = e.end_date > last ? 6 : week.indexOf(e.end_date);
+      return { e, s, t, cutL: e.start_date < first, cutR: e.end_date > last };
+    })
+    .sort((x, y) => y.t - y.s - (x.t - x.s) || x.s - y.s || (x.e.start_time || '').localeCompare(y.e.start_time || ''));
+  const lanes = [];
+  for (const g of segs) {
+    let l = lanes.findIndex((used) => !used.some((d) => d >= g.s && d <= g.t));
+    if (l < 0) l = lanes.push([]) - 1;
+    for (let d = g.s; d <= g.t; d++) lanes[l].push(d);
+    g.lane = l;
+  }
+  const hidden = Array(7).fill(0);
+  for (const g of segs) if (g.lane >= BAR_LANES) for (let d = g.s; d <= g.t; d++) hidden[d]++;
+  return { shown: segs.filter((g) => g.lane < BAR_LANES), hidden, laneCount: Math.max(2, Math.min(BAR_LANES, lanes.length)) };
+}
+
 function MiniCalendar({ base }) {
   const [month, setMonth] = useState(() => today().slice(0, 7));
   const [selected, setSelected] = useState(today());
@@ -41,32 +68,54 @@ function MiniCalendar({ base }) {
           <ChevronRight size={18} />
         </button>
       </div>
-      <div className="mini-cal-grid">
-        {WD.map((w) => (
-          <span key={w} className="mini-cal-wd">
-            {w}
-          </span>
-        ))}
-        {days.map((d) => {
-          const evs = eventsOn(d);
-          const bds = birthdaysOn(d);
-          const dow = parseDate(d).getDay();
+      <div className="bar-cal">
+        <div className="bar-cal-wds">
+          {WD.map((w) => (
+            <span key={w} className="mini-cal-wd">
+              {w}
+            </span>
+          ))}
+        </div>
+        {Array.from({ length: weeks }, (_, wi) => {
+          const week = days.slice(wi * 7, wi * 7 + 7);
+          const { shown, hidden, laneCount } = weekLayout(week, data?.events || []);
           return (
-            <button
-              key={d}
-              type="button"
-              className={`mini-cal-day ${d.slice(0, 7) !== month ? 'other' : ''} ${d === today() ? 'today' : ''} ${d === selected ? 'sel' : ''} ${dow === 0 ? 'sun' : dow === 6 ? 'sat' : ''}`}
-              onClick={() => setSelected(d)}
-              aria-label={`${fmtDate(d)} 일정 ${evs.length + bds.length}개`}
-            >
-              <span className="dn">{parseDate(d).getDate()}</span>
-              <span className="mini-cal-marks">
-                {evs.slice(0, 3).map((e) => (
-                  <i key={e.id} style={{ background: e.color || 'var(--primary)' }} />
-                ))}
-                {bds.length > 0 && <Cake size={9} color="#c2255c" />}
-              </span>
-            </button>
+            <div key={week[0]} className="bar-week" style={{ gridTemplateRows: `28px repeat(${laneCount}, 19px)` }}>
+              {week.map((d, i) => {
+                const bds = birthdaysOn(d);
+                const dow = i;
+                return (
+                  <button
+                    key={d}
+                    type="button"
+                    className={`bar-day ${d.slice(0, 7) !== month ? 'other' : ''} ${d === today() ? 'today' : ''} ${d === selected ? 'sel' : ''} ${dow === 0 ? 'sun' : dow === 6 ? 'sat' : ''}`}
+                    style={{ gridColumn: i + 1, gridRow: `1 / span ${laneCount + 1}` }}
+                    onClick={() => setSelected(d)}
+                    aria-label={`${fmtDate(d)} 일정 ${eventsOn(d).length + bds.length}개`}
+                  >
+                    <span className="bar-day-top">
+                      <span className="dn">{parseDate(d).getDate()}</span>
+                      {bds.length > 0 && (
+                        <span className="cal-bd" title={`생일 ${bds.length}명`}>
+                          <Cake size={11} /> {bds.length}
+                        </span>
+                      )}
+                    </span>
+                    {hidden[i] > 0 && <span className="bar-more">+{hidden[i]}</span>}
+                  </button>
+                );
+              })}
+              {shown.map((g) => (
+                <span
+                  key={`${g.e.id}-${week[0]}`}
+                  className={`bar-ev ${g.cutL ? 'cut-l' : ''} ${g.cutR ? 'cut-r' : ''}`}
+                  style={{ gridColumn: `${g.s + 1} / ${g.t + 2}`, gridRow: g.lane + 2, background: g.e.color || 'var(--primary)' }}
+                  title={g.e.title}
+                >
+                  {g.e.title}
+                </span>
+              ))}
+            </div>
           );
         })}
       </div>
