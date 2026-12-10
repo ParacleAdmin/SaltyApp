@@ -1,7 +1,7 @@
 import { Router } from 'express';
-import { q } from './db.js';
+import { q, tx } from './db.js';
 import { myCommunities } from './access.js';
-import { identityRouter, loadUser, setPassword } from './identity.js';
+import { deleteLoginAccount, identityRouter, loadUser, setPassword } from './identity.js';
 import { withOperator } from './operator.js';
 import { accountFields, birthDate, genderValue, normUsername, phoneNumber, usernameProblem } from './accounts.js';
 import { fail, required } from './util.js';
@@ -66,6 +66,45 @@ authRouter.post('/complete', async (req, res) => {
   }
   const user = withOperator({ ...req.user, username: f.username, name: f.name, phone: f.phone, birthday: f.birthday, gender: f.gender });
   res.json({ user, communities: await myCommunities(req.user.id) });
+});
+
+/**
+ * 회원 탈퇴. Everything the person wrote goes with the account (기도제목, 나눔 글, 댓글, 문제 알림 …).
+ * Their 명부 entry stays with the name only (연락처·생일·성별 cleared), so 출석 records keep adding up.
+ * A 관리자 who is the only one in a community that has other people must hand it over first.
+ */
+authRouter.post('/withdraw', requireAuth, async (req, res) => {
+  if (String(req.body.confirm || '').trim() !== '탈퇴') fail(400, "확인을 위해 '탈퇴'를 입력해 주세요.");
+  const uid = req.user.id;
+  const stuck = await q.all(
+    `SELECT c.name FROM memberships m JOIN communities c ON c.id = m.community_id
+     WHERE m.user_id = ? AND m.role = 'admin'
+       AND NOT EXISTS (SELECT 1 FROM memberships o WHERE o.community_id = m.community_id AND o.role = 'admin' AND o.user_id <> m.user_id)
+       AND EXISTS (SELECT 1 FROM memberships o WHERE o.community_id = m.community_id AND o.user_id <> m.user_id)`,
+    uid,
+  );
+  if (stuck.length) {
+    fail(400, `'${stuck.map((c) => c.name).join("', '")}'의 관리자가 나뿐이에요. 다른 사람을 관리자로 정한 뒤에 탈퇴해 주세요.`);
+  }
+  await tx(async () => {
+    const mine = (await q.all('SELECT id FROM members WHERE user_id = ?', uid)).map((r) => r.id);
+    for (const id of mine) {
+      await q.run('DELETE FROM prayers WHERE member_id = ?', id); // 기도제목 others wrote about them
+      await q.run(
+        'UPDATE members SET user_id = NULL, phone = NULL, birthday = NULL, gender = NULL, req_group_id = NULL, req_cell_id = NULL, req_unit_id = NULL, req_pastor = 0, requested_at = NULL WHERE id = ?',
+        id,
+      );
+    }
+    // A community with nobody else in it goes with them.
+    for (const m of await q.all('SELECT community_id FROM memberships WHERE user_id = ?', uid)) {
+      const others = await q.get('SELECT 1 AS x FROM memberships WHERE community_id = ? AND user_id <> ?', m.community_id, uid);
+      if (!others) await q.run('DELETE FROM communities WHERE id = ?', m.community_id);
+    }
+    await q.run('DELETE FROM reports WHERE user_id = ?', uid);
+    await q.run('DELETE FROM users WHERE id = ?', uid); // memberships, posts, comments, prayers … go with it
+  });
+  await deleteLoginAccount(req.user);
+  res.json({ ok: true });
 });
 
 authRouter.use(identityRouter);

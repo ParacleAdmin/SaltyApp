@@ -8,12 +8,13 @@ import { Avatar, Badge, Button, ErrorBox, Field, Logo, Modal, PageHeader, confir
 import { BirthdayInput, GenderInput } from './Auth.jsx';
 
 export default function Me() {
-  const { user, communities, setUser } = useAuth();
+  const { user, communities, setUser, logout } = useAuth();
   const navigate = useNavigate();
   const [form, setForm] = useState({ name: user.name, phone: user.phone || '', birthday: user.birthday || '', gender: user.gender || '' });
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState(null);
   const [pwOpen, setPwOpen] = useState(false);
+  const [leaveOpen, setLeaveOpen] = useState(false);
 
   const save = async (e) => {
     e.preventDefault();
@@ -130,9 +131,63 @@ export default function Me() {
         <Button variant="ghost" className="mt-24" icon={LogOut} onClick={() => navigate('/logout')}>
           로그아웃
         </Button>
+        <p className="center mt-24">
+          <button type="button" className="link-btn muted small" onClick={() => setLeaveOpen(true)}>
+            회원 탈퇴
+          </button>
+        </p>
       </div>
       {pwOpen && <PasswordModal onClose={() => setPwOpen(false)} />}
+      {leaveOpen && (
+        <WithdrawModal
+          onClose={() => setLeaveOpen(false)}
+          onDone={async () => {
+            await logout();
+            navigate('/', { replace: true });
+            toast('탈퇴했어요. 그동안 함께해 주셔서 고마워요.');
+          }}
+        />
+      )}
     </div>
+  );
+}
+
+/** 회원 탈퇴: says what goes and what stays, and asks for the word 탈퇴 before it happens. */
+function WithdrawModal({ onClose, onDone }) {
+  const [confirm, setConfirm] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState(null);
+  const submit = async (e) => {
+    e.preventDefault();
+    setBusy(true);
+    setError(null);
+    try {
+      await api('/auth/withdraw', { method: 'POST', body: { confirm } });
+      await onDone();
+    } catch (err) {
+      setError(err);
+      setBusy(false);
+    }
+  };
+  return (
+    <Modal title="회원 탈퇴" onClose={onClose}>
+      <form onSubmit={submit}>
+        <ErrorBox error={error} />
+        <p className="strong">탈퇴하면 되돌릴 수 없어요.</p>
+        <ul className="muted small mt-8 mb-16" style={{ paddingLeft: 18, lineHeight: 1.7 }}>
+          <li>계정(이메일, 아이디, 비밀번호)이 지워져요. 같은 이메일로 다시 가입할 수는 있어요.</li>
+          <li>내가 쓴 기도제목, 나눔 글, 댓글이 모두 지워져요.</li>
+          <li>공동체 명부에는 이름만 남고, 전화번호·생년월일·성별은 지워져요. 지난 출석 기록은 그대로 남아요.</li>
+          <li>혼자 있는 공동체는 함께 지워져요. 다른 구성원이 있는 공동체의 관리자라면 먼저 다른 사람을 관리자로 정해 주세요.</li>
+        </ul>
+        <Field label="확인을 위해 '탈퇴'를 입력해 주세요">
+          <input className="input" value={confirm} onChange={(e) => setConfirm(e.target.value)} autoComplete="off" placeholder="탈퇴" />
+        </Field>
+        <Button type="submit" variant="danger" block loading={busy} disabled={confirm.trim() !== '탈퇴'}>
+          탈퇴하기
+        </Button>
+      </form>
+    </Modal>
   );
 }
 

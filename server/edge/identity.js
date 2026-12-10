@@ -227,6 +227,15 @@ identityRouter.post('/login', async (req, res) => {
   throw new Error(`auth token ${r.status}: ${JSON.stringify(data)}`);
 });
 
+/** Used by 회원 탈퇴 (server/auth.js): removes the Supabase Auth user, so the e-mail is no longer kept. */
+export async function deleteLoginAccount(user) {
+  if (!user.authId) return;
+  const del = () => fetch(`${SUPABASE_URL}/auth/v1/admin/users/${user.authId}`, { method: 'DELETE', headers: serviceHeaders() });
+  let res = await del();
+  if (!res.ok && res.status !== 404) res = await del();
+  if (!res.ok && res.status !== 404) throw new Error(`auth admin delete user ${res.status}: ${await res.text()}`);
+}
+
 /** Used by "가입 정보 입력" (server/auth.js): the 아이디 login's password. */
 export async function setPassword(user, password) {
   const res = await fetch(`${SUPABASE_URL}/auth/v1/admin/users/${user.authId}`, {

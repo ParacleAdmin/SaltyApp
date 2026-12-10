@@ -97,6 +97,9 @@ identityRouter.post('/login', async (req, res) => {
 });
 
 /** Used by "가입 정보 입력" (server/auth.js) for accounts made before the 아이디 existed. */
+/** Used by 회원 탈퇴 (server/auth.js): nothing outside the users row here; its sessions go with it. */
+export async function deleteLoginAccount() {}
+
 export async function setPassword(user, password) {
   await q.run('UPDATE users SET password_hash = ? WHERE id = ?', await hashPassword(password), user.id);
 }
