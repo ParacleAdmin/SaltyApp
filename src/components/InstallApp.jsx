@@ -131,9 +131,9 @@ export function InstallCard() {
   return (
     <>
       <div className="card card-notice mb-12 row gap-12">
-        <div className="choice-icon">
+        <button type="button" className="choice-icon" aria-label="앱 설치하기" onClick={start} style={{ border: 'none', cursor: 'pointer' }}>
           <Download size={20} />
-        </div>
+        </button>
         <button type="button" className="grow install-card-body" onClick={start}>
           <p className="strong">SaltyApp을 홈 화면에 설치하세요</p>
           <p className="muted">앱처럼 아이콘을 눌러 바로 열 수 있어요.</p>
