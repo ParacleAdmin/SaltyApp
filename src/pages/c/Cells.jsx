@@ -342,6 +342,29 @@ export function CellModal({ cell, members, groups, cells, onClose, onSaved }) {
             </span>
           </span>
         </label>
+        {alsoHere.length > 0 && (
+          <Field label={`함께 속한 사람 · ${alsoHere.length}명`} hint={`관리자 ${cellLabel}에 있으면서 이 ${cellLabel}에도 속한 사람이에요. ${cellLabel}장으로 정할 수 있어요. 출석은 관리자 ${cellLabel}에서 체크해요.`}>
+            <div className="pick-list">
+              {alsoHere.map((m) => (
+                <div key={m.id} className="pick-item">
+                  <span className="grow">
+                    {m.name}
+                    <span className="muted small"> ({m.cell_name})</span>
+                  </span>
+                  <select
+                    className={`select role-select ${String(leader) === String(m.id) ? 'on' : ''}`}
+                    value={String(leader) === String(m.id) ? 'leader' : ''}
+                    onChange={(e) => (e.target.value === 'leader' ? setLeader(m.id) : String(leader) === String(m.id) && setLeader(''))}
+                    aria-label={`${m.name} 직책`}
+                  >
+                    <option value="">함께</option>
+                    <option value="leader">{cellLabel}장</option>
+                  </select>
+                </div>
+              ))}
+            </div>
+          </Field>
+        )}
         <Field
           label={`구성원 선택 · ${picked.size}명`}
           hint={
@@ -428,29 +451,6 @@ export function CellModal({ cell, members, groups, cells, onClose, onSaved }) {
             )}
           </div>
         </Field>
-        {alsoHere.length > 0 && (
-          <Field label={`함께 속한 사람 · ${alsoHere.length}명`} hint={`관리자 ${cellLabel}에 있으면서 이 ${cellLabel}에도 속한 사람이에요. ${cellLabel}장으로 정할 수 있어요. 출석은 관리자 ${cellLabel}에서 체크해요.`}>
-            <div className="pick-list">
-              {alsoHere.map((m) => (
-                <div key={m.id} className="pick-item">
-                  <span className="grow">
-                    {m.name}
-                    <span className="muted small"> ({m.cell_name})</span>
-                  </span>
-                  <select
-                    className={`select role-select ${String(leader) === String(m.id) ? 'on' : ''}`}
-                    value={String(leader) === String(m.id) ? 'leader' : ''}
-                    onChange={(e) => (e.target.value === 'leader' ? setLeader(m.id) : String(leader) === String(m.id) && setLeader(''))}
-                    aria-label={`${m.name} 직책`}
-                  >
-                    <option value="">함께 속함</option>
-                    <option value="leader">{cellLabel}장</option>
-                  </select>
-                </div>
-              ))}
-            </div>
-          </Field>
-        )}
         <Button type="submit" block loading={busy}>
           저장
         </Button>
