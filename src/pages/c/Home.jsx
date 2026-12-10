@@ -1,6 +1,6 @@
 import { useLayoutEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { BookOpen, Cake, ChevronLeft, ChevronRight, ClipboardCheck, HandHeart, MessageCircle, MessageSquareWarning, Hourglass, UserPlus } from 'lucide-react';
+import { BookOpen, Cake, ChevronLeft, ChevronRight, ClipboardCheck, HandHeart, MessageCircle, MessageSquareWarning, Hourglass, Pin, UserPlus } from 'lucide-react';
 import { useCommunity } from '../../components/CommunityLayout.jsx';
 import JoinRequests from '../../components/JoinRequests.jsx';
 import { InstallCard } from '../../components/InstallApp.jsx';
@@ -187,9 +187,9 @@ export default function Home() {
 
   if (loading && !data) return <Loading />;
 
-  // 홈's board: 나눔 posts and published 주보 together, newest first.
-  const board = [...(data?.posts || []), ...(data?.bulletins || []).map((b) => ({ ...b, bulletin: true }))]
-    .sort((x, y) => String(y.created_at).localeCompare(String(x.created_at)))
+  // 홈's board: 공지사항 and published 주보 together, pinned first and then newest.
+  const board = [...(data?.notices || []), ...(data?.bulletins || []).map((b) => ({ ...b, bulletin: true, pinned: 0 }))]
+    .sort((x, y) => y.pinned - x.pinned || String(y.created_at).localeCompare(String(x.created_at)))
     .slice(0, 8);
 
   // The 교구/셀 I asked for, while it waits for approval.
@@ -342,16 +342,13 @@ export default function Home() {
           <MiniCalendar base={base} />
 
           <div className="section-title">
-            <h2>최근 나눔</h2>
-            <span className="row gap-12">
-              {me.isAdmin && <Link to={`${base}/bulletins`}>주보 관리</Link>}
-              <Link to={`${base}/board`}>더보기</Link>
-            </span>
+            <h2>공지사항</h2>
+            <Link to={`${base}/notices`}>{me.isAdmin ? '더보기 · 쓰기' : '더보기'}</Link>
           </div>
           <div className="card board-card">
             <div className="board-row board-head">
-              <span className="board-title">내용</span>
-              <span className="board-author">작성자</span>
+              <span className="board-title">제목</span>
+              <span className="board-author">구분</span>
               <span className="board-date">작성</span>
             </div>
             {board.map((it) =>
@@ -364,16 +361,18 @@ export default function Home() {
                   <span className="board-date">{timeAgo(it.created_at)}</span>
                 </a>
               ) : (
-                <Link key={`p${it.id}`} to={`${base}/board`} className="board-row">
-                  <span className="board-title ellipsis">{it.body}</span>
-                  <span className="board-author ellipsis">{it.author}</span>
+                <Link key={`n${it.id}`} to={`${base}/notices?open=${it.id}`} className="board-row">
+                  <span className="board-title ellipsis">
+                    {it.pinned ? <Pin size={13} className="notice-pin" /> : null} {it.title}
+                  </span>
+                  <span className="board-author ellipsis">공지</span>
                   <span className="board-date">{timeAgo(it.created_at)}</span>
                 </Link>
               ),
             )}
             {!board.length && (
-              <Link to={`${base}/board`} className="board-row muted">
-                <span className="board-title">{community.name}의 첫 나눔을 남겨 보세요.</span>
+              <Link to={`${base}/notices`} className="board-row muted">
+                <span className="board-title">{me.isAdmin ? '첫 공지를 남겨 보세요.' : '아직 공지가 없어요.'}</span>
               </Link>
             )}
           </div>

@@ -33,6 +33,7 @@ import Finance from './pages/c/Finance.jsx';
 import Settings from './pages/c/Settings.jsx';
 import Org from './pages/c/Org.jsx';
 import More from './pages/c/More.jsx';
+import Notices from './pages/c/Notices.jsx';
 
 function Root() {
   const { user, communities, ready } = useAuth();
@@ -121,6 +122,7 @@ export default function App() {
         <Route path="calendar" element={<Calendar />} />
         <Route path="day" element={<DayTimeline />} />
         <Route path="routine" element={<Routine />} />
+        <Route path="notices" element={<Notices />} />
         <Route path="bulletins" element={<Bulletins />} />
         <Route path="bulletins/:bid" element={<BulletinEdit />} />
         <Route path="members" element={<Gate allow={(me) => me.can.members.view}><Members /></Gate>} />

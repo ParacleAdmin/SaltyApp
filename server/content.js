@@ -108,9 +108,8 @@ contentRouter.get('/home', async (req, res) => {
       today,
     );
   }
-  const posts = await q.all(
-    `SELECT p.id, p.body, p.created_at, u.name AS author FROM posts p JOIN users u ON u.id = p.user_id
-     WHERE p.community_id = ? ORDER BY p.id DESC LIMIT 8`,
+  const notices = await q.all(
+    'SELECT id, title, pinned, created_at FROM notices WHERE community_id = ? ORDER BY pinned DESC, created_at DESC, id DESC LIMIT 8',
     req.c.id,
   );
   const prayers = (await q
@@ -124,7 +123,7 @@ contentRouter.get('/home', async (req, res) => {
     lastService,
     events: (await visibleEvents(req, today, addDays(today, 30))).slice(0, 5),
     birthdays: await upcomingBirthdays(req, 7),
-    posts,
+    notices,
     openPrayers: prayers,
     greeting: await greetingFacts(req, today),
   });
