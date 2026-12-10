@@ -1,5 +1,5 @@
 import { createContext, useContext, useEffect, useRef, useState } from 'react';
-import { Link, NavLink, Outlet, useNavigate, useParams } from 'react-router-dom';
+import { Link, Navigate, NavLink, Outlet, useLocation, useNavigate, useParams } from 'react-router-dom';
 import {
   BookOpen,
   CalendarClock,
@@ -33,8 +33,13 @@ const CommunityCtx = createContext(null);
 /** { community, me: {role, isAdmin, isPastor, isLeader, member, cellId, leaderCellIds}, counts, base, cellLabel, reload } */
 export const useCommunity = () => useContext(CommunityCtx);
 
+/** What 그냥 참여하기 people may open: 홈, the 오늘의 묵상 it shows, 더보기 and 공동체 나가기. */
+const plainPaths = (base) => [base, `${base}/qt`, `${base}/more`, `${base}/settings`];
+
 export function navItems(ctx) {
   const { base, me, cellLabel } = ctx;
+  // 그냥 참여하기: only 홈 for now.
+  if (me.plain) return [{ to: base, label: '홈', icon: House, end: true, group: 'main' }];
   const items = [
     { to: base, label: '홈', icon: House, end: true, group: 'main' },
     // 구성원: for admins and 셀 리더 only (a leader always has a 셀).
@@ -98,6 +103,7 @@ export default function CommunityLayout() {
   const { cid } = useParams();
   const { user } = useAuth();
   const navigate = useNavigate();
+  const location = useLocation();
   const { data, error, loading, reload } = useApi(`/c/${cid}`);
   const [reporting, setReporting] = useState(false);
   const install = useInstallAction();
@@ -122,6 +128,8 @@ export default function CommunityLayout() {
   if (!data || data.community.id !== Number(cid)) return <Loading />;
 
   const base = `/c/${cid}`;
+  // 그냥 참여하기 people reach nothing but 홈 (and what it links to) until they are placed.
+  if (data.me.plain && !plainPaths(base).includes(location.pathname.replace(/[/]+$/, ''))) return <Navigate to={base} replace />;
   const ctx = { ...data, base, cellLabel: data.community.cell_label || '셀', reload };
   const items = navItems(ctx);
   const mobileTabs = items.filter((i) => !i.noTab).slice(0, 4);

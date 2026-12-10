@@ -32,18 +32,20 @@ export default function More() {
         <ChevronRight size={18} color="var(--text-3)" />
       </Link>
 
-      <div className="more-group">
-        <h2>공동체</h2>
-        <div className="list">
-          {main.map((i) => (
-            <Link key={i.to} to={i.to} className="more-item">
-              <i.icon size={20} />
-              {i.label}
-              <ChevronRight size={18} className="chev" />
-            </Link>
-          ))}
+      {main.length > 0 && (
+        <div className="more-group">
+          <h2>공동체</h2>
+          <div className="list">
+            {main.map((i) => (
+              <Link key={i.to} to={i.to} className="more-item">
+                <i.icon size={20} />
+                {i.label}
+                <ChevronRight size={18} className="chev" />
+              </Link>
+            ))}
+          </div>
         </div>
-      </div>
+      )}
 
       <div className="more-group mt-16">
         <h2>관리</h2>
