@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { Check, ChevronLeft, Copy, KeyRound, LogOut, Plus, Users } from 'lucide-react';
 import { useAuth } from '../auth.jsx';
-import { api, appUrl, copyText } from '../lib.js';
+import { api, appUrl, copyText, hangulToKeys } from '../lib.js';
 import { Button, ErrorBox, Field, Logo, toast } from '../components/ui.jsx';
 
 const KINDS = [
@@ -112,8 +112,12 @@ export default function Start() {
                 <input
                   className="input code-input"
                   value={code}
-                  onChange={(e) => setCode(e.target.value.replace(/[^a-zA-Z0-9]/g, '').slice(0, 8))}
+                  onChange={(e) => setCode(hangulToKeys(e.target.value).replace(/[^a-zA-Z0-9]/g, '').toUpperCase().slice(0, 8))}
                   placeholder="ABC123"
+                  lang="en"
+                  autoCapitalize="characters"
+                  autoCorrect="off"
+                  spellCheck={false}
                   autoFocus
                 />
               </Field>
