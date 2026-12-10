@@ -122,19 +122,27 @@ export default function DayTimeline({ embedded = false, date: givenDate, onDate 
   const allDay = events.filter((e) => !e.start_time);
   const birthdays = data?.birthdays || [];
   const segments = useMemo(() => segmentsOn(events, date), [events, date]);
-  const columns = useMemo(() => layoutColumns(segments), [segments]);
-  const lanes = useMemo(() => layoutLanes(segments), [segments]);
-  const laneCount = Math.max(1, ...lanes.map((s) => s.lane + 1));
-  const busy = segments.length ? busyMinutes(segments) : 0;
   const routineRuns = useMemo(() => {
     const byId = new Map((routinesApi.data?.routines || []).map((r) => [r.id, r]));
     return (routinesApi.data?.sessions || [])
       .filter((s) => s.date === date && byId.has(s.routine_id))
       .map((s) => {
         const start = toMinutes(s.started_at.slice(11, 16));
-        return { ...s, name: byId.get(s.routine_id).name, color: byId.get(s.routine_id).color, start, end: Math.min(DAY, start + Math.max(5, Math.round(s.seconds / 60))) };
+        return { ...s, name: byId.get(s.routine_id).name, color: byId.get(s.routine_id).color, start, end: Math.min(DAY, start + Math.max(15, Math.round(s.seconds / 60))) };
       });
   }, [routinesApi.data, date]);
+  // 루틴 runs sit in the timeline like events (side by side where they overlap), but are not editable here.
+  const placed = useMemo(
+    () =>
+      [...segments, ...routineRuns.map((s) => ({ e: { id: `r${s.id}`, title: s.name, color: s.color, routine: s }, start: s.start, end: s.end }))].sort(
+        (a, b) => a.start - b.start || b.end - a.end,
+      ),
+    [segments, routineRuns],
+  );
+  const columns = useMemo(() => layoutColumns(placed), [placed]);
+  const lanes = useMemo(() => layoutLanes(placed), [placed]);
+  const laneCount = Math.max(1, ...lanes.map((s) => s.lane + 1));
+  const busy = segments.length ? busyMinutes(segments) : 0;
   const routineSeconds = routineRuns.reduce((sum, s) => sum + s.seconds, 0);
   const next = isToday ? segments.find((s) => s.start >= now) : null;
 
@@ -254,7 +262,7 @@ export default function DayTimeline({ embedded = false, date: givenDate, onDate 
             <button
               key={s.e.id}
               type="button"
-              className="dov-seg"
+              className={`dov-seg ${s.e.routine ? 'routine' : ''}`}
               style={{
                 left: `${(s.start / DAY) * 100}%`,
                 width: `${((s.end - s.start) / DAY) * 100}%`,
@@ -262,7 +270,7 @@ export default function DayTimeline({ embedded = false, date: givenDate, onDate 
                 '--ev': s.e.color || 'var(--primary)',
               }}
               title={`${fromMinutes(s.start)}–${s.end === DAY ? '24:00' : fromMinutes(s.end)} ${s.e.title}`}
-              onClick={() => setEditing(s.e)}
+              onClick={() => !s.e.routine && setEditing(s.e)}
             >
               <span>{s.e.title}</span>
             </button>
@@ -352,7 +360,7 @@ export default function DayTimeline({ embedded = false, date: givenDate, onDate 
                   <button
                     key={s.e.id}
                     type="button"
-                    className={`tl-ev ${height < 40 ? 'short' : ''} ${s.fromBefore ? 'from-before' : ''} ${s.toAfter ? 'to-after' : ''}`}
+                    className={`tl-ev ${s.e.routine ? 'routine' : ''} ${height < 40 ? 'short' : ''} ${s.fromBefore ? 'from-before' : ''} ${s.toAfter ? 'to-after' : ''}`}
                     style={{
                       top: s.start,
                       height: Math.max(height, 20),
@@ -360,14 +368,20 @@ export default function DayTimeline({ embedded = false, date: givenDate, onDate 
                       width: `calc(${100 / s.cols}% - 4px)`,
                       '--ev': s.e.color || 'var(--primary)',
                     }}
-                    onClick={() => setEditing(s.e)}
+                    onClick={() => !s.e.routine && setEditing(s.e)}
                     onMouseMove={() => setHover(null)}
                   >
-                    <strong>{s.e.title}</strong>
-                    <span className="tl-ev-time">
-                      {s.fromBefore ? '전날부터' : fromMinutes(s.start)} – {s.toAfter ? '다음 날까지' : fromMinutes(s.end)}
-                      {height >= 40 && ` · ${fmtDuration(height)}`}
-                    </span>
+                    <strong>{s.e.routine ? `⏱ ${s.e.title}` : s.e.title}</strong>
+                    {s.e.routine ? (
+                      <span className="tl-ev-time">
+                        {s.e.routine.started_at.slice(11, 16)} – {s.e.routine.ended_at.slice(11, 16)} · {fmtSeconds(s.e.routine.seconds)}
+                      </span>
+                    ) : (
+                      <span className="tl-ev-time">
+                        {s.fromBefore ? '전날부터' : fromMinutes(s.start)} – {s.toAfter ? '다음 날까지' : fromMinutes(s.end)}
+                        {height >= 40 && ` · ${fmtDuration(height)}`}
+                      </span>
+                    )}
                     {height >= 60 && s.e.location && <span className="tl-ev-loc">{s.e.location}</span>}
                     {height >= 60 && (
                       <span className="tl-ev-badges">
@@ -377,11 +391,6 @@ export default function DayTimeline({ embedded = false, date: givenDate, onDate 
                   </button>
                 );
               })}
-              {routineRuns.map((s) => (
-                <div key={`r${s.id}`} className="tl-routine" style={{ top: s.start, height: Math.max(12, s.end - s.start), '--ev': s.color }} title={`${s.name} · ${fmtSeconds(s.seconds)}`}>
-                  <span>{s.name}</span>
-                </div>
-              ))}
               {isToday && (
                 <div className="tl-now" style={{ top: now }}>
                   <span>{fromMinutes(now)}</span>
