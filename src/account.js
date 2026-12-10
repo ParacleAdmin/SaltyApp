@@ -173,6 +173,10 @@ export function socialProviders() {
 }
 
 const NAVER_STATE = 'sb:naverLogin';
+const NAVER_REAUTH = 'sb:naverReauth';
+
+/** "다른 계정으로 가입하기": the next Naver login asks for the Naver account again instead of reusing the one still signed in at Naver. */
+export const askNaverAgain = () => localStorage.setItem(NAVER_REAUTH, '1');
 
 /** Leaves for the provider's login page; the browser comes back signed in. */
 export async function socialLogin(provider, next) {
@@ -183,6 +187,10 @@ export async function socialLogin(provider, next) {
     const state = Array.from(crypto.getRandomValues(new Uint8Array(16)), (b) => b.toString(16).padStart(2, '0')).join('');
     sessionStorage.setItem(NAVER_STATE, JSON.stringify({ state, next }));
     const params = new URLSearchParams({ response_type: 'code', client_id: clientId, redirect_uri: appUrl('/oauth/naver'), state });
+    if (localStorage.getItem(NAVER_REAUTH)) {
+      localStorage.removeItem(NAVER_REAUTH);
+      params.set('auth_type', 'reauthenticate');
+    }
     location.assign(`https://nid.naver.com/oauth2.0/authorize?${params}`);
     return;
   }

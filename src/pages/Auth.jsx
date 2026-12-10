@@ -21,6 +21,7 @@ import {
   socialProviders,
   usernameLooksOk,
   verifyEmailCode,
+  askNaverAgain,
 } from '../account.js';
 import { DemoLogin } from '../demo/DemoUi.jsx';
 import { Button, ErrorBox, Field, Loading, Logo, Modal, toast } from '../components/ui.jsx';
@@ -426,7 +427,11 @@ export function CompleteSignup() {
         }}
       />
       <p className="auth-foot">
-        <button type="button" className="link-btn" onClick={() => navigate('/logout')}>
+        <button type="button" className="link-btn" onClick={() => {
+            askNaverAgain();
+            navigate('/logout');
+          }}
+        >
           다른 계정으로 가입하기
         </button>
       </p>
