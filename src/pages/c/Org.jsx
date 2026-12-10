@@ -831,6 +831,8 @@ function CellBox({ cell, members, onOpen, personDrag, className = '' }) {
   const mine = members.filter((m) => m.cell_id === cell.id && m.id !== cell.leader_member_id);
   const deputies = mine.filter((m) => m.deputy);
   const people = mine.filter((m) => !m.deputy);
+  // Someone of a 관리자 셀 who is in this 셀 too ('다른 셀에도 속해요'), after the 셀원, with that 관리자 셀.
+  const also = members.filter((m) => m.also_cell_id === cell.id && m.cell_id !== cell.id && m.id !== cell.leader_member_id);
   return (
     <div
       className={`org-card ${cell.dual ? '' : 'org-auto org-leaf'} ${onOpen ? 'org-clickable' : ''} ${className}`}
@@ -869,12 +871,20 @@ function CellBox({ cell, members, onOpen, personDrag, className = '' }) {
       ))}
       {!cell.dual && (
         <div className="org-people">
-          {people.length ? (
-            people.map((m) => (
-              <span key={m.id} {...personDrag(m, `c${cell.id}`)}>
-                {m.name}
-              </span>
-            ))
+          {people.length || also.length ? (
+            <>
+              {people.map((m) => (
+                <span key={m.id} {...personDrag(m, `c${cell.id}`)}>
+                  {m.name}
+                </span>
+              ))}
+              {also.map((m) => (
+                <span key={`a${m.id}`} title={`${m.cell_name || ''}에 있으면서 이 ${cellLabel}에도 속해요`}>
+                  {m.name}
+                  <span className="muted small"> ({m.cell_name})</span>
+                </span>
+              ))}
+            </>
           ) : (
             <span className="muted">{deputies.length ? '' : '구성원 없음'}</span>
           )}
