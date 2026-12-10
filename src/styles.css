@@ -4535,3 +4535,10 @@ body.org-dragging {
   text-decoration-color: var(--line);
   text-underline-offset: 3px;
 }
+.textarea:disabled {
+  background: var(--surface-2);
+  color: var(--text-2);
+  cursor: default;
+  opacity: 1;
+  -webkit-text-fill-color: var(--text-2);
+}

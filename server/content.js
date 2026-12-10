@@ -388,9 +388,26 @@ contentRouter.post('/prayers', async (req, res) => {
     fail(400, `소속된 ${req.c.cell_label}이 없어서 이 공개 범위를 쓸 수 없어요.`);
   // From 출석 a 근황 may stand alone; a shared 기도제목 always needs its text.
   const news = member ? str(req.body.news, 2000) : null;
-  const text = member && news && !str(req.body.body, 2000) ? '' : required(req.body.body, '기도제목', 2000);
+  const typed = str(req.body.body, 2000);
+  if (member) {
+    // One 근황·기도제목 a week (Sunday to Saturday) per person: saving again in the same week replaces it.
+    const today = localDate();
+    const sunday = addDays(today, -new Date(`${today}T00:00:00`).getDay());
+    const cur = (await q.all('SELECT id, created_at FROM prayers WHERE community_id = ? AND member_id = ? ORDER BY id DESC', req.c.id, member.id)).find(
+      (p) => String(p.created_at).slice(0, 10) >= sunday,
+    );
+    if (cur) {
+      if (!news && !typed) {
+        await q.run('DELETE FROM prayers WHERE id = ?', cur.id); // both emptied: this week's is removed
+        return res.json({ id: cur.id, removed: true });
+      }
+      await q.run('UPDATE prayers SET news = ?, body = ?, user_id = ?, cell_id = ?, scope = ? WHERE id = ?', news || null, typed || '', req.user.id, cellId, scope, cur.id);
+      return res.json({ id: cur.id, updated: true });
+    }
+  }
+  const text = member && news && !typed ? '' : required(req.body.body, '기도제목', 2000);
   const { id } = await q.run(
-    'INSERT INTO prayers (community_id, user_id, cell_id, body, scope, anonymous, member_id, news) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
+    'INSERT INTO prayers (community_id, user_id, cell_id, body, scope, anonymous, member_id, news, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)',
     req.c.id,
     req.user.id,
     cellId,
@@ -399,6 +416,7 @@ contentRouter.post('/prayers', async (req, res) => {
     member ? 0 : req.body.anonymous ? 1 : 0,
     member?.id ?? null,
     news || null,
+    localStamp(),
   );
   // 공동체 전체 waits for a 관리자 or 교역자 unless one of them wrote it.
   if (scope === 'all' && !req.isAdmin && !req.isPastor) await q.run('UPDATE prayers SET approved = 0 WHERE id = ?', id);

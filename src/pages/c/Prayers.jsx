@@ -1,7 +1,7 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { CheckCircle2, HandHeart, Send, Trash2 } from 'lucide-react';
 import { useCommunity } from '../../components/CommunityLayout.jsx';
-import { api, timeAgo, useApi } from '../../lib.js';
+import { addDays, api, parseDate, timeAgo, today, useApi } from '../../lib.js';
 import { Avatar, Badge, Button, Empty, ErrorBox, IconButton, Loading, Modal, PageHeader, Segmented, confirmDialog, toast } from '../../components/ui.jsx';
 import { ShareTabs } from './Board.jsx';
 
@@ -100,9 +100,15 @@ export default function Prayers() {
   );
 }
 
+const NTH = ['첫째', '둘째', '셋째', '넷째', '다섯째'];
+const sundayOf = (d) => addDays(d, -parseDate(d).getDay());
+/** '12월 첫째 주': the week a 근황·기도제목 was written in (named by its Sunday). */
+const weekName = (sunday) => `${Number(sunday.slice(5, 7))}월 ${NTH[Math.ceil(Number(sunday.slice(8, 10)) / 7) - 1]} 주`;
+
 /**
- * 기도제목 for someone on the 명부, written from 출석. Only that 셀's leaders (and 교역자) see it (교역자 only when they
- * have no 셀) and is not shown in the 나눔 기도제목 menu; the ones already written for them are listed here.
+ * 근황 and 기도제목 for someone on the 명부, written from 출석: one a week (Sunday to Saturday), saving again in
+ * the same week replaces it. Only that 셀's leaders (and 교역자) see it (교역자 only when they have no 셀) and it is
+ * not shown in the 나눔 기도제목 menu; earlier weeks are listed below.
  */
 export function MemberPrayerModal({ member, onClose }) {
   const { base } = useCommunity();
@@ -110,44 +116,73 @@ export function MemberPrayerModal({ member, onClose }) {
   const [news, setNews] = useState('');
   const [body, setBody] = useState('');
   const [busy, setBusy] = useState(false);
+  const [editing, setEditing] = useState(false);
+  const thisSunday = sundayOf(today());
+  const weekOf = (p) => sundayOf(String(p.created_at).slice(0, 10));
+  const current = (past || []).find((p) => weekOf(p) === thisSunday) || null;
+  useEffect(() => {
+    setNews(current?.news || '');
+    setBody(current?.body || '');
+    setEditing(false);
+  }, [current?.id]); // eslint-disable-line react-hooks/exhaustive-deps
+  // Earlier weeks, the newest entry of each.
+  const earlier = [];
+  for (const p of past || []) {
+    const w = weekOf(p);
+    if (w !== thisSunday && !earlier.some((e) => e.week === w)) earlier.push({ ...p, week: w });
+  }
+  // Once saved the week's entry is greyed out; 수정 opens it again.
+  const locked = !!current && !editing;
+  const cancelEdit = () => {
+    setNews(current?.news || '');
+    setBody(current?.body || '');
+    setEditing(false);
+  };
   const submit = async (e) => {
     e.preventDefault();
-    if (!body.trim() && !news.trim()) return;
+    if (locked || (!current && !body.trim() && !news.trim())) return;
     setBusy(true);
     try {
-      await api(`${base}/prayers`, { method: 'POST', body: { news, body, member_id: member.id } });
-      toast(`${member.name}님의 근황·기도제목을 적었어요`);
-      setNews('');
-      setBody('');
-      setBusy(false);
-      reload();
+      const r = await api(`${base}/prayers`, { method: 'POST', body: { news, body, member_id: member.id } });
+      toast(r.removed ? '이번 주 기록을 지웠어요' : `${member.name}님의 근황·기도제목을 저장했어요`);
+      await reload();
+      setEditing(false);
     } catch (err) {
       toast(err.message, 'error');
+    } finally {
       setBusy(false);
     }
   };
   return (
     <Modal title={`${member.name}님의 기도제목`} onClose={onClose} small>
       <form onSubmit={submit}>
+        <p className="muted small mb-8">
+          {weekName(thisSunday)} · 한 주에 하나씩 적어요.
+        </p>
         <label className="label-sm" htmlFor="member-news">
           근황
         </label>
-        <textarea id="member-news" className="textarea mt-4" rows={3} value={news} onChange={(e) => setNews(e.target.value)} placeholder="요즘 어떻게 지내는지 적어 주세요" autoFocus />
+        <textarea id="member-news" className="textarea mt-4" rows={3} value={news} onChange={(e) => setNews(e.target.value)} placeholder="요즘 어떻게 지내는지 적어 주세요" disabled={locked} autoFocus={!current} />
         <label className="label-sm mt-12" htmlFor="member-prayer">
           기도제목
         </label>
-        <textarea id="member-prayer" className="textarea mt-4" rows={4} value={body} onChange={(e) => setBody(e.target.value)} placeholder="기도제목을 적어 주세요" />
-        <div className="row mt-12" style={{ justifyContent: 'flex-end' }}>
-          <Button type="submit" size="sm" icon={Send} loading={busy} disabled={!body.trim() && !news.trim()}>
+        <textarea id="member-prayer" className="textarea mt-4" rows={4} value={body} onChange={(e) => setBody(e.target.value)} placeholder="기도제목을 적어 주세요" disabled={locked} />
+        <div className="row gap-8 mt-12" style={{ justifyContent: 'flex-end' }}>
+          {current && (
+            <Button type="button" size="sm" variant="secondary" onClick={editing ? cancelEdit : () => setEditing(true)}>
+              {editing ? '취소' : '수정'}
+            </Button>
+          )}
+          <Button type="submit" size="sm" icon={Send} loading={busy} disabled={locked || (!current && !body.trim() && !news.trim())}>
             저장
           </Button>
         </div>
-        {past?.length > 0 && (
+        {earlier.length > 0 && (
           <div className="mt-12">
-            {past.map((p) => (
+            {earlier.map((p) => (
               <div key={p.id} className="sermon-summary">
                 <p className="muted small">
-                  {timeAgo(p.created_at)} · {p.author} 작성
+                  {weekName(p.week)} · {p.author} 작성
                 </p>
                 {p.news && (
                   <p className="pre mt-4">
@@ -177,13 +212,9 @@ export function PrayerSheetModal({ groups, onClose }) {
   const { data, error, loading, reload } = useApi(`${base}/prayers/sheet`);
   const [onlyWritten, setOnlyWritten] = useState(true);
   const [writeFor, setWriteFor] = useState(null);
-  // The latest non-empty 근황 and 기도제목 of each person (the rows arrive newest first).
+  // Each person's newest 근황 and 기도제목 (the rows arrive newest first), both from the same entry.
   const latest = {};
-  for (const r of data || []) {
-    const l = (latest[r.member_id] ||= {});
-    if (r.news && !l.news) l.news = r.news;
-    if (r.body && !l.body) l.body = r.body;
-  }
+  for (const r of data || []) if (!latest[r.member_id] && (r.news || r.body)) latest[r.member_id] = r;
   const shown = groups
     .map((g) => ({ ...g, members: g.members.filter((m) => !onlyWritten || latest[m.id]) }))
     .filter((g) => g.members.length);
