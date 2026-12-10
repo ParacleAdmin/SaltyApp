@@ -212,7 +212,9 @@ export function PrayerSheetModal({ groups, onClose }) {
               {shown.map((g) => [
                 <tr key={`g${g.key}`} className="pray-group">
                   <td colSpan={3}>
-                    {g.title} <span className="muted small">{g.members.length}</span>
+                    <span className="pray-group-title">
+                      {g.title} <span className="muted small">{g.members.length}</span>
+                    </span>
                   </td>
                 </tr>,
                 ...g.members.map((m) => (

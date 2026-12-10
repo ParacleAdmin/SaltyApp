@@ -4501,9 +4501,21 @@ body.org-dragging {
   min-width: 160px;
   max-width: 340px;
 }
+/* The 이름 column is only as wide as the names; the 근황 and 기도제목 share the rest. */
+.pray-sheet th.sticky-col,
 .pray-sheet td.sticky-col {
-  min-width: 90px;
+  width: 1%;
+  min-width: 0;
   white-space: nowrap;
+}
+.pray-sheet td:not(.sticky-col) {
+  min-width: 130px;
+}
+/* A 셀's title stays at the left while the table scrolls sideways. */
+.pray-group-title {
+  position: sticky;
+  left: 12px;
+  display: inline-block;
 }
 .pray-sheet .pray-group td {
   background: var(--surface-2);
