@@ -14,11 +14,11 @@ export function ShareTabs() {
       <NavLink to={`${base}/sermons`} className={({ isActive }) => `chip ${isActive ? 'active' : ''}`}>
         설교
       </NavLink>
-      <NavLink to={`${base}/prayers`} className={({ isActive }) => `chip ${isActive ? 'active' : ''}`}>
-        기도제목
-      </NavLink>
       <NavLink to={`${base}/qt`} className={({ isActive }) => `chip ${isActive ? 'active' : ''}`}>
         묵상
+      </NavLink>
+      <NavLink to={`${base}/prayers`} className={({ isActive }) => `chip ${isActive ? 'active' : ''}`}>
+        기도제목
       </NavLink>
     </div>
   );

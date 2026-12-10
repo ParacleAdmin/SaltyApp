@@ -41,6 +41,10 @@ body {
   margin: 0;
   padding: 0;
 }
+html {
+  /* the page keeps its place whether or not a scrollbar shows, so 설교 · 묵상 · 기도제목 line up */
+  scrollbar-gutter: stable;
+}
 body {
   font-family: var(--font);
   background: var(--bg);

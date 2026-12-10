@@ -25,7 +25,7 @@ export default function Sermons() {
       <PageHeader title="설교" sub="설교 영상과 말씀 요약을 보고, 내 노트를 적어요." />
       <ShareTabs />
       {writer && (
-        <Button icon={Plus} className="mb-12" onClick={() => setEditing({ date: today() })}>
+        <Button icon={Plus} block className="mb-12" onClick={() => setEditing({ date: today() })}>
           설교 올리기
         </Button>
       )}
