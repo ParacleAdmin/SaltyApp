@@ -311,7 +311,7 @@ export default function Home() {
           <TeamRequests />
           {requestCard}
           <div className="home-grid">
-            <HomeWelcome />
+            <HomeWelcome facts={data.greeting} />
             {qtCard}
 
             {/* 최근 예배 출석 lives in 출석 now; members keep a link to their own record */}

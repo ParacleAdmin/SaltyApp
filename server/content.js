@@ -50,6 +50,39 @@ async function visibleEvents(req, from, to) {
     .filter((e) => !e.leaders_only || req.isAdmin || req.isLeader);
 }
 
+/** What 홈's greeting knows about the caller: how long ago they attended, 생일, how new they are. */
+async function greetingFacts(req, today) {
+  const m = req.myMember;
+  const joined = String(req.mem?.joined_at || '').slice(0, 10);
+  const facts = {
+    linked: !!m,
+    joinedDays: isDate(joined) ? Math.round((Date.parse(today) - Date.parse(joined)) / 86400000) : null,
+    birthdayToday: !!(m?.birthday && m.birthday.slice(-5) === today.slice(5)),
+    lastAttended: null,
+    attended28: 0,
+  };
+  if (m) {
+    const last = await q.get(
+      `SELECT MAX(s.date) AS d FROM attendance a JOIN services s ON s.id = a.service_id
+       WHERE a.member_id = ? AND s.community_id = ? AND s.date <= ? AND a.status IN ('present','both','late','online')`,
+      m.id,
+      req.c.id,
+      today,
+    );
+    facts.lastAttended = last?.d || null;
+    const n = await q.get(
+      `SELECT COUNT(*) AS n FROM attendance a JOIN services s ON s.id = a.service_id
+       WHERE a.member_id = ? AND s.community_id = ? AND s.date > ? AND s.date <= ? AND a.status IN ('present','both','late','online')`,
+      m.id,
+      req.c.id,
+      addDays(today, -28),
+      today,
+    );
+    facts.attended28 = Number(n?.n) || 0;
+  }
+  return facts;
+}
+
 contentRouter.get('/home', async (req, res) => {
   const today = localDate();
   const qt = await q.get('SELECT id, date, title, passage, images FROM qts WHERE community_id = ? AND date = ?', req.c.id, today);
@@ -87,6 +120,7 @@ contentRouter.get('/home', async (req, res) => {
     birthdays: await upcomingBirthdays(req, 7),
     posts,
     openPrayers: prayers,
+    greeting: await greetingFacts(req, today),
   });
 });
 
