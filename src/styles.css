@@ -4473,3 +4473,20 @@ body.org-dragging {
   object-fit: cover;
   display: block;
 }
+.sermon-menu {
+  position: relative;
+  flex-shrink: 0;
+}
+.sermon-menu-list {
+  left: auto;
+  right: 0;
+  min-width: 160px;
+}
+.sermon-menu-list button.switcher-item {
+  width: 100%;
+  border: none;
+  background: transparent;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}

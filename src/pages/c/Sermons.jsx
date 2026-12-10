@@ -1,5 +1,5 @@
-import { useCallback, useEffect, useState } from 'react';
-import { BookOpen, ChevronLeft, ChevronRight, ExternalLink, NotebookPen, Pencil, Plus, Trash2, Video } from 'lucide-react';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { BookOpen, ChevronLeft, ChevronRight, ExternalLink, NotebookPen, Pencil, Plus, Settings, Trash2, Video } from 'lucide-react';
 import { useCommunity } from '../../components/CommunityLayout.jsx';
 import { addDays, api, fmtDate, parseDate, today, useApi } from '../../lib.js';
 import { Button, Empty, ErrorBox, Field, Loading, Modal, PageHeader, Segmented, confirmDialog, toast } from '../../components/ui.jsx';
@@ -60,11 +60,6 @@ export default function Sermons() {
     <div className="page">
       <PageHeader title="설교" sub="매주 라이브 설교와 말씀 요약을 보고, 내 노트를 적어요." />
       <ShareTabs />
-      {writer && (
-        <Button icon={Plus} block className="mb-12" onClick={() => setEditing({ date: start })}>
-          설교 추가
-        </Button>
-      )}
       <div className="mb-12">
         <Segmented
           value={view}
@@ -108,6 +103,7 @@ export default function Sermons() {
               base={base}
               onChanged={load}
               onEdit={() => setEditing(data.sermon || { date: start })}
+              onAdd={() => setEditing({ date: start })}
             />
           ) : null}
         </>
@@ -162,7 +158,52 @@ export default function Sermons() {
   );
 }
 
-function WeekSermon({ data, channel, writer, base, onChanged, onEdit }) {
+/** 설교 설정 (교역자·관리자): a small menu to the right of the title with 수정, 추가 and 삭제. */
+function SermonMenu({ sermon, onEdit, onAdd, onRemove }) {
+  const [open, setOpen] = useState(false);
+  const ref = useRef(null);
+  useEffect(() => {
+    const close = (e) => ref.current && !ref.current.contains(e.target) && setOpen(false);
+    document.addEventListener('mousedown', close);
+    return () => document.removeEventListener('mousedown', close);
+  }, []);
+  const pick = (fn) => () => {
+    setOpen(false);
+    fn();
+  };
+  return (
+    <div className="sermon-menu" ref={ref}>
+      <Button variant="secondary" size="sm" icon={Settings} onClick={() => setOpen((o) => !o)} aria-expanded={open}>
+        설교 설정
+      </Button>
+      {open && (
+        <div className="switcher-menu sermon-menu-list">
+          {sermon && (
+            <button type="button" className="switcher-item" onClick={pick(onEdit)}>
+              <span>
+                <Pencil size={14} style={{ verticalAlign: -2 }} /> 설교 수정
+              </span>
+            </button>
+          )}
+          <button type="button" className="switcher-item" onClick={pick(onAdd)}>
+            <span>
+              <Plus size={14} style={{ verticalAlign: -2 }} /> 설교 추가
+            </span>
+          </button>
+          {sermon && (
+            <button type="button" className="switcher-item" style={{ color: 'var(--danger)' }} onClick={pick(onRemove)}>
+              <span>
+                <Trash2 size={14} style={{ verticalAlign: -2 }} /> 설교 삭제
+              </span>
+            </button>
+          )}
+        </div>
+      )}
+    </div>
+  );
+}
+
+function WeekSermon({ data, channel, writer, base, onChanged, onEdit, onAdd }) {
   const { sermon, live } = data;
   const url = sermon?.video_url || live?.url || null;
   const id = url ? youtubeId(url) : null;
@@ -222,15 +263,14 @@ function WeekSermon({ data, channel, writer, base, onChanged, onEdit }) {
         </a>
       ) : null}
       <div className="card mt-12">
-        <p className="strong" style={{ fontSize: 17 }}>
-          {sermon?.title || live?.title}
-        </p>
+        <div className="row between gap-8">
+          <p className="strong" style={{ fontSize: 17 }}>
+            {sermon?.title || live?.title}
+          </p>
+          {writer && <SermonMenu sermon={sermon} onEdit={onEdit} onAdd={onAdd} onRemove={remove} />}
+        </div>
         <p className="muted small mt-4">{[sermon?.passage, sermon?.preacher].filter(Boolean).join(' · ') || '본문과 설교자는 교역자가 적으면 나와요.'}</p>
-        {writer && sermon && (
-          <Button variant="secondary" size="sm" icon={Pencil} className="mt-12" onClick={onEdit}>
-            설교 수정
-          </Button>
-        )}
+
         {channel && (
           <a className="btn btn-secondary btn-sm mt-12" href={channel} target="_blank" rel="noopener noreferrer">
             <Video size={15} /> 라이브 보기 <ExternalLink size={13} />
@@ -241,16 +281,9 @@ function WeekSermon({ data, channel, writer, base, onChanged, onEdit }) {
         <span className="label-sm">말씀 요약</span>
         {sermon?.summary ? <p className="pre mt-4">{sermon.summary}</p> : <p className="muted mt-4">아직 올라온 말씀 요약이 없어요.</p>}
         {writer && (
-          <div className="row between mt-12">
-            <Button variant="secondary" size="sm" icon={Pencil} onClick={onEdit}>
-              {sermon?.summary ? '수정' : '말씀 요약 쓰기'}
-            </Button>
-            {sermon && (
-              <Button variant="ghost" size="sm" icon={Trash2} onClick={remove} style={{ color: 'var(--danger)' }}>
-                삭제
-              </Button>
-            )}
-          </div>
+          <Button variant="secondary" size="sm" icon={Pencil} className="mt-12" onClick={onEdit}>
+            {sermon?.summary ? '말씀 요약 수정' : '말씀 요약 쓰기'}
+          </Button>
         )}
       </div>
       {sermon && (
