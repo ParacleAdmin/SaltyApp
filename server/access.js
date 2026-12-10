@@ -351,7 +351,7 @@ export function canSeePrayer(req, p) {
   if (p.user_id === req.user.id || req.isAdmin) return true;
   // 공동체 전체 is seen by all once a 관리자 or 교역자 has approved it.
   if (p.scope === 'all') return p.approved !== 0 || req.isPastor;
-  if (p.scope === 'cell') return p.cell_id != null && (p.cell_id === req.myCellId || req.leaderCellIds.includes(p.cell_id));
-  if (p.scope === 'leader') return p.cell_id != null && req.leaderCellIds.includes(p.cell_id);
+  // 'cell' (older ones from 출석) is read like 'leader': only the leaders of that 셀.
+  if (p.scope === 'cell' || p.scope === 'leader') return p.cell_id != null && req.leaderCellIds.includes(p.cell_id);
   return req.isPastor; // 'pastor': 교역자 (and admins)
 }

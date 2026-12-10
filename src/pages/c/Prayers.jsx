@@ -101,8 +101,8 @@ export default function Prayers() {
 }
 
 /**
- * 기도제목 for someone on the 명부, written from 출석. It stays inside that person's 셀 (교역자 only when they
- * have none) and is not shown in the 나눔 기도제목 menu; the ones already written for them are listed here.
+ * 기도제목 for someone on the 명부, written from 출석. Only that 셀's leaders (and 교역자) see it (교역자 only when they
+ * have no 셀) and is not shown in the 나눔 기도제목 menu; the ones already written for them are listed here.
  */
 export function MemberPrayerModal({ member, onClose }) {
   const { base } = useCommunity();
@@ -142,7 +142,6 @@ export function MemberPrayerModal({ member, onClose }) {
             저장
           </Button>
         </div>
-        <p className="muted small mt-8">{member.cell_id ? '이 셀 안에서만 보여요.' : '교역자만 볼 수 있어요.'}</p>
         {past?.length > 0 && (
           <div className="mt-12">
             {past.map((p) => (

@@ -370,8 +370,8 @@ contentRouter.post('/prayers', async (req, res) => {
   // member_id: a 기도제목 the caller writes for someone on the 명부 (only those they may check in 출석).
   const member = req.body.member_id ? await own(req, 'members', req.body.member_id) : null;
   if (member && !(await canCheckMember(req, member))) fail(403, `담당 ${req.c.cell_label}의 구성원만 기도제목을 적을 수 있어요.`);
-  // Written for someone from 출석: it stays in their 셀 (교역자 only when they have none). Otherwise it is shared with everyone.
-  const scope = !member ? 'all' : member.cell_id ? 'cell' : 'pastor';
+  // Written for someone from 출석: only their 셀 leaders and 교역자 see it (교역자 only when they have no 셀). Otherwise it is shared with everyone.
+  const scope = !member ? 'all' : member.cell_id ? 'leader' : 'pastor';
   const cellId = member ? member.cell_id : req.myCellId;
   if ((scope === 'cell' || scope === 'leader') && !cellId)
     fail(400, `소속된 ${req.c.cell_label}이 없어서 이 공개 범위를 쓸 수 없어요.`);
