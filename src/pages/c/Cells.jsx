@@ -126,7 +126,7 @@ export default function Cells() {
                 {deputiesOf(c).length > 0 && ` · 부${cellLabel}장 ${deputiesOf(c).join(', ')}`}
               </p>
               {community.join_pick === 'cell' && !c.join_open && <p className="muted small mt-4">참여할 때 고를 수 없음</p>}
-              {!!c.dual && <p className="muted small mt-4">다른 {cellLabel}에도 속할 수 있어요</p>}
+              {!!c.dual && <p className="muted small mt-4">관리자 {cellLabel}</p>}
               <p className="small mt-8" style={{ color: 'var(--text-2)' }}>
                 {[
                   ...(members || []).filter((m) => m.cell_id === c.id).map((m) => m.name),
@@ -303,8 +303,8 @@ export function CellModal({ cell, members, groups, cells, onClose, onSaved }) {
         <label className="pick-item mb-16" style={{ border: '1px solid var(--line)', borderRadius: 12 }}>
           <input type="checkbox" checked={dual} onChange={(e) => setDual(e.target.checked)} />
           <span className="grow">
-            다른 {cellLabel}에도 속할 수 있게
-            <span className="muted small"> · 총무단처럼, 여기 사람이 다른 {cellLabel}에도 함께 속해요 (출석은 여기서)</span>
+            관리자 {cellLabel}이에요
+            <span className="muted small"> · 총무단처럼, 여기 사람이 다른 {cellLabel}에도 함께 속할 수 있어요 (출석은 여기서)</span>
           </span>
         </label>
         <Field
