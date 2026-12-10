@@ -1,5 +1,5 @@
 import { Link } from 'react-router-dom';
-import { Check, ChevronRight, Flame, Repeat } from 'lucide-react';
+import { Check, ChevronRight, Repeat } from 'lucide-react';
 import { useCommunity } from './CommunityLayout.jsx';
 import { api, parseDate, today, useApi } from '../lib.js';
 import { toast } from './ui.jsx';
@@ -30,7 +30,7 @@ export default function HomeRoutines() {
   };
 
   return (
-    <div className="card home-routines mb-12">
+    <div className="card home-routines mt-12 mb-12">
       <div className="row between">
         <span className="label-sm">
           <Repeat size={15} /> 오늘의 루틴
@@ -39,21 +39,18 @@ export default function HomeRoutines() {
           {doneCount} / {due.length} 완료 <ChevronRight size={14} />
         </Link>
       </div>
-      <div className="routine-list mt-8">
+      <div className="routine-tiles mt-8">
         {due.map((r) => {
           const done = r.done.includes(now);
           return (
-            <button key={r.id} type="button" className={`routine-row compact ${done ? 'done' : ''}`} style={{ '--c': r.color }} onClick={() => toggle(r)} aria-pressed={done}>
-              <span className="routine-check">{done && <Check size={16} />}</span>
-              <span className="grow">
-                <strong>{r.name}</strong>
-                {r.time && <small>{r.time}</small>}
-              </span>
-              {r.streak > 0 && (
-                <span className="routine-streak">
-                  <Flame size={14} /> {r.streak}일
-                </span>
-              )}
+            <button key={r.id} type="button" className={`routine-tile ${done ? 'done' : ''}`} style={{ '--c': r.color }} onClick={() => toggle(r)} aria-pressed={done}>
+              <span className="routine-check">{done && <Check size={18} />}</span>
+              <strong>{r.name}</strong>
+              <small>
+                {r.time || ''}
+                {r.time && r.streak > 0 ? ' · ' : ''}
+                {r.streak > 0 ? `🔥 ${r.streak}일` : ''}
+              </small>
             </button>
           );
         })}

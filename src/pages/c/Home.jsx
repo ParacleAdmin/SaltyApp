@@ -309,7 +309,6 @@ export default function Home() {
           <JoinRequests />
           <TeamRequests />
           {requestCard}
-          <HomeRoutines />
           <div className="home-grid">
             {qtCard}
 
@@ -326,6 +325,8 @@ export default function Home() {
               </Link>
             )}
           </div>
+
+          <HomeRoutines />
 
           {data.bulletin && (
             <>

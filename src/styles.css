@@ -5307,3 +5307,52 @@ body.org-dragging {
 .routine-row.compact.done {
   background: color-mix(in srgb, var(--c) 8%, #fff);
 }
+/* 홈 · 오늘의 루틴: one square per routine, tap to check */
+.routine-tiles {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(92px, 1fr));
+  gap: 8px;
+}
+.routine-tile {
+  aspect-ratio: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 8px;
+  text-align: center;
+  font: inherit;
+  background: color-mix(in srgb, var(--c) 8%, #fff);
+  border: 2px solid var(--c);
+  border-radius: 14px;
+  cursor: pointer;
+  min-width: 0;
+}
+.routine-tile strong {
+  font-size: 13px;
+  line-height: 1.25;
+  word-break: keep-all;
+  overflow-wrap: anywhere;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+.routine-tile small {
+  font-size: 11px;
+  color: var(--text-3);
+  min-height: 13px;
+}
+.routine-tile.done {
+  background: var(--c);
+}
+.routine-tile.done strong,
+.routine-tile.done small {
+  color: #fff;
+}
+.routine-tile.done .routine-check {
+  background: #fff;
+  border-color: #fff;
+  color: var(--c);
+}
