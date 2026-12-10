@@ -1,10 +1,11 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
-import { Cake, ChevronLeft, ChevronRight, ExternalLink, Plus } from 'lucide-react';
+import { Cake, ChevronLeft, ChevronRight, ExternalLink, Plus, Timer } from 'lucide-react';
 import { useCommunity } from '../../components/CommunityLayout.jsx';
 import EventModal, { EventBadges } from '../../components/EventModal.jsx';
 import { addDays, appUrl, fmtDate, fmtDuration, fromMinutes, isDateStr, today, toMinutes, useApi } from '../../lib.js';
 import { Badge, Button, ErrorBox, IconButton, PageHeader } from '../../components/ui.jsx';
+import { fmtSeconds } from '../../components/RoutineTimer.jsx';
 
 const DAY = 24 * 60; // the timeline runs 00:00 – 23:59, one pixel per minute
 const SNAP = 30; // tapping an empty spot starts a new event on the half hour
@@ -93,6 +94,8 @@ export default function DayTimeline({ embedded = false, date: givenDate, onDate 
   const setDate = embedded ? onDate : (d) => setParams(d === today() ? {} : { date: d }, { replace: true });
 
   const { data, error, loading, reload } = useApi(`${base}/events?from=${date}&to=${date}`);
+  // 루틴 I measured this day (시간 측정): shown with the events, read only here.
+  const routinesApi = useApi(`${base}/routines?from=${date}&to=${date}`);
   const [editing, setEditing] = useState(null);
   const [hover, setHover] = useState(null);
   const [now, setNow] = useState(nowMinutes);
@@ -104,8 +107,11 @@ export default function DayTimeline({ embedded = false, date: givenDate, onDate 
     const t = setInterval(() => setNow(nowMinutes()), 30_000);
     return () => clearInterval(t);
   }, []);
-  const reloadRef = useRef(reload);
-  reloadRef.current = reload;
+  const reloadRef = useRef(() => {});
+  reloadRef.current = () => {
+    reload();
+    routinesApi.reload();
+  };
   useEffect(() => {
     const onFocus = () => reloadRef.current();
     window.addEventListener('focus', onFocus);
@@ -120,6 +126,16 @@ export default function DayTimeline({ embedded = false, date: givenDate, onDate 
   const lanes = useMemo(() => layoutLanes(segments), [segments]);
   const laneCount = Math.max(1, ...lanes.map((s) => s.lane + 1));
   const busy = segments.length ? busyMinutes(segments) : 0;
+  const routineRuns = useMemo(() => {
+    const byId = new Map((routinesApi.data?.routines || []).map((r) => [r.id, r]));
+    return (routinesApi.data?.sessions || [])
+      .filter((s) => s.date === date && byId.has(s.routine_id))
+      .map((s) => {
+        const start = toMinutes(s.started_at.slice(11, 16));
+        return { ...s, name: byId.get(s.routine_id).name, color: byId.get(s.routine_id).color, start, end: Math.min(DAY, start + Math.max(5, Math.round(s.seconds / 60))) };
+      });
+  }, [routinesApi.data, date]);
+  const routineSeconds = routineRuns.reduce((sum, s) => sum + s.seconds, 0);
   const next = isToday ? segments.find((s) => s.start >= now) : null;
 
   // Scroll the timeline to "now" (today) or to the first event, once per day shown.
@@ -262,6 +278,28 @@ export default function DayTimeline({ embedded = false, date: givenDate, onDate 
         </div>
       </div>
 
+      {/* 루틴 measured this day */}
+      {routineRuns.length > 0 && (
+        <div className="card day-routines">
+          <div className="row between wrap gap-8 mb-8">
+            <p className="strong">
+              <Timer size={15} style={{ verticalAlign: -2 }} /> 오늘 한 루틴
+            </p>
+            <p className="muted small">모두 {fmtSeconds(routineSeconds)}</p>
+          </div>
+          {routineRuns.map((s) => (
+            <div key={s.id} className="day-routine" style={{ '--ev': s.color }}>
+              <i className="dot" />
+              <strong className="grow">{s.name}</strong>
+              <span className="muted small">
+                {s.started_at.slice(11, 16)} – {s.ended_at.slice(11, 16)}
+              </span>
+              <b>{fmtSeconds(s.seconds)}</b>
+            </div>
+          ))}
+        </div>
+      )}
+
       {/* all-day events and birthdays */}
       {(allDay.length > 0 || birthdays.length > 0) && (
         <div className="day-allday">
@@ -339,6 +377,11 @@ export default function DayTimeline({ embedded = false, date: givenDate, onDate 
                   </button>
                 );
               })}
+              {routineRuns.map((s) => (
+                <div key={`r${s.id}`} className="tl-routine" style={{ top: s.start, height: Math.max(12, s.end - s.start), '--ev': s.color }} title={`${s.name} · ${fmtSeconds(s.seconds)}`}>
+                  <span>{s.name}</span>
+                </div>
+              ))}
               {isToday && (
                 <div className="tl-now" style={{ top: now }}>
                   <span>{fromMinutes(now)}</span>

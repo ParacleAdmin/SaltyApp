@@ -5110,6 +5110,85 @@ body.org-dragging {
   flex-direction: column;
   gap: 8px;
 }
+.routine-rowwrap {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+.routine-rowwrap .routine-row {
+  flex: 1;
+  min-width: 0;
+}
+.press {
+  -webkit-touch-callout: none;
+  -webkit-user-select: none;
+  user-select: none;
+  touch-action: manipulation;
+}
+.press:active {
+  transform: scale(0.98);
+}
+.routine-row.running,
+.routine-tile.running {
+  border-color: var(--c);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--c) 25%, transparent);
+  animation: routine-pulse 1.8s ease-in-out infinite;
+}
+@keyframes routine-pulse {
+  50% {
+    box-shadow: 0 0 0 6px color-mix(in srgb, var(--c) 10%, transparent);
+  }
+}
+.elapsed {
+  font-variant-numeric: tabular-nums;
+  font-weight: 800;
+}
+.routine-timer {
+  font-size: 15px;
+  white-space: nowrap;
+  text-align: right;
+  color: var(--c);
+  font-weight: 700;
+}
+.routine-timer small {
+  display: block;
+  font-size: 11px;
+  font-weight: 500;
+  margin: 0;
+}
+.routine-timer.done {
+  font-size: 13px;
+}
+.session-list {
+  display: flex;
+  flex-direction: column;
+}
+.session-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 0;
+  border-top: 1px solid var(--line-2);
+}
+.session-row:first-child {
+  border-top: 0;
+}
+.session-row strong,
+.session-row small {
+  display: block;
+}
+.session-time {
+  background: none;
+  border: 0;
+  font: inherit;
+  font-weight: 700;
+  color: var(--primary, #2b6cee);
+  cursor: pointer;
+  text-decoration: underline dotted;
+}
+.session-min {
+  width: 72px;
+}
 .routine-row {
   display: flex;
   align-items: center;
@@ -5499,4 +5578,45 @@ a.board-row:hover {
 }
 .qt-hero .mt-12 {
   margin-top: 8px;
+}
+/* 일 캘린더 · 루틴 기록 */
+.day-routines {
+  margin-bottom: 12px;
+}
+.day-routine {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 0;
+  border-top: 1px solid var(--line-2);
+}
+.day-routine:first-of-type {
+  border-top: 0;
+}
+.day-routine .dot {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: var(--ev);
+  flex: none;
+}
+.tl-routine {
+  position: absolute;
+  right: 2px;
+  width: 22px;
+  border-radius: 6px;
+  background: color-mix(in srgb, var(--ev) 22%, #fff);
+  border-right: 4px solid var(--ev);
+  overflow: hidden;
+  pointer-events: none;
+  z-index: 1;
+}
+.tl-routine span {
+  display: block;
+  writing-mode: vertical-rl;
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--ev);
+  padding: 2px 1px;
+  white-space: nowrap;
 }

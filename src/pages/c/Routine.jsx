@@ -1,5 +1,6 @@
 import { useState } from 'react';
-import { Check, ChevronLeft, ChevronRight, Flame, Pencil, Plus, Repeat, Trash2, Users } from 'lucide-react';
+import { Check, ChevronLeft, ChevronRight, Flame, Pencil, Plus, Repeat, Timer, Trash2, Users } from 'lucide-react';
+import { Elapsed, PressButton, SessionsModal, fmtSeconds, hintTimer, startTimer, stopTimer } from '../../components/RoutineTimer.jsx';
 import { useCommunity } from '../../components/CommunityLayout.jsx';
 import { api, addDays, fmtDate, parseDate, today, useApi } from '../../lib.js';
 import { Button, Empty, ErrorBox, Field, IconButton, Loading, Modal, PageHeader, Segmented, confirmDialog, toast } from '../../components/ui.jsx';
@@ -30,6 +31,7 @@ export default function Routine() {
   const [tab, setTabState] = useState('today');
   const [weekStart, setWeekStart] = useState(() => sundayOf(today()));
   const [editing, setEditing] = useState(null); // {} new, or a routine
+  const [sessionsFor, setSessionsFor] = useState(null); // a timed routine whose records are open
   const weekEnd = addDays(weekStart, 6);
   const { data, error, loading, reload, setData } = useApi(`${base}/routines?from=${weekStart}&to=${weekEnd}`);
   const routines = data?.routines || [];
@@ -65,6 +67,9 @@ export default function Routine() {
       toast(e.message, 'error');
     }
   };
+
+  const running = data?.running || null;
+  const secondsToday = (r) => (data?.sessions || []).filter((s) => s.routine_id === r.id && s.date === now).reduce((sum, s) => sum + s.seconds, 0);
 
   const scheduledToday = routines.filter((r) => r.days.includes(weekdayOf(now)));
   const doneToday = scheduledToday.filter((r) => r.done.includes(now));
@@ -121,22 +126,42 @@ export default function Routine() {
                   .sort((a, b) => (a.time || '99:99').localeCompare(b.time || '99:99'))
                   .map((r) => {
                     const done = r.done.includes(now);
+                    const isRunning = running?.routine_id === r.id;
+                    const sec = secondsToday(r);
                     return (
-                      <button key={r.id} type="button" className={`routine-row ${done ? 'done' : ''}`} style={{ '--c': r.color }} onClick={() => toggle(r, now)} aria-pressed={done}>
-                        <span className="routine-check">{done && <Check size={16} />}</span>
-                        <span className="grow">
-                          <strong>{r.name}</strong>
-                          <small>
-                            {r.time ? `${r.time} · ` : ''}
-                            {daysLabel(r.days)}
-                          </small>
-                        </span>
-                        {r.streak > 0 && (
-                          <span className="routine-streak">
-                            <Flame size={14} /> {r.streak}일
+                      <div key={r.id} className="routine-rowwrap">
+                        <PressButton
+                          className={`routine-row ${done ? 'done' : ''} ${isRunning ? 'running' : ''}`}
+                          style={{ '--c': r.color }}
+                          aria-pressed={done}
+                          onTap={() => (!r.timed ? toggle(r, now) : isRunning ? stopTimer(base, r, running, reload) : hintTimer())}
+                          onLong={r.timed ? () => startTimer(base, r, running, reload) : undefined}
+                        >
+                          <span className="routine-check">{done && <Check size={16} />}</span>
+                          <span className="grow">
+                            <strong>{r.name}</strong>
+                            <small>
+                              {r.timed && '⏱ '}
+                              {r.time ? `${r.time} · ` : ''}
+                              {daysLabel(r.days)}
+                              {r.timed && !isRunning && !sec ? ' · 길게 눌러 시작' : ''}
+                            </small>
                           </span>
-                        )}
-                      </button>
+                          {isRunning ? (
+                            <span className="routine-timer">
+                              <Elapsed key={running.id} seconds={running.seconds} /> <small>눌러서 종료</small>
+                            </span>
+                          ) : (
+                            r.timed && sec > 0 && <span className="routine-timer done">{fmtSeconds(sec)}</span>
+                          )}
+                          {r.streak > 0 && (
+                            <span className="routine-streak">
+                              <Flame size={14} /> {r.streak}일
+                            </span>
+                          )}
+                        </PressButton>
+                        {r.timed && <IconButton icon={Timer} label="시간 기록 보기" onClick={() => setSessionsFor(r)} />}
+                      </div>
                     );
                   })}
                 {!scheduledToday.length && <div className="card muted">오늘은 쉬는 날이에요. 다른 요일의 루틴은 "이번 주"에서 볼 수 있어요.</div>}
@@ -161,10 +186,12 @@ export default function Routine() {
                     <small className="muted">
                       {daysLabel(r.days)}
                       {r.time ? ` · ${r.time}` : ''}
+                      {r.timed ? ' · ⏱ 시간 측정' : ''}
                       {r.streak > 0 ? ` · ${r.streak}일 연속` : ''}
                     </small>
                     {r.note && <p className="small muted mt-4">{r.note}</p>}
                   </div>
+                  {r.timed && <IconButton icon={Timer} label="시간 기록" onClick={() => setSessionsFor(r)} />}
                   <IconButton icon={Pencil} label="수정" onClick={() => setEditing(r)} />
                   <IconButton icon={Trash2} label="삭제" onClick={() => remove(r)} />
                 </div>
@@ -174,6 +201,7 @@ export default function Routine() {
         </>
       )}
 
+      {sessionsFor && <SessionsModal base={base} routine={sessionsFor} onClose={() => setSessionsFor(null)} onChanged={reload} />}
       {editing && (
         <RoutineModal
           routine={editing}
@@ -197,6 +225,7 @@ function RoutineModal({ routine, base, onClose, onSaved }) {
     time: routine.time || '',
     color: routine.color || COLORS[0],
     note: routine.note || '',
+    timed: !!routine.timed,
   });
   const [error, setError] = useState(null);
   const [busy, setBusy] = useState(false);
@@ -208,7 +237,7 @@ function RoutineModal({ routine, base, onClose, onSaved }) {
     setBusy(true);
     setError(null);
     try {
-      const body = { name: form.name, days: form.days, time: form.time || null, color: form.color, note: form.note };
+      const body = { name: form.name, days: form.days, time: form.time || null, color: form.color, note: form.note, timed: form.timed };
       if (isNew) await api(`${base}/routines`, { method: 'POST', body });
       else await api(`${base}/routines/${routine.id}`, { method: 'PATCH', body });
       onSaved();
@@ -261,6 +290,11 @@ function RoutineModal({ routine, base, onClose, onSaved }) {
         </Field>
         <Field label="시간" hint="정하지 않아도 돼요.">
           <TimeSelect value={form.time} onChange={(v) => set('time', v)} />
+        </Field>
+        <Field label="시간 측정" hint="켜면 길게 눌러 시작하고, 다시 눌러 끝내요. 잰 시간은 일정(일)에 기록돼요.">
+          <label className="row gap-8">
+            <input type="checkbox" checked={form.timed} onChange={(e) => set('timed', e.target.checked)} /> 시간을 재는 루틴이에요
+          </label>
         </Field>
         <Field label="색">
           <div className="routine-colors">

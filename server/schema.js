@@ -322,6 +322,16 @@ CREATE TABLE IF NOT EXISTS routines (
 );
 CREATE INDEX IF NOT EXISTS routines_user ON routines (user_id, community_id);
 
+CREATE TABLE IF NOT EXISTS routine_sessions (
+  id INTEGER PRIMARY KEY,
+  routine_id INTEGER NOT NULL REFERENCES routines(id) ON DELETE CASCADE,
+  user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  date TEXT NOT NULL,
+  started_at TEXT NOT NULL,
+  ended_at TEXT,
+  seconds INTEGER NOT NULL DEFAULT 0
+);
+
 CREATE TABLE IF NOT EXISTS routine_logs (
   routine_id INTEGER NOT NULL REFERENCES routines(id) ON DELETE CASCADE,
   date TEXT NOT NULL,
@@ -417,6 +427,7 @@ CREATE INDEX IF NOT EXISTS idx_finance_c ON finance(community_id, date);
 /** Columns added after the first release: [table, column, definition]. */
 const ADDED_COLUMNS = [
   ['communities', 'sermon_channel', 'TEXT'],
+  ['routines', 'timed', 'INTEGER NOT NULL DEFAULT 0'], // 시간 측정 루틴
   ['communities', 'home_notice', 'TEXT'], // 홈 welcome card: the 관리자's message for everyone
   ['users', 'login_provider', 'TEXT'],
   ['qts', 'images', 'TEXT'],

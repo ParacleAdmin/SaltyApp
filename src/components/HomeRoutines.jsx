@@ -3,6 +3,7 @@ import { Check, ChevronRight, Repeat } from 'lucide-react';
 import { useCommunity } from './CommunityLayout.jsx';
 import { api, parseDate, today, useApi } from '../lib.js';
 import { toast } from './ui.jsx';
+import { Elapsed, PressButton, fmtSeconds, hintTimer, startTimer, stopTimer } from './RoutineTimer.jsx';
 
 /**
  * 홈's 오늘의 루틴: my routines set for today's weekday, to check off right there. Nothing shows
@@ -12,11 +13,14 @@ export default function HomeRoutines() {
   const { base } = useCommunity();
   const now = today();
   const { data, reload, setData } = useApi(`${base}/routines?from=${now}&to=${now}`);
+  const running = data?.running || null;
   const due = (data?.routines || [])
-    .filter((r) => r.days.includes(parseDate(now).getDay()))
+    .filter((r) => r.days.includes(parseDate(now).getDay()) || running?.routine_id === r.id)
     .sort((a, b) => (a.time || '99:99').localeCompare(b.time || '99:99'));
   if (!due.length) return null;
   const doneCount = due.filter((r) => r.done.includes(now)).length;
+
+  const secondsToday = (r) => (data?.sessions || []).filter((s) => s.routine_id === r.id && s.date === now).reduce((sum, s) => sum + s.seconds, 0);
 
   const toggle = async (r) => {
     const done = !r.done.includes(now);
@@ -42,16 +46,35 @@ export default function HomeRoutines() {
       <div className="routine-tiles mt-8">
         {due.map((r) => {
           const done = r.done.includes(now);
+          const isRunning = running?.routine_id === r.id;
+          const sec = secondsToday(r);
           return (
-            <button key={r.id} type="button" className={`routine-tile ${done ? 'done' : ''}`} style={{ '--c': r.color }} onClick={() => toggle(r)} aria-pressed={done}>
+            <PressButton
+              key={r.id}
+              className={`routine-tile ${done ? 'done' : ''} ${isRunning ? 'running' : ''}`}
+              style={{ '--c': r.color }}
+              aria-pressed={done}
+              onTap={() => (!r.timed ? toggle(r) : isRunning ? stopTimer(base, r, running, reload) : hintTimer())}
+              onLong={r.timed ? () => startTimer(base, r, running, reload) : undefined}
+            >
               <span className="routine-check">{done && <Check size={18} />}</span>
               <strong>{r.name}</strong>
               <small>
-                {r.time || ''}
-                {r.time && r.streak > 0 ? ' · ' : ''}
-                {r.streak > 0 ? `🔥 ${r.streak}일` : ''}
+                {isRunning ? (
+                  <Elapsed key={running.id} seconds={running.seconds} />
+                ) : r.timed && sec > 0 ? (
+                  `⏱ ${fmtSeconds(sec)}`
+                ) : r.timed ? (
+                  '⏱ 길게 눌러 시작'
+                ) : (
+                  <>
+                    {r.time || ''}
+                    {r.time && r.streak > 0 ? ' · ' : ''}
+                    {r.streak > 0 ? `🔥 ${r.streak}일` : ''}
+                  </>
+                )}
               </small>
-            </button>
+            </PressButton>
           );
         })}
       </div>
