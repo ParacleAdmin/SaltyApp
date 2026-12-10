@@ -1,3 +1,4 @@
+import { useLayoutEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { BookOpen, Cake, CalendarDays, ChevronRight, ClipboardCheck, HandHeart, MessageCircle, MessageSquareWarning, Hourglass, Newspaper, UserPlus, Users } from 'lucide-react';
 import { useAuth } from '../../auth.jsx';
@@ -7,6 +8,38 @@ import { InstallCard } from '../../components/InstallApp.jsx';
 import TeamRequests from '../../components/TeamRequests.jsx';
 import { appUrl, eventWhen, fmtDate, parseDate, timeAgo, useApi, weekday } from '../../lib.js';
 import { Badge, ErrorBox, Loading } from '../../components/ui.jsx';
+
+/** One line: the text shrinks (down to `min` px) until it fits its box, and is cut with … only below that. */
+function FitLine({ children, max = 19, min = 13, className = '', bold }) {
+  const ref = useRef(null);
+  const [size, setSize] = useState(max);
+  useLayoutEffect(() => {
+    const el = ref.current;
+    if (!el) return undefined;
+    const fit = () => {
+      let s = max;
+      el.style.fontSize = `${s}px`;
+      while (el.scrollWidth > el.clientWidth && s > min) {
+        s -= 1;
+        el.style.fontSize = `${s}px`;
+      }
+      setSize(s);
+    };
+    fit();
+    const ro = new ResizeObserver(fit);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, [children, max, min]);
+  return (
+    <p
+      ref={ref}
+      className={className}
+      style={{ fontSize: size, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', fontWeight: bold ? 700 : undefined }}
+    >
+      {children}
+    </p>
+  );
+}
 
 function greeting() {
   const h = new Date().getHours();
@@ -51,10 +84,12 @@ export default function Home() {
         </span>
         {data.qt ? (
           <>
-            <p className="strong mt-8" style={{ fontSize: 19 }}>
-              {data.qt.title || data.qt.passage}
-            </p>
-            <p className="muted mt-4">{data.qt.passage}</p>
+            <FitLine className="strong mt-8">{data.qt.title || data.qt.passage}</FitLine>
+            {data.qt.title && data.qt.title.trim() !== data.qt.passage?.trim() && (
+              <FitLine className="muted mt-4" max={15} min={12}>
+                {data.qt.passage}
+              </FitLine>
+            )}
             <div className="mt-12">
               <span className="badge" style={{ background: 'rgba(255,255,255,0.2)', color: '#fff' }}>
                 {data.qt.done ? '✓ 묵상 완료' : '묵상하러 가기 →'}
