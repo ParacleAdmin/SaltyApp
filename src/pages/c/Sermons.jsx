@@ -55,10 +55,35 @@ export default function Sermons() {
   const { data: notes, reload: reloadNotes } = useApi(view === 'notes' ? `${base}/sermon-notes` : null);
   const [openNote, setOpenNote] = useState(null); // a sermon id from 내 노트
   const data = state.data;
+  const removeSermon = async () => {
+    if (!data?.sermon) return;
+    if (!(await confirmDialog('이 주의 설교를 지울까요?', { okText: '지우기', danger: true, detail: '말씀 요약과 모두의 노트가 지워져요. 라이브 영상이 있으면 다시 열 때 영상만 새로 만들어져요.' }))) return;
+    try {
+      await api(`${base}/sermons/${data.sermon.id}`, { method: 'DELETE' });
+      toast('지웠어요.');
+      load();
+    } catch (e) {
+      toast(e.message, 'error');
+    }
+  };
 
   return (
     <div className="page">
-      <PageHeader title="설교" sub="매주 라이브 설교와 말씀 요약을 보고, 내 노트를 적어요." />
+      <PageHeader
+        title="설교"
+        sub="매주 라이브 설교와 말씀 요약을 보고, 내 노트를 적어요."
+        actions={
+          writer &&
+          view === 'week' && (
+            <SermonMenu
+              sermon={data?.sermon}
+              onEdit={() => setEditing(data?.sermon || { date: start })}
+              onAdd={() => setEditing({ date: start })}
+              onRemove={removeSermon}
+            />
+          )
+        }
+      />
       <ShareTabs />
       <div className="mb-12">
         <Segmented
@@ -99,11 +124,8 @@ export default function Sermons() {
             <WeekSermon
               data={data}
               channel={community.sermon_channel}
-              writer={writer}
               base={base}
               onChanged={load}
-              onEdit={() => setEditing(data.sermon || { date: start })}
-              onAdd={() => setEditing({ date: start })}
             />
           ) : null}
         </>
@@ -203,7 +225,7 @@ function SermonMenu({ sermon, onEdit, onAdd, onRemove }) {
   );
 }
 
-function WeekSermon({ data, channel, writer, base, onChanged, onEdit, onAdd }) {
+function WeekSermon({ data, channel, base, onChanged }) {
   const { sermon, live } = data;
   const url = sermon?.video_url || live?.url || null;
   const id = url ? youtubeId(url) : null;
@@ -225,21 +247,10 @@ function WeekSermon({ data, channel, writer, base, onChanged, onEdit, onAdd }) {
       setBusy(false);
     }
   };
-  const remove = async () => {
-    if (!(await confirmDialog('이 주의 설교를 지울까요?', { okText: '지우기', danger: true, detail: '말씀 요약과 모두의 노트가 지워져요. 라이브 영상이 있으면 다시 열 때 영상만 새로 만들어져요.' }))) return;
-    try {
-      await api(`${base}/sermons/${sermon.id}`, { method: 'DELETE' });
-      toast('지웠어요.');
-      onChanged();
-    } catch (e) {
-      toast(e.message, 'error');
-    }
-  };
-
   if (!sermon && !url)
     return (
-      <Empty icon={BookOpen} title="이 주의 설교가 아직 없어요" action={writer && <Button icon={Plus} onClick={onEdit}>설교 올리기</Button>}>
-        {channel ? '그 주의 라이브가 올라오면 여기에 자동으로 나와요.' : writer ? '공동체 설정에서 설교 영상 채널을 적으면 라이브가 자동으로 나와요.' : '교역자나 관리자가 올리면 여기에 나와요.'}
+      <Empty icon={BookOpen} title="이 주의 설교가 아직 없어요">
+        {channel ? '그 주의 라이브가 올라오면 여기에 자동으로 나와요.' : '교역자나 관리자가 올리면 여기에 나와요.'}
       </Empty>
     );
 
@@ -263,12 +274,9 @@ function WeekSermon({ data, channel, writer, base, onChanged, onEdit, onAdd }) {
         </a>
       ) : null}
       <div className="card mt-12">
-        <div className="row between gap-8">
-          <p className="strong" style={{ fontSize: 17 }}>
-            {sermon?.title || live?.title}
-          </p>
-          {writer && <SermonMenu sermon={sermon} onEdit={onEdit} onAdd={onAdd} onRemove={remove} />}
-        </div>
+        <p className="strong" style={{ fontSize: 17 }}>
+          {sermon?.title || live?.title}
+        </p>
         <p className="muted small mt-4">{[sermon?.passage, sermon?.preacher].filter(Boolean).join(' · ') || '본문과 설교자는 교역자가 적으면 나와요.'}</p>
 
         {channel && (
@@ -280,11 +288,7 @@ function WeekSermon({ data, channel, writer, base, onChanged, onEdit, onAdd }) {
       <div className="card mt-12">
         <span className="label-sm">말씀 요약</span>
         {sermon?.summary ? <p className="pre mt-4">{sermon.summary}</p> : <p className="muted mt-4">아직 올라온 말씀 요약이 없어요.</p>}
-        {writer && (
-          <Button variant="secondary" size="sm" icon={Pencil} className="mt-12" onClick={onEdit}>
-            {sermon?.summary ? '말씀 요약 수정' : '말씀 요약 쓰기'}
-          </Button>
-        )}
+
       </div>
       {sermon && (
         <div className="card mt-12">
