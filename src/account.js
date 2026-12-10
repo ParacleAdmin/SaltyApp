@@ -9,7 +9,7 @@ import { ApiError, api, appUrl, IS_SUPABASE } from './lib.js';
 // Only the Supabase build bundles the Supabase client.
 const sb = () => (import.meta.env.MODE === 'supabase' ? import('./supabase.js') : Promise.reject(new Error('Supabase build only')));
 
-const EMAIL_RE = /^[^s@]+@[^s@]+.[^s@]+$/;
+const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const strongEnough = (pw) => pw.length >= 8 && /[A-Za-z]/.test(pw) && /d/.test(pw);
 /** Only in-app paths, never another site. */
 export const safeNext = (next) => (next && next.startsWith('/') && !next.startsWith('//') ? next : null);
@@ -53,7 +53,7 @@ export async function sendEmailCode(email, { create }) {
 
 /** Signs in with the e-mailed code. → { user, communities } (user.username null until sign-up is finished) */
 export async function verifyEmailCode(email, code) {
-  const token = code.replace(/D/g, '');
+  const token = code.replace(/\D/g, '');
   if (token.length < 6) throw new ApiError(400, '메일로 받은 인증번호를 입력해 주세요.');
   const { supabase, authError } = await sb();
   const { error } = await supabase.auth.verifyOtp({ email, token, type: 'email' });
