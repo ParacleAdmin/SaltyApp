@@ -11,8 +11,10 @@ export default function Attendance() {
 }
 
 function ServiceList() {
-  const { base, me, cellLabel } = useCommunity();
+  const { base, me, cellLabel, counts } = useCommunity();
   const { data, error, loading, reload } = useApi(`${base}/services?limit=60`);
+  // 최근 예배 출석: the newest service that has already taken place (the list comes newest first).
+  const last = (data || []).find((s) => s.date <= today());
   const [creating, setCreating] = useState(false);
 
   return (
@@ -55,6 +57,45 @@ function ServiceList() {
           예배를 만들면 출석부가 생겨요. 매주 드리는 예배는 '매주 반복'으로 한 번만 만들어 두면 그날마다 자동으로 생겨요.
         </Empty>
       ) : (
+        <>
+        {last && (
+          <Link to={`${base}/attendance/${last.id}`} className="card card-link mb-12">
+            <span className="label-sm">
+              <ClipboardCheck size={15} /> 최근 예배 출석
+            </span>
+            <div className="row gap-12 mt-8" style={{ alignItems: 'flex-end' }}>
+              <div className="grow" style={{ minWidth: 0 }}>
+                <p className="strong" style={{ fontSize: 17 }}>
+                  {last.title}
+                </p>
+                <p className="muted">{fmtDate(last.date)}</p>
+              </div>
+              <div className="row gap-12" style={{ flexShrink: 0 }}>
+                <div>
+                  <div className="kpi-label">출석</div>
+                  <div className="kpi-value">
+                    {(last.present || 0) + (last.both || 0) + (last.late || 0) + (last.online || 0)}
+                    <small>명</small>
+                  </div>
+                </div>
+                <div>
+                  <div className="kpi-label">새 얼굴</div>
+                  <div className="kpi-value">
+                    {last.guests || 0}
+                    <small>명</small>
+                  </div>
+                </div>
+                <div>
+                  <div className="kpi-label">명부</div>
+                  <div className="kpi-value">
+                    {counts.members}
+                    <small>명</small>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </Link>
+        )}
         <div className="list">
           {data?.map((s) => {
             const attended = (s.present || 0) + (s.both || 0) + (s.late || 0) + (s.online || 0);
@@ -97,6 +138,7 @@ function ServiceList() {
             );
           })}
         </div>
+        </>
       )}
       {creating && <ServiceModal onClose={() => setCreating(false)} onSaved={() => (reload(), window.dispatchEvent(new Event('repeats-changed')))} />}
     </div>

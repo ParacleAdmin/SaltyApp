@@ -313,44 +313,8 @@ export default function Home() {
           <div className="home-grid">
             {qtCard}
 
-            {data.lastService ? (
-              <Link to={`${base}/attendance/${data.lastService.id}`} className="card card-link">
-                <span className="label-sm">
-                  <ClipboardCheck size={15} /> 최근 예배 출석
-                </span>
-                <div className="row gap-12 mt-8" style={{ alignItems: 'flex-end' }}>
-                  <div className="grow" style={{ minWidth: 0 }}>
-                    <p className="strong" style={{ fontSize: 17 }}>
-                      {data.lastService.title}
-                    </p>
-                    <p className="muted">{fmtDate(data.lastService.date)}</p>
-                  </div>
-                  <div className="row gap-12" style={{ flexShrink: 0 }}>
-                    <div>
-                      <div className="kpi-label">출석</div>
-                      <div className="kpi-value">
-                        {data.lastService.attended || 0}
-                        <small>명</small>
-                      </div>
-                    </div>
-                    <div>
-                      <div className="kpi-label">새 얼굴</div>
-                      <div className="kpi-value">
-                        {data.lastService.guests || 0}
-                        <small>명</small>
-                      </div>
-                    </div>
-                    <div>
-                      <div className="kpi-label">명부</div>
-                      <div className="kpi-value">
-                        {counts.members}
-                        <small>명</small>
-                      </div>
-                    </div>
-                  </div>
-                </div>
-              </Link>
-            ) : (
+            {/* 최근 예배 출석 lives in 출석 now; members keep a link to their own record */}
+            {!(me.isAdmin || me.isLeader) && (
               <Link to={`${base}/attendance`} className="card card-link">
                 <span className="label-sm">
                   <ClipboardCheck size={15} /> 출석
