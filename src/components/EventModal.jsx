@@ -247,9 +247,15 @@ function AudiencePicker({ targets, value, onChange }) {
   if (loading && !data) return <p className="muted small mt-8">불러오는 중…</p>;
   if (error) return <p className="muted small mt-8">범위 목록을 불러오지 못했어요.</p>;
   if (!data) return null;
+  // Cells with the same name in different 교구 (1교구의 1셀, 2교구의 1셀) are told apart by their 교구.
+  const groupName = new Map(data.groups.map((g) => [g.id, g.name]));
+  const groupOrder = (c) => (c.group_id == null ? 1e9 : data.groups.findIndex((g) => g.id === c.group_id));
+  const cells = [...data.cells]
+    .sort((a, b) => groupOrder(a) - groupOrder(b))
+    .map((c) => ({ ...c, name: groupName.has(c.group_id) ? `${groupName.get(c.group_id)} › ${c.name}` : c.name }));
   const sections = [
     [community.group_label || '교구', 'group', data.groups],
-    [cellLabel, 'cell', data.cells],
+    [cellLabel, 'cell', cells],
     ['조직도', 'unit', data.units],
     ['팀', 'team', data.teams],
   ].filter(([, , list]) => list.length);
