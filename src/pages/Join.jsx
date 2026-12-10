@@ -48,7 +48,9 @@ export default function Join() {
               busy={busy}
               error={joinError}
               memberLabel={data.community.kind === '청년부' ? '청년' : '구성원'}
+              topUnits={opts?.topUnits || []}
               onPastor={() => join({ as: 'pastor' })}
+              onUnit={(id) => join({ unit_id: id })}
               onMember={asMember}
               onBack={() => setStep(null)}
               communityName={data.community.name}
@@ -125,7 +127,7 @@ export default function Join() {
 }
 
 /** After 참여하기: 교역자 (an admin approves it) or 청년 (on to the 교구 and 셀). */
-function PickKind({ busy, error, memberLabel, onPastor, onMember, onBack, communityName }) {
+function PickKind({ busy, error, memberLabel, topUnits, onPastor, onUnit, onMember, onBack, communityName }) {
   return (
     <div className="mt-24">
       <button type="button" className="link-btn row gap-4 mb-12" onClick={onBack} disabled={busy}>
@@ -143,6 +145,17 @@ function PickKind({ busy, error, memberLabel, onPastor, onMember, onBack, commun
             <p>목사님·전도사님 등. 관리자가 승인하면 교역자로 정해져요.</p>
           </span>
         </button>
+        {topUnits.map((u) => (
+          <button key={u.id} type="button" className="choice" onClick={() => onUnit(u.id)} disabled={busy}>
+            <span className="choice-icon">
+              <Network size={20} />
+            </span>
+            <span className="grow">
+              <h3>{u.name}</h3>
+              <p>관리자나 교역자가 승인하면 함께해요.</p>
+            </span>
+          </button>
+        ))}
         <button type="button" className="choice" onClick={onMember} disabled={busy}>
           <span className="choice-icon">
             <UserRound size={20} />

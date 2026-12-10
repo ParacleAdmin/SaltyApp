@@ -21,6 +21,53 @@ export default function Home() {
   const { data, error, loading, reload } = useApi(`${base}/home`);
 
   if (loading && !data) return <Loading />;
+
+  // The 교구/셀 I asked for, while it waits for approval.
+  const requestCard = (
+    me.request && (
+    <div className="card mb-12 row gap-12">
+      <div className="choice-icon">
+        <Hourglass size={20} />
+      </div>
+      <div className="grow">
+        <p className="strong">
+          {me.request.cell_name
+            ? `${me.request.leader_name ? `${me.request.leader_name} ${cellLabel}장 · ` : ''}${me.request.cell_name}`
+            : me.request.group_name}{' '}
+          참여 승인을 기다리고 있어요
+        </p>
+        <p className="muted">리더가 승인하면 {cellLabel} 글과 기도제목을 함께 볼 수 있어요.</p>
+      </div>
+    </div>
+    )
+  );
+
+  // 오늘의 묵상, on its own for 그냥 참여하기 and inside the grid for everyone else.
+  const qtCard = data && (
+      <Link to={`${base}/qt`} className={`card card-link qt-hero ${data.qt?.image ? 'has-img' : ''}`}>
+        {data.qt?.image && <img className="qt-hero-img" src={data.qt.image} alt="" />}
+        <span className="label-sm">
+          <BookOpen size={15} /> 오늘의 묵상
+        </span>
+        {data.qt ? (
+          <>
+            <p className="strong mt-8" style={{ fontSize: 19 }}>
+              {data.qt.title || data.qt.passage}
+            </p>
+            <p className="muted mt-4">{data.qt.passage}</p>
+            <div className="mt-12">
+              <span className="badge" style={{ background: 'rgba(255,255,255,0.2)', color: '#fff' }}>
+                {data.qt.done ? '✓ 묵상 완료' : '묵상하러 가기 →'}
+              </span>
+            </div>
+          </>
+        ) : (
+          <p className="mt-8" style={{ fontSize: 17, fontWeight: 700 }}>
+            {me.isAdmin || me.isPastor ? '오늘의 묵상 본문을 올려 주세요 →' : '아직 오늘의 묵상이 올라오지 않았어요'}
+          </p>
+        )}
+      </Link>
+  );
   return (
     <div className="page">
       <div className="greet">
@@ -30,7 +77,13 @@ export default function Home() {
         <p>{fmtDate(data?.today || new Date().toISOString().slice(0, 10), { year: true })}</p>
       </div>
       <ErrorBox error={error} onRetry={reload} />
-      {data && (
+      {data && me.plain && (
+        <>
+          {requestCard}
+          <div className="home-grid">{qtCard}</div>
+        </>
+      )}
+      {data && !me.plain && (
         <>
           {me.isAdmin && counts.members <= 1 && (
             <Link to={`${base}/members`} className="card card-link card-notice mb-12" style={{ display: 'block' }}>
@@ -80,46 +133,9 @@ export default function Home() {
           <InstallCard />
           <JoinRequests />
           <TeamRequests />
-          {me.request && (
-            <div className="card mb-12 row gap-12">
-              <div className="choice-icon">
-                <Hourglass size={20} />
-              </div>
-              <div className="grow">
-                <p className="strong">
-                  {me.request.cell_name
-                    ? `${me.request.leader_name ? `${me.request.leader_name} ${cellLabel}장 · ` : ''}${me.request.cell_name}`
-                    : me.request.group_name}{' '}
-                  참여 승인을 기다리고 있어요
-                </p>
-                <p className="muted">리더가 승인하면 {cellLabel} 글과 기도제목을 함께 볼 수 있어요.</p>
-              </div>
-            </div>
-          )}
+          {requestCard}
           <div className="home-grid">
-            <Link to={`${base}/qt`} className={`card card-link qt-hero ${data.qt?.image ? 'has-img' : ''}`}>
-              {data.qt?.image && <img className="qt-hero-img" src={data.qt.image} alt="" />}
-              <span className="label-sm">
-                <BookOpen size={15} /> 오늘의 묵상
-              </span>
-              {data.qt ? (
-                <>
-                  <p className="strong mt-8" style={{ fontSize: 19 }}>
-                    {data.qt.title || data.qt.passage}
-                  </p>
-                  <p className="muted mt-4">{data.qt.passage}</p>
-                  <div className="mt-12">
-                    <span className="badge" style={{ background: 'rgba(255,255,255,0.2)', color: '#fff' }}>
-                      {data.qt.done ? '✓ 묵상 완료' : '묵상하러 가기 →'}
-                    </span>
-                  </div>
-                </>
-              ) : (
-                <p className="mt-8" style={{ fontSize: 17, fontWeight: 700 }}>
-                  {me.isAdmin || me.isPastor ? '오늘의 묵상 본문을 올려 주세요 →' : '아직 오늘의 묵상이 올라오지 않았어요'}
-                </p>
-              )}
-            </Link>
+            {qtCard}
 
             {data.lastService ? (
               <Link to={`${base}/attendance/${data.lastService.id}`} className="card card-link">
