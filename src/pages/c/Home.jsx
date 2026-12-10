@@ -1,12 +1,102 @@
 import { useLayoutEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { BookOpen, Cake, CalendarDays, ChevronRight, ClipboardCheck, HandHeart, MessageCircle, MessageSquareWarning, Hourglass, Newspaper, UserPlus, Users } from 'lucide-react';
+import { BookOpen, Cake, CalendarDays, ChevronLeft, ChevronRight, ClipboardCheck, HandHeart, MessageCircle, MessageSquareWarning, Hourglass, Newspaper, UserPlus, Users } from 'lucide-react';
 import { useCommunity } from '../../components/CommunityLayout.jsx';
 import JoinRequests from '../../components/JoinRequests.jsx';
 import { InstallCard } from '../../components/InstallApp.jsx';
 import TeamRequests from '../../components/TeamRequests.jsx';
-import { appUrl, eventWhen, fmtDate, parseDate, timeAgo, useApi, weekday } from '../../lib.js';
+import { addDays, appUrl, eventWhen, fmtDate, parseDate, timeAgo, today, toDateStr, useApi } from '../../lib.js';
 import { Badge, ErrorBox, Loading } from '../../components/ui.jsx';
+
+const WD = ['일', '월', '화', '수', '목', '금', '토'];
+
+/** The Home 일정: a month with a dot per 일정 and a cake with the 생일 count; the picked day's items are listed under it. */
+function MiniCalendar({ base }) {
+  const [month, setMonth] = useState(() => today().slice(0, 7));
+  const [selected, setSelected] = useState(today());
+  const first = parseDate(`${month}-01`);
+  const gridStart = addDays(`${month}-01`, -first.getDay());
+  const weeks = Math.ceil((first.getDay() + new Date(first.getFullYear(), first.getMonth() + 1, 0).getDate()) / 7);
+  const days = Array.from({ length: weeks * 7 }, (_, i) => addDays(gridStart, i));
+  const { data } = useApi(`${base}/events?from=${days[0]}&to=${days[days.length - 1]}`);
+  const eventsOn = (d) => (data?.events || []).filter((e) => e.start_date <= d && e.end_date >= d);
+  const birthdaysOn = (d) => (data?.birthdays || []).filter((b) => b.date === d);
+  const shift = (n) => {
+    const d = new Date(first);
+    d.setMonth(d.getMonth() + n);
+    setMonth(toDateStr(d).slice(0, 7));
+  };
+  const selEvents = eventsOn(selected);
+  const selBirthdays = birthdaysOn(selected);
+  return (
+    <div className="card mini-cal">
+      <div className="mini-cal-head">
+        <button type="button" className="mini-cal-nav" onClick={() => shift(-1)} aria-label="이전 달">
+          <ChevronLeft size={18} />
+        </button>
+        <strong>
+          {first.getFullYear()}년 {first.getMonth() + 1}월
+        </strong>
+        <button type="button" className="mini-cal-nav" onClick={() => shift(1)} aria-label="다음 달">
+          <ChevronRight size={18} />
+        </button>
+      </div>
+      <div className="mini-cal-grid">
+        {WD.map((w) => (
+          <span key={w} className="mini-cal-wd">
+            {w}
+          </span>
+        ))}
+        {days.map((d) => {
+          const evs = eventsOn(d);
+          const bds = birthdaysOn(d);
+          const dow = parseDate(d).getDay();
+          return (
+            <button
+              key={d}
+              type="button"
+              className={`mini-cal-day ${d.slice(0, 7) !== month ? 'other' : ''} ${d === today() ? 'today' : ''} ${d === selected ? 'sel' : ''} ${dow === 0 ? 'sun' : dow === 6 ? 'sat' : ''}`}
+              onClick={() => setSelected(d)}
+              aria-label={`${fmtDate(d)} 일정 ${evs.length + bds.length}개`}
+            >
+              <span className="dn">{parseDate(d).getDate()}</span>
+              <span className="mini-cal-marks">
+                {evs.slice(0, 3).map((e) => (
+                  <i key={e.id} style={{ background: e.color || 'var(--primary)' }} />
+                ))}
+                {bds.length > 0 && <Cake size={9} color="#c2255c" />}
+              </span>
+            </button>
+          );
+        })}
+      </div>
+      <div className="mini-cal-list">
+        <p className="mini-cal-date">{fmtDate(selected)}</p>
+        {selBirthdays.length > 0 && (
+          <p className="strong">
+            <Cake size={15} style={{ verticalAlign: -2, color: '#c2255c' }} /> {selBirthdays.map((b) => b.name).join(', ')} 생일
+          </p>
+        )}
+        {selEvents.map((e) => (
+          <div key={e.id} className="mini-cal-ev">
+            <span className="dot" style={{ background: e.color || 'var(--primary)' }} />
+            <div className="grow">
+              <p className="strong">
+                {e.title} {e.leaders_only ? <Badge tone="purple">리더</Badge> : null}
+                {e.private ? <Badge tone="gray">나만</Badge> : null}
+              </p>
+              <p className="muted">
+                {eventWhen(e, { dates: false })}
+                {e.location && ` · ${e.location}`}
+              </p>
+            </div>
+          </div>
+        ))}
+        {!selEvents.length && !selBirthdays.length && <p className="muted">일정이 없어요.</p>}
+      </div>
+    </div>
+  );
+}
 
 /** One line: the text shrinks (down to `min` px) until it fits its box, and is cut with … only below that. */
 function FitLine({ children, max = 19, min = 13, className = '', bold }) {
@@ -246,46 +336,10 @@ export default function Home() {
           )}
 
           <div className="section-title">
-            <h2>다가오는 일정</h2>
+            <h2>일정</h2>
             <Link to={`${base}/calendar`}>달력</Link>
           </div>
-          <div className="card">
-            {[
-              ...data.birthdays.map((b) => ({ key: `b${b.id}`, date: b.date, birthday: b })),
-              ...data.events.map((e) => ({ key: `e${e.id}`, date: e.start_date, event: e })),
-            ]
-              .sort((a, b) => a.date.localeCompare(b.date))
-              .map(({ key, date, birthday: b, event: e }) => (
-                <div key={key} className="event-row">
-                  <div className="date-pill">
-                    <b>{parseDate(date).getDate()}</b>
-                    <small>{weekday(date)}</small>
-                  </div>
-                  <div className="grow">
-                    {b ? (
-                      <>
-                        <p className="strong">
-                          <Cake size={15} style={{ verticalAlign: -2, color: '#c2255c' }} /> {b.name} 생일
-                        </p>
-                        <p className="muted">{fmtDate(b.date)}</p>
-                      </>
-                    ) : (
-                      <>
-                        <p className="strong">
-                          {e.title} {e.leaders_only ? <Badge tone="purple">리더</Badge> : null}
-                          {e.private ? <Badge tone="gray">나만</Badge> : null}
-                        </p>
-                        <p className="muted">
-                          {eventWhen(e)}
-                          {e.location && ` · ${e.location}`}
-                        </p>
-                      </>
-                    )}
-                  </div>
-                </div>
-              ))}
-            {!data.events.length && !data.birthdays.length && <p className="muted">30일 안에 예정된 일정이 없어요.</p>}
-          </div>
+          <MiniCalendar base={base} />
 
           <div className="section-title">
             <h2>최근 나눔</h2>
