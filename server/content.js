@@ -105,7 +105,7 @@ contentRouter.get('/home', async (req, res) => {
   }
   const posts = await q.all(
     `SELECT p.id, p.body, p.created_at, u.name AS author FROM posts p JOIN users u ON u.id = p.user_id
-     WHERE p.community_id = ? ORDER BY p.id DESC LIMIT 3`,
+     WHERE p.community_id = ? ORDER BY p.id DESC LIMIT 8`,
     req.c.id,
   );
   const prayers = (await q

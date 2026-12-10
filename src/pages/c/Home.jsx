@@ -330,12 +330,13 @@ export default function Home() {
 
           <HomeRoutines />
 
-          {data.bulletin && (
+          {(data.bulletin || me.isAdmin) && (
             <>
               <div className="section-title">
                 <h2>이번 주 주보</h2>
-                <Link to={`${base}/bulletins`}>전체</Link>
+                {(data.bulletin || me.isAdmin) && <Link to={`${base}/bulletins`}>{data.bulletin ? '전체' : '만들기'}</Link>}
               </div>
+              {data.bulletin ? (
               <a href={appUrl(`/b/${data.bulletin.slug}`)} target="_blank" rel="noreferrer" className="card card-link row gap-12">
                 <div className="choice-icon">
                   <Newspaper size={20} />
@@ -346,6 +347,11 @@ export default function Home() {
                 </div>
                 <ChevronRight size={18} color="var(--text-3)" />
               </a>
+              ) : (
+                <Link to={`${base}/bulletins`} className="card card-link muted">
+                  아직 올린 주보가 없어요. 주보를 만들어 보세요.
+                </Link>
+              )}
             </>
           )}
 
@@ -359,21 +365,22 @@ export default function Home() {
             <h2>최근 나눔</h2>
             <Link to={`${base}/board`}>더보기</Link>
           </div>
-          <div className="list">
+          <div className="card board-card">
+            <div className="board-row board-head">
+              <span className="board-title">내용</span>
+              <span className="board-author">작성자</span>
+              <span className="board-date">작성</span>
+            </div>
             {data.posts.map((p) => (
-              <Link key={p.id} to={`${base}/board`} className="list-item">
-                <MessageCircle size={18} color="var(--text-3)" />
-                <div className="grow">
-                  <div className="ellipsis">{p.body}</div>
-                  <div className="list-sub">
-                    {p.author} · {timeAgo(p.created_at)}
-                  </div>
-                </div>
+              <Link key={p.id} to={`${base}/board`} className="board-row">
+                <span className="board-title ellipsis">{p.body}</span>
+                <span className="board-author ellipsis">{p.author}</span>
+                <span className="board-date">{timeAgo(p.created_at)}</span>
               </Link>
             ))}
             {!data.posts.length && (
-              <Link to={`${base}/board`} className="list-item muted">
-                {community.name}의 첫 나눔을 남겨 보세요.
+              <Link to={`${base}/board`} className="board-row muted">
+                <span className="board-title">{community.name}의 첫 나눔을 남겨 보세요.</span>
               </Link>
             )}
           </div>

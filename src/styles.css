@@ -5379,3 +5379,52 @@ body.org-dragging {
   overflow: hidden;
   text-overflow: ellipsis;
 }
+/* 홈 · 최근 나눔 as a board: 내용 · 작성자 · 작성 */
+.board-card {
+  padding: 4px 0;
+}
+.board-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 11px 16px;
+  color: inherit;
+  text-decoration: none;
+  border-top: 1px solid var(--border, #eceef3);
+  min-width: 0;
+}
+.board-row.board-head {
+  border-top: 0;
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--text-3);
+}
+a.board-row:hover {
+  background: var(--surface-2, #f6f7fb);
+}
+.board-title {
+  flex: 1;
+  min-width: 0;
+}
+.board-author {
+  width: 84px;
+  flex-shrink: 0;
+  color: var(--text-2);
+  font-size: 13px;
+}
+.board-date {
+  width: 64px;
+  flex-shrink: 0;
+  text-align: right;
+  color: var(--text-3);
+  font-size: 12px;
+}
+@media (max-width: 520px) {
+  .board-author {
+    width: 56px;
+  }
+  .board-row {
+    padding: 11px 12px;
+    gap: 8px;
+  }
+}
