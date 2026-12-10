@@ -611,9 +611,11 @@ communityRouter.get('/members', async (req, res) => {
   const archived = req.isAdmin && req.query.archived === '1' ? 1 : 0;
   const rows = (
     await q.all(
-      `SELECT m.*, c.name AS cell_name, c.group_id AS cell_group_id, g.name AS group_name
+      `SELECT m.*, c.name AS cell_name, c.group_id AS cell_group_id, g.name AS group_name,
+              u.email AS login_email, u.login_provider
        FROM members m LEFT JOIN cells c ON c.id = m.cell_id
        LEFT JOIN cell_groups g ON g.id = CASE WHEN m.cell_id IS NULL THEN m.group_id ELSE c.group_id END
+       LEFT JOIN users u ON u.id = m.user_id
        WHERE m.community_id = ? AND m.archived = ? ORDER BY m.name`,
       req.c.id,
       archived,
@@ -638,7 +640,18 @@ communityRouter.get('/members', async (req, res) => {
   };
   const may = await myAccess(req);
   // 메모 stays with those who may edit the 명부.
-  if (may.members.full) return res.json(rows.map((m) => ({ ...m, ...extra(m), memo: may.members.edit ? m.memo : null })));
+  // 로그인 방식 and its e-mail go to 관리자 and 교역자 only.
+  const seeLogin = req.isAdmin || req.isPastor;
+  if (may.members.full)
+    return res.json(
+      rows.map((m) => ({
+        ...m,
+        ...extra(m),
+        memo: may.members.edit ? m.memo : null,
+        login_email: seeLogin ? m.login_email : null,
+        login_provider: seeLogin ? m.login_provider : null,
+      })),
+    );
   // Everyone else sees a limited directory; leaders also see contact info of their own cells.
   res.json(
     rows.map((m) => {

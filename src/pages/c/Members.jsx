@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Archive, ArchiveRestore, Download, Phone, Search, Smartphone, Upload, UserPlus, Users } from 'lucide-react';
+import { Archive, ArchiveRestore, Check, Download, Phone, Search, Upload, UserPlus, Users } from 'lucide-react';
 import { useCommunity } from '../../components/CommunityLayout.jsx';
 import { api, birthdayText, cellTitle, downloadCsv, formatBirthday, formatPhone, josa, useApi, hasText } from '../../lib.js';
 import { sheetsOfExcel, sheetsOfText, withoutDuplicates } from '../../rosterImport.js';
@@ -169,8 +169,11 @@ export default function Members() {
                     ))}
                     {m.position && <Badge>{m.position}</Badge>}
                     {m.user_id && (
-                      <span title="앱 사용 중" style={{ color: 'var(--primary)', display: 'inline-flex' }}>
-                        <Smartphone size={14} />
+                      <span
+                        title={loginText(m) ? `인증 완료 · ${loginText(m)}` : '인증 완료'}
+                        style={{ background: 'var(--primary)', color: '#fff', display: 'inline-flex', borderRadius: '50%', padding: 2 }}
+                      >
+                        <Check size={11} strokeWidth={3.5} />
                       </span>
                     )}
                   </div>
@@ -487,6 +490,17 @@ function MemberModal({ member, cells, onClose, onSaved }) {
         <Button type="submit" block loading={busy}>
           {member.id ? '저장' : '추가하기'}
         </Button>
+        {member.id && member.user_id && (
+          <div className="card mb-12 row gap-8 mt-12">
+            <span style={{ background: 'var(--primary)', color: '#fff', display: 'inline-flex', borderRadius: '50%', padding: 3 }}>
+              <Check size={14} strokeWidth={3.5} />
+            </span>
+            <div className="grow">
+              <p className="strong">인증 완료</p>
+              <p className="muted small">{loginText(member) || '앱에 연결되어 있어요.'}</p>
+            </div>
+          </div>
+        )}
         {member.id && (
           <div className="row gap-8 mt-12">
             <Button type="button" variant="ghost" block icon={member.archived ? ArchiveRestore : Archive} onClick={toggleArchive}>
@@ -503,6 +517,11 @@ function MemberModal({ member, cells, onClose, onSaved }) {
     </Modal>
   );
 }
+
+const PROVIDER_NAMES = { email: '이메일', google: '구글', kakao: '카카오', naver: '네이버', apple: '애플' };
+/** "구글 인증 · name@gmail.com": how this person signed in and with which address (관리자 and 교역자 only). */
+const loginText = (m) =>
+  m.login_provider || m.login_email ? [m.login_provider && `${PROVIDER_NAMES[m.login_provider] || m.login_provider} 인증`, m.login_email].filter(Boolean).join(' · ') : '';
 
 function ImportModal({ onClose, onDone }) {
   const { base, cellLabel, community } = useCommunity();

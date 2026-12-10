@@ -22,10 +22,17 @@ async function fetchAuthUser(token) {
     headers: { apikey: supabaseKey('publishable'), Authorization: `Bearer ${token}` },
   });
   const u = res.ok ? await res.json() : null;
-  const user = u?.id && u.email ? { id: u.id, email: u.email, meta: u.user_metadata || {} } : null;
+  const user = u?.id && u.email ? { id: u.id, email: u.email, meta: u.user_metadata || {}, provider: providerOf(u.app_metadata) } : null;
   if (userCache.size > 1000) userCache.clear();
   userCache.set(token, { user, until: Date.now() + 60_000 });
   return user;
+}
+
+/** How an account signs in: naver (our own login, marked in app_metadata), else Supabase's provider (email, google, kakao, apple). */
+const PROVIDERS = ['email', 'google', 'kakao', 'apple', 'naver'];
+function providerOf(app) {
+  if (app?.naver_id) return 'naver';
+  return PROVIDERS.includes(app?.provider) ? app.provider : null;
 }
 
 /** The Supabase Auth user an access token belongs to, or null. */
@@ -40,7 +47,7 @@ async function authUser(token) {
   try {
     const { payload } = await jwtVerify(token, jwks, { audience: 'authenticated' });
     if (!payload.sub || !payload.email) return null;
-    return { id: payload.sub, email: payload.email, meta: payload.user_metadata || {} };
+    return { id: payload.sub, email: payload.email, meta: payload.user_metadata || {}, provider: providerOf(payload.app_metadata) };
   } catch {
     return null;
   }
@@ -52,27 +59,29 @@ const metaName = (meta) => str(meta.name || meta.full_name || meta.nickname || m
 /** The app account of an Auth user, created on first use from the name given at sign-up. */
 async function appUser(au) {
   const email = au.email.toLowerCase();
-  const row = await q.get('SELECT id, auth_id, email, username, name, phone, birthday, gender FROM users WHERE auth_id = ?', au.id);
+  const row = await q.get('SELECT id, auth_id, email, username, name, phone, birthday, gender, login_provider FROM users WHERE auth_id = ?', au.id);
   if (row) {
     if (row.email !== email) {
       await q.run('UPDATE users SET email = ? WHERE id = ?', email, row.id);
       row.email = email;
     }
+    if (au.provider && row.login_provider !== au.provider) await q.run('UPDATE users SET login_provider = ? WHERE id = ?', au.provider, row.id);
     return row;
   }
   // Birthday and gender come from a Naver login (see /naver); the sign-up form shows them filled in.
   const birthday = /^[0-9]{4}-[0-9]{2}-[0-9]{2}$/.test(au.meta.birthday || '') ? au.meta.birthday : null;
   const gender = au.meta.gender === '남' || au.meta.gender === '여' ? au.meta.gender : null;
   return await q.get(
-    `INSERT INTO users (auth_id, email, name, phone, birthday, gender) VALUES (?, ?, ?, ?, ?, ?)
-     ON CONFLICT (email) DO UPDATE SET auth_id = excluded.auth_id
-     RETURNING id, auth_id, email, username, name, phone, birthday, gender`,
+    `INSERT INTO users (auth_id, email, name, phone, birthday, gender, login_provider) VALUES (?, ?, ?, ?, ?, ?, ?)
+     ON CONFLICT (email) DO UPDATE SET auth_id = excluded.auth_id, login_provider = COALESCE(excluded.login_provider, users.login_provider)
+     RETURNING id, auth_id, email, username, name, phone, birthday, gender, login_provider`,
     au.id,
     email,
     metaName(au.meta) || email.split('@')[0].slice(0, 40),
     str(au.meta.phone, 30),
     birthday,
     gender,
+    au.provider,
   );
 }
 

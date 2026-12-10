@@ -65,7 +65,8 @@ identityRouter.post('/signup', async (req, res) => {
   const f = await accountFields(req.body);
   if (await q.get('SELECT id FROM users WHERE email = ?', email)) fail(409, '이미 가입된 이메일이에요. 로그인해 주세요.');
   const { id } = await q.run(
-    'INSERT INTO users (email, username, password_hash, name, phone, birthday, gender, agreed_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
+    `INSERT INTO users (email, username, password_hash, name, phone, birthday, gender, agreed_at, login_provider)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'email')`,
     email,
     f.username,
     await hashPassword(f.password),
