@@ -3,7 +3,7 @@ import { Check, ChevronRight, Repeat } from 'lucide-react';
 import { useCommunity } from './CommunityLayout.jsx';
 import { api, parseDate, today, useApi } from '../lib.js';
 import { toast } from './ui.jsx';
-import { Elapsed, PressButton, fmtSeconds, hintTimer, startTimer, stopTimer } from './RoutineTimer.jsx';
+import { Elapsed, PressButton, fmtSeconds, startTimer, stopTimer } from './RoutineTimer.jsx';
 
 /**
  * 홈's 오늘의 루틴: my routines set for today's weekday, to check off right there. Nothing shows
@@ -54,20 +54,17 @@ export default function HomeRoutines() {
               className={`routine-tile ${done ? 'done' : ''} ${isRunning ? 'running' : ''}`}
               style={{ '--c': r.color }}
               aria-pressed={done}
-              onTap={() => (!r.timed ? toggle(r) : isRunning ? stopTimer(base, r, running, reload) : hintTimer())}
-              onLong={r.timed ? () => startTimer(base, r, running, reload) : undefined}
+              onTap={() => (isRunning ? stopTimer(base, r, running, reload) : toggle(r))}
+              onLong={() => startTimer(base, r, running, reload)}
             >
               <span className="routine-check">{done && <Check size={18} />}</span>
               <strong>{r.name}</strong>
               <small>
                 {isRunning ? (
                   <Elapsed key={running.id} seconds={running.seconds} />
-                ) : r.timed && sec > 0 ? (
-                  `⏱ ${fmtSeconds(sec)}`
-                ) : r.timed ? (
-                  '⏱ 길게 눌러 시작'
                 ) : (
                   <>
+                    {sec > 0 && `⏱ ${fmtSeconds(sec)}${r.time || r.streak > 0 ? ' · ' : ''}`}
                     {r.time || ''}
                     {r.time && r.streak > 0 ? ' · ' : ''}
                     {r.streak > 0 ? `🔥 ${r.streak}일` : ''}

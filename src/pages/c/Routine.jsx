@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { Check, ChevronLeft, ChevronRight, Flame, Pencil, Plus, Repeat, Timer, Trash2, Users } from 'lucide-react';
-import { Elapsed, PressButton, SessionsModal, fmtSeconds, hintTimer, startTimer, stopTimer } from '../../components/RoutineTimer.jsx';
+import { Elapsed, PressButton, SessionsModal, fmtSeconds, startTimer, stopTimer } from '../../components/RoutineTimer.jsx';
 import { useCommunity } from '../../components/CommunityLayout.jsx';
 import { api, addDays, fmtDate, parseDate, today, useApi } from '../../lib.js';
 import { Button, Empty, ErrorBox, Field, IconButton, Loading, Modal, PageHeader, Segmented, confirmDialog, toast } from '../../components/ui.jsx';
@@ -78,7 +78,7 @@ export default function Routine() {
     <div className="page" style={{ maxWidth: 760 }}>
       <PageHeader
         title="루틴"
-        sub="매일 또는 정해진 요일에 하는 일을 관리하고, 오늘 한 일을 체크해요."
+        sub="누르면 체크하고, 길게 누르면 시간 측정을 시작해요. 잰 시간은 일정(일)에 기록돼요."
         actions={
           <Button size="sm" icon={Plus} onClick={() => setEditing({})}>
             루틴 추가
@@ -134,17 +134,15 @@ export default function Routine() {
                           className={`routine-row ${done ? 'done' : ''} ${isRunning ? 'running' : ''}`}
                           style={{ '--c': r.color }}
                           aria-pressed={done}
-                          onTap={() => (!r.timed ? toggle(r, now) : isRunning ? stopTimer(base, r, running, reload) : hintTimer())}
-                          onLong={r.timed ? () => startTimer(base, r, running, reload) : undefined}
+                          onTap={() => (isRunning ? stopTimer(base, r, running, reload) : toggle(r, now))}
+                          onLong={() => startTimer(base, r, running, reload)}
                         >
                           <span className="routine-check">{done && <Check size={16} />}</span>
                           <span className="grow">
                             <strong>{r.name}</strong>
                             <small>
-                              {r.timed && '⏱ '}
                               {r.time ? `${r.time} · ` : ''}
                               {daysLabel(r.days)}
-                              {r.timed && !isRunning && !sec ? ' · 길게 눌러 시작' : ''}
                             </small>
                           </span>
                           {isRunning ? (
@@ -186,7 +184,6 @@ export default function Routine() {
                     <small className="muted">
                       {daysLabel(r.days)}
                       {r.time ? ` · ${r.time}` : ''}
-                      {r.timed ? ' · ⏱ 시간 측정' : ''}
                       {r.streak > 0 ? ` · ${r.streak}일 연속` : ''}
                     </small>
                     {r.note && <p className="small muted mt-4">{r.note}</p>}
@@ -225,7 +222,6 @@ function RoutineModal({ routine, base, onClose, onSaved }) {
     time: routine.time || '',
     color: routine.color || COLORS[0],
     note: routine.note || '',
-    timed: !!routine.timed,
   });
   const [error, setError] = useState(null);
   const [busy, setBusy] = useState(false);
@@ -237,7 +233,7 @@ function RoutineModal({ routine, base, onClose, onSaved }) {
     setBusy(true);
     setError(null);
     try {
-      const body = { name: form.name, days: form.days, time: form.time || null, color: form.color, note: form.note, timed: form.timed };
+      const body = { name: form.name, days: form.days, time: form.time || null, color: form.color, note: form.note };
       if (isNew) await api(`${base}/routines`, { method: 'POST', body });
       else await api(`${base}/routines/${routine.id}`, { method: 'PATCH', body });
       onSaved();
@@ -290,11 +286,6 @@ function RoutineModal({ routine, base, onClose, onSaved }) {
         </Field>
         <Field label="시간" hint="정하지 않아도 돼요.">
           <TimeSelect value={form.time} onChange={(v) => set('time', v)} />
-        </Field>
-        <Field label="시간 측정" hint="켜면 길게 눌러 시작하고, 다시 눌러 끝내요. 잰 시간은 일정(일)에 기록돼요.">
-          <label className="row gap-8">
-            <input type="checkbox" checked={form.timed} onChange={(e) => set('timed', e.target.checked)} /> 시간을 재는 루틴이에요
-          </label>
         </Field>
         <Field label="색">
           <div className="routine-colors">

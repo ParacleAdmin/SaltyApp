@@ -113,7 +113,7 @@ async function routinesOf(req, userId) {
         time: r.time,
         color: r.color || COLORS[0],
         note: r.note,
-        timed: !!r.timed,
+        timed: true, // every routine is measured by time
         created_at: r.created_at,
         done: [...done].filter((d) => d >= from && d <= to).sort(),
         streak: streakOf(days, done, today),
@@ -186,7 +186,7 @@ routineRouter.post('/routines', async (req, res) => {
     pick(req.body.color),
     str(req.body.note, 200),
     Number(n),
-    req.body.timed ? 1 : 0,
+    1,
   );
   res.status(201).json({ id });
 });
@@ -194,13 +194,12 @@ routineRouter.post('/routines', async (req, res) => {
 routineRouter.patch('/routines/:id', async (req, res) => {
   const r = await mine(req, req.params.id);
   await q.run(
-    'UPDATE routines SET name = ?, days = ?, time = ?, color = ?, note = ?, timed = ? WHERE id = ?',
+    'UPDATE routines SET name = ?, days = ?, time = ?, color = ?, note = ? WHERE id = ?',
     req.body.name !== undefined ? required(req.body.name, '루틴 이름', 40) : r.name,
     req.body.days !== undefined ? parseDays(req.body.days) : r.days,
     req.body.time !== undefined ? parseTime(req.body.time) : r.time,
     req.body.color !== undefined ? pick(req.body.color) : r.color,
     req.body.note !== undefined ? str(req.body.note, 200) : r.note,
-    req.body.timed !== undefined ? (req.body.timed ? 1 : 0) : r.timed,
     r.id,
   );
   res.json({ ok: true });
@@ -238,7 +237,6 @@ const runningOf = (req) =>
 
 routineRouter.post('/routines/:id/timer/start', async (req, res) => {
   const r = await mine(req, req.params.id);
-  if (!r.timed) fail(400, '시간 측정 루틴이 아니에요.');
   const running = await runningOf(req);
   if (running) fail(400, running.routine_id === r.id ? '이미 측정 중이에요.' : '다른 루틴을 측정 중이에요. 먼저 끝내 주세요.');
   const now = new Date();

@@ -72,7 +72,7 @@ export function PressButton({ onTap, onLong, className = '', children, ...rest }
   );
 }
 
-/** Long press on a timed routine: ask, then start measuring. */
+/** Long press on a routine: ask, then start measuring. */
 export async function startTimer(base, r, running, reload) {
   if (running) {
     toast(running.routine_id === r.id ? '이미 측정 중이에요. 눌러서 끝낼 수 있어요.' : '다른 루틴을 측정 중이에요. 먼저 끝내 주세요.', 'error');
@@ -100,9 +100,6 @@ export async function stopTimer(base, r, running, reload) {
   }
   reload();
 }
-
-/** A tap on a timed routine that is not running: it only explains how to start. */
-export const hintTimer = () => toast('길게 눌러서 시간 측정을 시작해요');
 
 /** The recorded times of a timed routine (last 60 days): fix a time or remove a record. */
 export function SessionsModal({ base, routine, onClose, onChanged }) {
