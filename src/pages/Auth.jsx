@@ -170,12 +170,21 @@ function SocialLogin({ next, divider }) {
   const [error, setError] = useState(null);
   useEffect(() => {
     let alive = true;
-    socialProviders().then((d) => alive && setProviders(d.providers || []));
+    let timer;
+    // The server may still be waking up: ask again a few times before giving up.
+    const load = (left) =>
+      socialProviders().then((d) => {
+        if (!alive) return;
+        if (d.failed && left > 0) timer = setTimeout(() => load(left - 1), 2000);
+        else setProviders(d.providers || []);
+      });
+    load(4);
     // Coming back with the browser's back button from the provider's page.
     const reset = (e) => e.persisted && setBusy(null);
     window.addEventListener('pageshow', reset);
     return () => {
       alive = false;
+      clearTimeout(timer);
       window.removeEventListener('pageshow', reset);
     };
   }, []);

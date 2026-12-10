@@ -167,9 +167,9 @@ export function socialProviders() {
   if (!IS_SUPABASE) return Promise.resolve({ providers: [] });
   providersPromise ??= api('/auth/providers').catch(() => {
     providersPromise = null;
-    return { providers: [] };
+    return null; // not answered (asleep or offline): the caller asks again
   });
-  return providersPromise;
+  return providersPromise.then((d) => d || { providers: [], failed: true });
 }
 
 const NAVER_STATE = 'sb:naverLogin';
