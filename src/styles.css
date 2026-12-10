@@ -2575,6 +2575,57 @@ a.list-item:hover {
   background: #fff0f6;
   color: #c2255c;
 }
+.cal-pop {
+  position: fixed;
+  z-index: 60;
+  width: 260px;
+  max-height: 60vh;
+  overflow: auto;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  box-shadow: var(--shadow-lg);
+  padding: 10px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  pointer-events: none;
+  font-size: 13px;
+}
+.cal-pop-sec {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.cal-pop-h {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 12px;
+  font-weight: 700;
+  color: #c2255c;
+}
+.cal-pop-names {
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+.cal-pop-ev {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+}
+.cal-pop-ev .dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  margin-top: 6px;
+  flex-shrink: 0;
+}
+.cal-pop-ev small {
+  display: block;
+  color: var(--text-3);
+  font-size: 12px;
+}
 .color-dots {
   display: flex;
   gap: 8px;

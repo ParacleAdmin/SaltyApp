@@ -8,7 +8,20 @@ export const contentRouter = Router({ mergeParams: true });
 
 /* ---------- home dashboard ---------- */
 
-async function upcomingBirthdays(cid, days) {
+/**
+ * Whose 생일 the caller sees: everyone's for 관리자 and 교역자; otherwise their own and the 셀 they are in
+ * or look after (a 셀장 or 칸 member sees the 셀 under them), nobody else's.
+ */
+function birthdayFilter(req) {
+  if (req.isAdmin || req.isPastor) return () => true;
+  const cells = new Set([req.myCellId, ...(req.leaderCellIds || [])].filter((id) => id != null));
+  const me = req.myMember?.id;
+  return (m) => m.id === me || (m.cell_id != null && cells.has(m.cell_id));
+}
+
+async function upcomingBirthdays(req, days) {
+  const cid = req.c.id;
+  const visible = birthdayFilter(req);
   const today = localDate();
   const window = new Map();
   for (let i = 0; i < days; i++) {
@@ -17,7 +30,7 @@ async function upcomingBirthdays(cid, days) {
   }
   return (await q
     .all("SELECT id, name, birthday, cell_id FROM members WHERE community_id = ? AND archived = 0 AND birthday IS NOT NULL", cid))
-    .filter((m) => window.has(m.birthday.slice(-5)))
+    .filter((m) => window.has(m.birthday.slice(-5)) && visible(m))
     .map((m) => ({ id: m.id, name: m.name, date: window.get(m.birthday.slice(-5)) }))
     .sort((a, b) => a.date.localeCompare(b.date));
 }
@@ -71,7 +84,7 @@ contentRouter.get('/home', async (req, res) => {
     bulletin,
     lastService,
     events: (await visibleEvents(req, today, addDays(today, 30))).slice(0, 5),
-    birthdays: await upcomingBirthdays(req.c.id, 7),
+    birthdays: await upcomingBirthdays(req, 7),
     posts,
     openPrayers: prayers,
   });
@@ -417,11 +430,12 @@ contentRouter.get('/events', async (req, res) => {
   const events = await visibleEvents(req, from, to);
   const birthdays = [];
   const members = await q.all(
-    'SELECT id, name, birthday FROM members WHERE community_id = ? AND archived = 0 AND birthday IS NOT NULL',
+    'SELECT id, name, birthday, cell_id FROM members WHERE community_id = ? AND archived = 0 AND birthday IS NOT NULL',
     req.c.id,
   );
+  const visible = birthdayFilter(req);
   for (let d = from; d <= to; d = addDays(d, 1)) {
-    for (const m of members) if (m.birthday.slice(-5) === d.slice(5)) birthdays.push({ id: m.id, name: m.name, date: d });
+    for (const m of members) if (m.birthday.slice(-5) === d.slice(5) && visible(m)) birthdays.push({ id: m.id, name: m.name, date: d });
   }
   res.json({ events, birthdays });
 });

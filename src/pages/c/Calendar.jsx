@@ -8,11 +8,38 @@ import { Button, ErrorBox, IconButton, PageHeader } from '../../components/ui.js
 
 const WD = ['일', '월', '화', '수', '목', '금', '토'];
 
+/** What a hovered day holds: every 일정 and every 생일 (the cell itself only has room for a few). */
+function DayPopup({ date, pos, events, birthdays }) {
+  return (
+    <div className="cal-pop" style={{ left: pos.x, top: pos.y ?? undefined, bottom: pos.bottom ?? undefined }} role="tooltip">
+      <strong>{fmtDate(date)}</strong>
+      {birthdays.length > 0 && (
+        <div className="cal-pop-sec">
+          <span className="cal-pop-h">
+            <Cake size={13} /> 생일 {birthdays.length}명
+          </span>
+          <span className="cal-pop-names">{birthdays.map((b) => b.name).join(', ')}</span>
+        </div>
+      )}
+      {events.map((e) => (
+        <div key={e.id} className="cal-pop-ev">
+          <span className="dot" style={{ background: e.color || 'var(--primary)' }} />
+          <span>
+            {e.title}
+            <small>{eventWhen(e, { dates: false })}</small>
+          </span>
+        </div>
+      ))}
+    </div>
+  );
+}
+
 export default function Calendar() {
   const { base } = useCommunity();
   const [month, setMonth] = useState(() => today().slice(0, 7));
   const [selected, setSelected] = useState(today());
   const [editing, setEditing] = useState(null);
+  const [hover, setHover] = useState(null); // { date, x, y } where the pointer popup opens
 
   const first = parseDate(`${month}-01`);
   const gridStart = addDays(`${month}-01`, -first.getDay());
@@ -26,6 +53,15 @@ export default function Calendar() {
     const d = new Date(first);
     d.setMonth(d.getMonth() + n);
     setMonth(toDateStr(d).slice(0, 7));
+  };
+
+  const showHover = (d, el) => {
+    const r = el.getBoundingClientRect();
+    const w = 260;
+    const x = Math.min(Math.max(8, r.left + r.width / 2 - w / 2), window.innerWidth - w - 8);
+    const below = r.bottom + 8;
+    const flip = below + 220 > window.innerHeight; // not enough room under the day: open above it
+    setHover({ date: d, x, y: flip ? null : below, bottom: flip ? window.innerHeight - r.top + 8 : null });
   };
 
   const selEvents = eventsOn(selected);
@@ -77,6 +113,8 @@ export default function Calendar() {
               key={d}
               className={`cal-day ${d.slice(0, 7) !== month ? 'other' : ''} ${d === today() ? 'today' : ''} ${d === selected ? 'sel' : ''} ${dow === 0 ? 'sun' : dow === 6 ? 'sat' : ''}`}
               onClick={() => setSelected(d)}
+              onMouseEnter={(e) => (evs.length + bds.length ? showHover(d, e.currentTarget) : setHover(null))}
+              onMouseLeave={() => setHover(null)}
               aria-label={`${fmtDate(d)} 일정 ${evs.length + bds.length}개`}
             >
               <span className="dn">{parseDate(d).getDate()}</span>
@@ -86,20 +124,22 @@ export default function Calendar() {
                   {e.title}
                 </span>
               ))}
-              {bds.slice(0, 1).map((b) => (
-                <span key={b.id} className="cal-ev bd">
-                  🎂 {b.name}
+              {bds.length > 0 && (
+                <span className="cal-ev bd" title={`생일 ${bds.length}명`}>
+                  <Cake size={11} style={{ verticalAlign: -1 }} /> {bds.length}
                 </span>
-              ))}
-              {evs.length + bds.length > Math.min(evs.length, 2) + Math.min(bds.length, 1) && (
+              )}
+              {evs.length > 2 && (
                 <span className="muted" style={{ fontSize: 10 }}>
-                  +{evs.length + bds.length - Math.min(evs.length, 2) - Math.min(bds.length, 1)}
+                  +{evs.length - 2}
                 </span>
               )}
             </button>
           );
         })}
       </div>
+
+      {hover && <DayPopup date={hover.date} pos={hover} events={eventsOn(hover.date)} birthdays={birthdaysOn(hover.date)} />}
 
       <div className="section-title">
         <h2>{fmtDate(selected)}</h2>
