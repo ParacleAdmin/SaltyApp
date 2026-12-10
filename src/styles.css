@@ -1672,11 +1672,12 @@ a.list-item:hover {
 }
 .home-grid {
   display: grid;
+  grid-template-columns: minmax(0, 1fr); /* a long one-line title must not stretch the column past the screen */
   gap: 12px;
 }
 @media (min-width: 900px) {
   .home-grid {
-    grid-template-columns: 1fr 1fr;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }
 .home-grid .card + .card {
