@@ -16,6 +16,9 @@ const KINDS = [
 const CELL_LABELS = ['셀', '반', '목장', '구역', '조', '팀'];
 const POSITIONS = ['교역자', '교사', '임원', '리더'];
 
+/** The letters and digits of an invite code, typed or pasted in any keyboard language. */
+const cleanCode = (text) => hangulToKeys(text).replace(/[^a-zA-Z0-9]/g, '').toUpperCase().slice(0, 8);
+
 export default function Start() {
   const { user, communities, refresh } = useAuth();
   const navigate = useNavigate();
@@ -112,7 +115,20 @@ export default function Start() {
                 <input
                   className="input code-input"
                   value={code}
-                  onChange={(e) => setCode(hangulToKeys(e.target.value).replace(/[^a-zA-Z0-9]/g, '').toUpperCase().slice(0, 8))}
+                  onKeyDown={(e) => {
+                    // A letter key types its English letter whatever the keyboard language is, so 한글 never starts.
+                    const m = /^Key([A-Z])$/.exec(e.code || '');
+                    if (!m || e.ctrlKey || e.metaKey || e.altKey) return;
+                    e.preventDefault();
+                    const { selectionStart: a, selectionEnd: b } = e.target;
+                    const next = cleanCode(code.slice(0, a) + m[1] + code.slice(b));
+                    setCode(next);
+                    const at = Math.min(a + 1, next.length);
+                    requestAnimationFrame(() => e.target.setSelectionRange?.(at, at));
+                  }}
+                  // Phone keyboards give no key codes: let a 한글 letter finish, then turn it into its English letter.
+                  onChange={(e) => setCode(e.nativeEvent.isComposing ? e.target.value : cleanCode(e.target.value))}
+                  onCompositionEnd={(e) => setCode(cleanCode(e.target.value))}
                   placeholder="ABC123"
                   lang="en"
                   autoCapitalize="characters"
