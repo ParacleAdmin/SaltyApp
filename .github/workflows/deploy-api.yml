@@ -40,6 +40,6 @@ jobs:
           ref=$(sed -n 's#^VITE_SUPABASE_URL=https://\([a-z0-9]*\)\.supabase\.co.*#\1#p' .env.supabase)
           test -n "$ref" || { echo "::error::No project in .env.supabase"; exit 1; }
           npm run build:api
-          npx -y supabase@3 functions deploy api --use-api --no-verify-jwt --project-ref "$ref"
+          npx -y supabase@3 functions deploy api --use-api --no-verify-jwt --yes --project-ref "$ref"
         env:
           SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
