@@ -1,6 +1,6 @@
 import { useLayoutEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { BookOpen, Cake, ChevronLeft, ChevronRight, ClipboardCheck, HandHeart, MessageSquareWarning, Hourglass, Pin, UserPlus } from 'lucide-react';
+import { BookOpen, Cake, ChevronLeft, ChevronRight, HandHeart, MessageSquareWarning, Hourglass, Pin, UserPlus } from 'lucide-react';
 import { useCommunity } from '../../components/CommunityLayout.jsx';
 import JoinRequests from '../../components/JoinRequests.jsx';
 import { InstallCard } from '../../components/InstallApp.jsx';
@@ -318,19 +318,6 @@ export default function Home() {
           <div className="home-grid">
             <HomeWelcome facts={data.greeting} />
             {qtCard}
-
-            {/* 최근 예배 출석 lives in 출석 now; members keep a link to their own record */}
-            {!(me.isAdmin || me.isLeader) && (
-              <Link to={`${base}/attendance`} className="card card-link">
-                <span className="label-sm">
-                  <ClipboardCheck size={15} /> 출석
-                </span>
-                <p className="strong mt-8" style={{ fontSize: 17 }}>
-                  {me.isAdmin || me.isLeader ? '첫 예배를 만들고 출석을 체크해 보세요' : '내 출석 기록 보기'}
-                </p>
-                <p className="muted mt-4">예배당의 QR 코드를 찍으면 직접 출석할 수도 있어요.</p>
-              </Link>
-            )}
           </div>
 
           <HomeRoutines />
