@@ -77,7 +77,7 @@ export default function HomeWelcome({ facts }) {
   return (
     <div className="card welcome-card">
       <h2 className="welcome-title">
-        {t.icon} {user?.name}님, {t.hello}
+        {user?.name}님, {t.hello} {t.icon}
       </h2>
       {lines.length ? (
         lines.map((l) => (
