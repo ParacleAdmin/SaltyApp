@@ -8,6 +8,7 @@ import { financeRouter } from './finance.js';
 import { orgRouter } from './org.js';
 import { chatRouter } from './chat.js';
 import { routineRouter } from './routine.js';
+import { talentRouter } from './talent.js';
 import { noticeRouter } from './notices.js';
 import { operatorRouter, withOperator } from './operator.js';
 import { HttpError } from './util.js';
@@ -42,6 +43,7 @@ export function createApi() {
   scoped.use(orgRouter);
   scoped.use(chatRouter);
   scoped.use(routineRouter);
+  scoped.use(talentRouter);
   scoped.use(noticeRouter);
   api.use('/c/:cid', scoped);
 

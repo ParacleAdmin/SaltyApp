@@ -338,6 +338,23 @@ CREATE TABLE IF NOT EXISTS routine_logs (
   PRIMARY KEY (routine_id, date)
 );
 
+-- 달란트: each change to someone's points (+ or −); the balance is their sum.
+-- kind: rule (earned by a 관리자's rule, once per rule + ref), grant (a 관리자 gave or took), send, receive.
+CREATE TABLE IF NOT EXISTS talent_tx (
+  id INTEGER PRIMARY KEY,
+  community_id INTEGER NOT NULL REFERENCES communities(id) ON DELETE CASCADE,
+  user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  amount INTEGER NOT NULL,
+  kind TEXT NOT NULL,
+  rule TEXT,
+  ref TEXT,
+  other_user_id INTEGER REFERENCES users(id) ON DELETE SET NULL,
+  memo TEXT,
+  created_at TEXT NOT NULL DEFAULT (datetime('now','localtime'))
+);
+CREATE INDEX IF NOT EXISTS talent_tx_user ON talent_tx (community_id, user_id, id);
+CREATE UNIQUE INDEX IF NOT EXISTS talent_tx_rule ON talent_tx (community_id, user_id, rule, ref);
+
 CREATE TABLE IF NOT EXISTS notices (
   id INTEGER PRIMARY KEY,
   community_id INTEGER NOT NULL REFERENCES communities(id) ON DELETE CASCADE,
@@ -435,6 +452,7 @@ CREATE INDEX IF NOT EXISTS idx_finance_c ON finance(community_id, date);
 /** Columns added after the first release: [table, column, definition]. */
 const ADDED_COLUMNS = [
   ['communities', 'sermon_channel', 'TEXT'],
+  ['communities', 'talent', 'TEXT'], // 달란트: its name and how it is earned (JSON, see talent.js)
   ['routines', 'timed', 'INTEGER NOT NULL DEFAULT 0'], // 시간 측정 루틴
   ['cells', 'dual', 'INTEGER NOT NULL DEFAULT 0'], // 겸 셀: its people may keep another 셀 (총무단)
   ['members', 'also_cell_id', 'INTEGER REFERENCES cells(id) ON DELETE SET NULL'], // that 겸 셀

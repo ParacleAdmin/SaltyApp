@@ -2,6 +2,7 @@ import { Router } from 'express';
 import { q } from './db.js';
 import { canCheckMember, canSeePrayer, own, requireAdmin, requirePastor } from './access.js';
 import { addDays, fail, isDate, localDate, localStamp, randomToken, required, saveImage, str } from './util.js';
+import { talentToday } from './talent.js';
 
 /* Mounted under /api/c/:cid (community already loaded). */
 export const contentRouter = Router({ mergeParams: true });
@@ -266,6 +267,7 @@ contentRouter.put('/qts/:id/note', async (req, res) => {
     req.body.shared === false ? 0 : 1,
     localStamp(),
   );
+  if (str(req.body.body, 5000)) await talentToday(req.c, req.user.id, 'qt');
   res.json({ ok: true });
 });
 
@@ -361,6 +363,7 @@ contentRouter.post('/posts', async (req, res) => {
     body,
     image,
   );
+  await talentToday(req.c, req.user.id, 'post');
   res.status(201).json({ id });
 });
 
@@ -492,6 +495,7 @@ contentRouter.post('/prayers', async (req, res) => {
     news || null,
     localStamp(),
   );
+  await talentToday(req.c, req.user.id, 'prayer');
   // 공동체 전체 waits for a 관리자 or 교역자 unless one of them wrote it.
   if (scope === 'all' && !req.isAdmin && !req.isPastor) await q.run('UPDATE prayers SET approved = 0 WHERE id = ?', id);
   res.status(201).json({ id, pending: scope === 'all' && !req.isAdmin && !req.isPastor });

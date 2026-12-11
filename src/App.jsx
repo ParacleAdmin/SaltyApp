@@ -22,6 +22,7 @@ import Board from './pages/c/Board.jsx';
 import Sermons from './pages/c/Sermons.jsx';
 import Chat from './pages/c/Chat.jsx';
 import Routine from './pages/c/Routine.jsx';
+import Talent from './pages/c/Talent.jsx';
 import Prayers from './pages/c/Prayers.jsx';
 import Calendar from './pages/c/Calendar.jsx';
 import DayTimeline from './pages/c/DayTimeline.jsx';
@@ -122,6 +123,7 @@ export default function App() {
         <Route path="calendar" element={<Calendar />} />
         <Route path="day" element={<DayTimeline />} />
         <Route path="routine" element={<Routine />} />
+        <Route path="talent" element={<Talent />} />
         <Route path="notices" element={<Notices />} />
         <Route path="bulletins" element={<Bulletins />} />
         <Route path="bulletins/:bid" element={<BulletinEdit />} />
