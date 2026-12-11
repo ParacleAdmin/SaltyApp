@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { ChartColumn, ChevronRight, ClipboardCheck, Plus, QrCode, Repeat, Table2 } from 'lucide-react';
+import { ChartColumn, ChevronRight, ClipboardCheck, Plus, QrCode, Settings, Table2 } from 'lucide-react';
 import { useCommunity } from '../../components/CommunityLayout.jsx';
 import { api, ATTENDED, fmtDate, parseDate, pct, STATUS, statusLabel, today, useApi, weekday } from '../../lib.js';
 import { Badge, Button, Empty, ErrorBox, Field, Loading, Modal, PageHeader, confirmDialog, toast } from '../../components/ui.jsx';
@@ -16,6 +16,7 @@ function ServiceList() {
   // 최근 예배 출석: the newest service that has already taken place (the list comes newest first).
   const last = (data || []).find((s) => s.date <= today());
   const [creating, setCreating] = useState(false);
+  const [settingsOpen, setSettingsOpen] = useState(false);
 
   return (
     <div className="page">
@@ -31,6 +32,11 @@ function ServiceList() {
               <Table2 size={15} /> 출석 시트
             </Link>
             {me.isAdmin && (
+              <Button size="sm" variant="secondary" icon={Settings} onClick={() => setSettingsOpen(true)}>
+                예배 설정
+              </Button>
+            )}
+            {me.isAdmin && (
               <Button size="sm" icon={Plus} onClick={() => setCreating(true)}>
                 예배 만들기
               </Button>
@@ -38,7 +44,6 @@ function ServiceList() {
           </>
         }
       />
-      {me.isAdmin && <Repeats onChanged={reload} />}
       <ErrorBox error={error} onRetry={reload} />
       {loading && !data ? (
         <Loading />
@@ -140,6 +145,7 @@ function ServiceList() {
         </div>
         </>
       )}
+      {settingsOpen && <Repeats onClose={() => setSettingsOpen(false)} onChanged={reload} />}
       {creating && <ServiceModal onClose={() => setCreating(false)} onSaved={() => (reload(), window.dispatchEvent(new Event('repeats-changed')))} />}
     </div>
   );
@@ -174,16 +180,15 @@ function WeekdayPicker({ value, onChange }) {
   );
 }
 
-/** 반복 예배: the weekly rules, with when each makes its next service. */
-function Repeats({ onChanged }) {
-  const { base, me } = useCommunity();
+/** 예배 설정 (관리자): the weekly 반복 예배 rules, with when each makes its next service. */
+function Repeats({ onClose, onChanged }) {
+  const { base } = useCommunity();
   const { data, reload } = useApi(`${base}/service-repeats`);
   const [editing, setEditing] = useState(null);
   useEffect(() => {
     window.addEventListener('repeats-changed', reload);
     return () => window.removeEventListener('repeats-changed', reload);
   }, [reload]);
-  if (!data?.length) return null;
   const stop = async (r) => {
     if (
       !(await confirmDialog(`'${r.title}' 반복을 멈출까요?`, {
@@ -198,23 +203,25 @@ function Repeats({ onChanged }) {
     onChanged?.();
   };
   return (
-    <div className="card mb-12">
-      <p className="card-title row gap-8">
-        <Repeat size={17} color="var(--primary)" /> 반복 예배 <Badge tone="gray">관리자 전용</Badge>
-      </p>
+    <Modal title="예배 설정" onClose={onClose}>
+      <p className="strong">반복 예배</p>
       <p className="muted small mt-4">고른 요일이 되면 그날 예배가 자동으로 생겨요.</p>
-      <div className="mt-8">
-        {data.map((r) => (
-          <div key={r.id} className="row between gap-8 wrap" style={{ padding: '10px 0', borderTop: '1px solid var(--line-2)' }}>
-            <div className="grow">
-              <p className="strong">{r.title}</p>
-              <p className="muted small">
-                매주 {daysText(r.weekdays)}
-                {r.time ? ` · ${r.time}` : ''}
-                {r.next_date ? ` · 다음 ${fmtDate(r.next_date)}` : ''}
-              </p>
-            </div>
-            {me.isAdmin && (
+      {!data ? (
+        <Loading />
+      ) : !data.length ? (
+        <p className="muted mt-12">반복하는 예배가 없어요. '예배 만들기'에서 '매주 반복'을 켜면 여기서 관리할 수 있어요.</p>
+      ) : (
+        <div className="mt-8">
+          {data.map((r) => (
+            <div key={r.id} className="row between gap-8 wrap" style={{ padding: '10px 0', borderTop: '1px solid var(--line-2)' }}>
+              <div className="grow">
+                <p className="strong">{r.title}</p>
+                <p className="muted small">
+                  매주 {daysText(r.weekdays)}
+                  {r.time ? ` · ${r.time}` : ''}
+                  {r.next_date ? ` · 다음 ${fmtDate(r.next_date)}` : ''}
+                </p>
+              </div>
               <div className="row gap-8">
                 <Button size="sm" variant="secondary" onClick={() => setEditing(r)}>
                   수정
@@ -223,12 +230,12 @@ function Repeats({ onChanged }) {
                   멈추기
                 </Button>
               </div>
-            )}
-          </div>
-        ))}
-      </div>
+            </div>
+          ))}
+        </div>
+      )}
       {editing && <RepeatModal repeat={editing} onClose={() => setEditing(null)} onSaved={reload} />}
-    </div>
+    </Modal>
   );
 }
 
