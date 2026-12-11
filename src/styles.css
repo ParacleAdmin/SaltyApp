@@ -2188,11 +2188,27 @@ a.list-item:hover {
   padding: 6px 8px;
 }
 .sheet-check thead tr:first-child th {
-  height: 34px;
+  height: 46px;
   box-sizing: border-box;
 }
 .sheet-check thead tr:nth-child(2) th {
-  top: 34px;
+  top: 46px;
+}
+/* a 예배's date on one line and its name under it, so neither is cut off */
+.sheet-check .svc-date,
+.sheet-check .svc-title {
+  display: block;
+  line-height: 1.25;
+}
+.sheet-check .svc-title {
+  font-weight: 500;
+  font-size: 11.5px;
+  color: var(--text-2);
+  max-width: 150px;
+  margin: 0 auto;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 .sheet-check th.sub {
   font-weight: 600;

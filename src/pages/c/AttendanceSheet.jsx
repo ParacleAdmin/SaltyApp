@@ -231,7 +231,8 @@ export default function AttendanceSheet() {
                 </th>
                 {data.services.map((s) => (
                   <th key={s.id} colSpan={2} className="center svc" title={s.title}>
-                    {fmtShort(s.date)} <span style={{ fontWeight: 500 }}>{s.title.slice(0, 6)}</span>
+                    <span className="svc-date">{fmtShort(s.date)}</span>
+                    <span className="svc-title">{s.title}</span>
                   </th>
                 ))}
                 <th className="center" rowSpan={2}>
