@@ -60,10 +60,10 @@ export default function ServiceCheck() {
   );
 
   const groups = useMemo(() => {
-    if (filter !== 'all' || !cells) return [{ key: 'flat', title: null, members: visible }];
+    if (filter !== 'all' || !cells) return [{ key: 'flat', title: null, members: typeof filter === 'number' ? [...visible].sort((a, b) => roleRank(a) - roleRank(b)) : visible }];
     const out = [
       ...units.map((u) => ({ key: `u${u.id}`, title: u.name, members: visible.filter((m) => m.unit_id === u.id) })),
-      ...orderedCells.map((c) => ({ key: c.id, title: cellTitle(c), members: visible.filter((m) => inCell(m, c.id)) })),
+      ...orderedCells.map((c) => ({ key: c.id, title: cellTitle(c), members: visible.filter((m) => inCell(m, c.id)).sort((a, b) => roleRank(a) - roleRank(b)) })),
     ].filter((g) => g.members.length);
     const none = visible.filter((m) => m.unit_id == null && (m.cell_id == null || !cells.some((c) => c.id === m.cell_id)));
     if (none.length) out.push({ key: 'none', title: `${cellLabel} 미배정`, members: none });
@@ -342,6 +342,9 @@ export default function ServiceCheck() {
   );
 }
 
+// 셀장, then 부셀장, then 셀원 within a 셀.
+const roleRank = (m) => (m.role === 'leader' ? 0 : m.role === 'deputy' ? 1 : 2);
+
 function NameCard({ member, record, disabled, cellLabel, onTap, onMenu }) {
   const timer = useRef(null);
   const longPressed = useRef(false);
@@ -380,7 +383,10 @@ function NameCard({ member, record, disabled, cellLabel, onTap, onMenu }) {
       title={disabled ? '담당 셀이 아니에요' : '눌러서 출석 · 길게 눌러 상태 선택'}
     >
       {record?.method === 'qr' && <span className="qr-tag">QR</span>}
-      <span className="nm">{member.name}</span>
+      <span className="nm">
+        {member.name}
+        {member.role && member.unit_id == null && <span className={`role-tag role-${member.role}`}>{member.role === 'leader' ? `${cellLabel}장` : `부${cellLabel}장`}</span>}
+      </span>
       <span className="st">{st ? statusLabel(st, cellLabel) : member.position || ' '}</span>
     </button>
   );

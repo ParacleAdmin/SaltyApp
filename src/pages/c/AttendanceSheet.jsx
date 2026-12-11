@@ -5,6 +5,8 @@ import { useCommunity } from '../../components/CommunityLayout.jsx';
 import { api, ATTENDED, downloadCsv, fmtShort, STATUS, STATUS_ORDER, statusLabel, useApi } from '../../lib.js';
 import { Button, ErrorBox, Loading, PageHeader, Segmented, toast } from '../../components/ui.jsx';
 
+// 셀장, then 부셀장, then 셀원 within a 셀.
+const roleRank = (m) => (m.role === 'leader' ? 0 : m.role === 'deputy' ? 1 : 2);
 const CYCLE = [undefined, 'present', 'both', 'cell', 'absent'];
 // 체크박스 보기: each 예배 has a box for 예배 and one for 셀 모임; the two make the status.
 const WORSHIP = new Set(['present', 'both', 'late', 'online']);
@@ -38,6 +40,7 @@ export default function AttendanceSheet() {
           (unitRank(a) === unitRank(b) ? 0 : unitRank(a) < unitRank(b) ? -1 : 1) ||
           (groupLabel ? (groupName.get(a.cell_id) || '힣').localeCompare(groupName.get(b.cell_id) || '힣', 'ko', { numeric: true }) : 0) ||
           (cellName.get(a.cell_id) || '힣').localeCompare(cellName.get(b.cell_id) || '힣', 'ko', { numeric: true }) ||
+          (a.cell_id === b.cell_id ? roleRank(a) - roleRank(b) : 0) ||
           a.name.localeCompare(b.name, 'ko'),
       ),
     [data, cellName, groupName, groupLabel, unitOrder],
@@ -257,7 +260,10 @@ export default function AttendanceSheet() {
                 return [
                   groupRow(listing, idx, data.services.length * 2 + 3),
                   <tr key={`${part}${m.id}`} className={band.get(m.id) ? 'band' : ''}>
-                    <td className="lc lc-n">{m.name}</td>
+                    <td className="lc lc-n">
+                      {m.name}
+                      {m.role && m.unit_id == null && <span className={`role-tag role-${m.role}`}>{m.role === 'leader' ? `${cellLabel}장` : `부${cellLabel}장`}</span>}
+                    </td>
                     {data.services.map((s, i) => {
                       const st = sts[i];
                       const box = (part, on, label) => (
@@ -305,7 +311,10 @@ export default function AttendanceSheet() {
                 return [
                   groupRow(listing, idx, data.services.length + 2),
                   <tr key={`${part}${m.id}`}>
-                    <td className="lc lc-n">{m.name}</td>
+                    <td className="lc lc-n">
+                      {m.name}
+                      {m.role && m.unit_id == null && <span className={`role-tag role-${m.role}`}>{m.role === 'leader' ? `${cellLabel}장` : `부${cellLabel}장`}</span>}
+                    </td>
                     {data.services.map((s) => {
                       const st = data.matrix[`${s.id}:${m.id}`];
                       return (

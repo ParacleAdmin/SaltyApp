@@ -145,7 +145,7 @@ attendanceRouter.get('/services/:sid', requireStaff, async (req, res) => {
   );
   // 셀장·총무단 and other leaders see only the 칸 and 셀 they manage; 관리자 and 교역자 see everyone.
   const sc = await attendanceScope(req);
-  members = withUnits(sc, members.filter(sc.sees));
+  members = await withRoles(req, withUnits(sc, members.filter(sc.sees)));
   const records = {};
   for (const r of await q.all('SELECT member_id, status, method, checked_at FROM attendance WHERE service_id = ?', s.id)) records[r.member_id] = r;
   res.json({
@@ -159,6 +159,16 @@ attendanceRouter.get('/services/:sid', requireStaff, async (req, res) => {
 
 /** Each member's 칸 (unit_id, null for none), for grouping. */
 const withUnits = (sc, members) => members.map((m) => ({ ...m, unit_id: sc.unitOf.get(m.id) ?? null }));
+
+/** Each member's place in their 셀: 'leader' (셀장), 'deputy' (부셀장) or null, so the sheet can list them first. */
+async function withRoles(req, members) {
+  const leads = new Map((await q.all('SELECT id, leader_member_id FROM cells WHERE community_id = ? AND archived = 0', req.c.id)).map((c) => [c.id, c.leader_member_id]));
+  const deputies = new Map((await q.all('SELECT id, deputy_cell_id FROM members WHERE community_id = ? AND archived = 0', req.c.id)).map((m) => [m.id, m.deputy_cell_id]));
+  return members.map((m) => ({
+    ...m,
+    role: m.cell_id != null && leads.get(m.cell_id) === m.id ? 'leader' : m.cell_id != null && deputies.get(m.id) === m.cell_id ? 'deputy' : null,
+  }));
+}
 
 /** Which people the caller may mark, by 셀 and by 칸, with the 칸 they may see (in the 조직도's order). */
 function editable(req, sc) {
@@ -257,7 +267,10 @@ async function loadRange(req, weeks) {
   );
   const sc = await attendanceScope(req);
   // 관리자 see everyone; others the 칸 and 셀 they manage. cell_id=u12 is the 칸 12.
-  members = withUnits(sc, req.isAdmin ? members.filter(sc.sees) : members.filter((m) => (sc.unitOf.has(m.id) ? sc.sees(m) : sc.sees(m) && req.leaderCellIds.includes(m.cell_id))));
+  members = await withRoles(
+    req,
+    withUnits(sc, req.isAdmin ? members.filter(sc.sees) : members.filter((m) => (sc.unitOf.has(m.id) ? sc.sees(m) : sc.sees(m) && req.leaderCellIds.includes(m.cell_id)))),
+  );
   const unitFilter = /^u\d+$/.test(String(req.query.cell_id || '')) ? Number(String(req.query.cell_id).slice(1)) : null;
   if (unitFilter) members = members.filter((m) => m.unit_id === unitFilter);
   else if (cellFilter) members = members.filter((m) => m.cell_id === cellFilter && m.unit_id == null);
