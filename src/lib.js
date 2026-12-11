@@ -324,8 +324,8 @@ export function josa(word, pair) {
  */
 export function formatBirthday(value) {
   const s = String(value ?? '');
-  if (!/^\d{4}[\d-]*$/.test(s)) return s;
-  const d = s.replace(/-/g, '').slice(0, 8);
+  if (!/^\d{4}[\d\-/.\s]*$/.test(s)) return s; // 1988-11-02, 1988/11/02, 1988.11.02 or just digits
+  const d = s.replace(/\D/g, '').slice(0, 8);
   if (d.length <= 4) return d;
   return `${d.slice(0, 4)}-${d.slice(4, 6)}${d.length > 6 ? `-${d.slice(6)}` : ''}`;
 }
