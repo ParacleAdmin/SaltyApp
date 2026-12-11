@@ -23,6 +23,7 @@ import Sermons from './pages/c/Sermons.jsx';
 import Chat from './pages/c/Chat.jsx';
 import Routine from './pages/c/Routine.jsx';
 import Talent from './pages/c/Talent.jsx';
+import ViewAs from './pages/c/ViewAs.jsx';
 import Prayers from './pages/c/Prayers.jsx';
 import Calendar from './pages/c/Calendar.jsx';
 import DayTimeline from './pages/c/DayTimeline.jsx';
@@ -134,6 +135,7 @@ export default function App() {
         <Route path="access" element={<Org />} />
         <Route path="settings" element={<Settings />} />
         <Route path="chat" element={<Gate allow={(me) => me.isAdmin}><Chat /></Gate>} />
+        <Route path="view-as" element={<Gate allow={(me) => me.realAdmin && !me.viewAs}><ViewAs /></Gate>} />
         <Route path="more" element={<More />} />
       </Route>
       <Route path="*" element={<NotFound />} />

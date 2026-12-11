@@ -1,7 +1,9 @@
 import { createContext, useContext, useEffect, useRef, useState } from 'react';
+import { setViewAs } from '../viewAs.js';
 import { Link, Navigate, NavLink, Outlet, useLocation, useNavigate, useParams } from 'react-router-dom';
 import {
   Coins,
+  Eye,
   Lock,
   Repeat,
   CalendarDays,
@@ -25,7 +27,7 @@ import {
   Wallet,
 } from 'lucide-react';
 import { rememberCommunity, useAuth } from '../auth.jsx';
-import { api, meLabel, useApi } from '../lib.js';
+import { api, appUrl, meLabel, useApi } from '../lib.js';
 import { Avatar, Empty, ErrorBox, Loading, Logo } from './ui.jsx';
 import { ReportModal } from './ReportProblem.jsx';
 import { InviteModal } from './InviteShare.jsx';
@@ -87,6 +89,7 @@ export function navItems(ctx) {
     me.can.finance.view && { to: `${base}/finance`, label: '재정', icon: Wallet, group: 'manage' },
     me.can.org.view && { to: `${base}/org`, label: '조직도', icon: Network, group: 'manage' },
     me.isAdmin && { to: `${base}/chat`, label: '관리자 메신저', icon: MessagesSquare, group: 'manage', badge: ctx.chatUnread },
+    me.realAdmin && !me.viewAs && { to: `${base}/view-as`, label: '역할 보기', icon: Eye, group: 'manage' },
     me.isAdmin && { to: `${base}/settings`, label: '공동체 설정', icon: Settings, group: 'manage' },
   ].filter(Boolean);
   return items;
@@ -279,6 +282,24 @@ export default function CommunityLayout() {
         </header>
 
         <main className="main">
+          {data.me.viewAs && (
+            <div className="viewas-bar">
+              <Eye size={16} />
+              <span className="grow">
+                <b>{data.me.viewAs.name}</b>님이 보는 화면이에요 (보기만 가능)
+              </span>
+              <button
+                type="button"
+                className="btn btn-sm"
+                onClick={() => {
+                  setViewAs(null);
+                  window.location.assign(appUrl(`${ctx.base}/view-as`));
+                }}
+              >
+                끝내기
+              </button>
+            </div>
+          )}
           <Outlet />
         </main>
 

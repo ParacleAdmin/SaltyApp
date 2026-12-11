@@ -6,6 +6,8 @@ import { createApi } from '../../server/api.js';
 import { seedDemo } from '../../server/seedData.js';
 import { persistSoon, resetDemoData, syncFromOtherWindows } from './db.js';
 
+import { viewAs } from '../viewAs.js';
+
 const SID_KEY = 'sb:demo:sid';
 const api = createApi();
 
@@ -56,7 +58,7 @@ async function handle(path, { method = 'GET', body } = {}) {
     path: url.pathname,
     query: Object.fromEntries(url.searchParams),
     body: body === undefined ? {} : JSON.parse(JSON.stringify(body)),
-    headers: { cookie: sid ? `sid=${encodeURIComponent(sid)}` : '' },
+    headers: { cookie: sid ? `sid=${encodeURIComponent(sid)}` : '', ...(viewAs() ? { 'x-view-as': viewAs() } : {}) },
     params: {},
   };
   const result = await new Promise((resolve) => {

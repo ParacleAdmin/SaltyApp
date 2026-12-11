@@ -267,6 +267,8 @@ communityRouter.get('/', async (req, res) => {
       plain,
       role: req.mem.role,
       isAdmin: req.isAdmin,
+      realAdmin: req.realAdmin,
+      viewAs: req.viewAs || null,
       isPastor: req.isPastor,
       isLeader: req.isLeader,
       member: req.myMember,
@@ -559,6 +561,35 @@ async function memberInput(req, body) {
     memo: str(body.memo, 1000),
   };
 }
+
+/** 역할 보기: the members a 관리자 can look at the app as, with the roles each has (셀장, 총무단 …). */
+communityRouter.get('/view-as/members', async (req, res) => {
+  if (!req.realAdmin) fail(403, '관리자만 할 수 있어요.');
+  const members = await q.all(
+    `SELECT m.id, m.name, m.cell_id, m.deputy_cell_id, c.name AS cell_name, c.leader_member_id,
+            (SELECT role FROM memberships ms WHERE ms.member_id = m.id AND ms.community_id = m.community_id) AS role
+     FROM members m LEFT JOIN cells c ON c.id = m.cell_id
+     WHERE m.community_id = ? AND m.archived = 0 ORDER BY m.name`,
+    req.c.id,
+  );
+  const units = new Map();
+  for (const r of await q.all('SELECT om.member_id, u.name FROM org_members om JOIN org_units u ON u.id = om.unit_id WHERE u.community_id = ?', req.c.id)) {
+    if (!units.has(r.member_id)) units.set(r.member_id, []);
+    units.get(r.member_id).push(r.name);
+  }
+  const leads = new Map((await q.all('SELECT id, leader_member_id FROM cells WHERE community_id = ? AND archived = 0', req.c.id)).map((r) => [r.id, r.leader_member_id]));
+  res.json(
+    members.map((m) => ({
+      id: m.id,
+      name: m.name,
+      cell: m.cell_name || null,
+      leader: m.cell_id != null && leads.get(m.cell_id) === m.id,
+      deputy: m.cell_id != null && m.deputy_cell_id === m.cell_id,
+      units: units.get(m.id) || [],
+      role: m.role === 'admin' || m.role === 'pastor' ? m.role : null,
+    })),
+  );
+});
 
 communityRouter.get('/members', async (req, res) => {
   // 명부, 구성원, 조직도 and 셀 관리 show this list; whoever may open none of them gets nothing.
