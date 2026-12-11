@@ -32,9 +32,14 @@ function ServiceList() {
               <Table2 size={15} /> 출석 시트
             </Link>
             {me.isAdmin && (
-              <Button size="sm" variant="secondary" icon={Settings} onClick={() => setSettingsOpen(true)}>
-                예배 설정
-              </Button>
+              <span className="row gap-8" style={{ flexWrap: 'nowrap' }}>
+                <Button size="sm" variant="secondary" icon={Settings} onClick={() => setSettingsOpen(true)}>
+                  예배 설정
+                </Button>
+                <Button size="sm" icon={Plus} onClick={() => setCreating(true)}>
+                  예배 만들기
+                </Button>
+              </span>
             )}
           </>
         }
@@ -140,14 +145,7 @@ function ServiceList() {
         </div>
         </>
       )}
-      {settingsOpen && <Repeats
-          onClose={() => setSettingsOpen(false)}
-          onChanged={reload}
-          onCreate={() => {
-            setSettingsOpen(false);
-            setCreating(true);
-          }}
-        />}
+      {settingsOpen && <Repeats onClose={() => setSettingsOpen(false)} onChanged={reload} />}
       {creating && <ServiceModal onClose={() => setCreating(false)} onSaved={() => (reload(), window.dispatchEvent(new Event('repeats-changed')))} />}
     </div>
   );
@@ -183,7 +181,7 @@ function WeekdayPicker({ value, onChange }) {
 }
 
 /** 예배 설정 (관리자): the weekly 반복 예배 rules, with when each makes its next service. */
-function Repeats({ onClose, onChanged, onCreate }) {
+function Repeats({ onClose, onChanged }) {
   const { base } = useCommunity();
   const { data, reload } = useApi(`${base}/service-repeats`);
   const [editing, setEditing] = useState(null);
@@ -206,10 +204,7 @@ function Repeats({ onClose, onChanged, onCreate }) {
   };
   return (
     <Modal title="예배 설정" onClose={onClose}>
-      <Button icon={Plus} onClick={onCreate}>
-        예배 만들기
-      </Button>
-      <p className="strong mt-16">반복 예배</p>
+      <p className="strong">반복 예배</p>
       <p className="muted small mt-4">고른 요일이 되면 그날 예배가 자동으로 생겨요.</p>
       {!data ? (
         <Loading />
