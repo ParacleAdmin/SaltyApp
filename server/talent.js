@@ -233,7 +233,13 @@ talentRouter.get('/talent/admin', requireAdmin, async (req, res) => {
     (await q.all('SELECT user_id, SUM(amount) AS n FROM talent_tx WHERE community_id = ? GROUP BY user_id', req.c.id)).map((r) => [r.user_id, Number(r.n) || 0]),
   );
   const people = (await peopleOf(req)).map((p) => ({ ...p, balance: sums.get(p.id) || 0 }));
-  res.json({ settings: talentOf(req.c), labels: TALENT_RULES, people });
+  // The 예배 set up in 출석 (today and later, with a time), so the QR 출석 times can be shown for them.
+  const services = await q.all(
+    "SELECT id, title, date, time FROM services WHERE community_id = ? AND date >= ? AND time IS NOT NULL AND time <> '' ORDER BY date, time LIMIT 12",
+    req.c.id,
+    localDate(),
+  );
+  res.json({ settings: talentOf(req.c), labels: TALENT_RULES, people, services });
 });
 
 /** Name and rules. */
