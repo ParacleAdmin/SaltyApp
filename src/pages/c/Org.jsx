@@ -75,6 +75,7 @@ export default function Org() {
     reloadCommunity();
   };
   const unitById = new Map(units.map((u) => [u.id, u]));
+  const cellById = new Map((cells || []).map((c) => [c.id, c]));
 
   /*
    * 끌어서 옮기기 (mouse and touch alike, by pointer events): a 칸 by its handle, a 교구 by its chip or
@@ -112,6 +113,12 @@ export default function Org() {
     const key = el.dataset.drop;
     if (key === 'top') return { key, zone: 'inside' };
     const id = Number(key.slice(1));
+    if (key[0] === 'c') {
+      // A 관리자 셀 takes only another 관리자 셀 under it: not itself, nor one hanging under it.
+      if (src.kind !== 'admin') return null;
+      for (let c = id, n = 0; c && n < 100; c = adminAt(c) < 0 ? -adminAt(c) : 0, n++) if (c === src.id) return null;
+      return { key, id, zone: 'inside' };
+    }
     if (src.kind !== 'unit') return { key, id, zone: 'inside' };
     // Not onto itself or one of its own.
     const mine = new Set([src.id]);
@@ -191,6 +198,7 @@ export default function Org() {
    */
   const adminAt = (cellId) => {
     const v = layout.admin?.[cellId];
+    if (v < 0) return cellById.get(-v)?.dual ? v : undefined; // under another 관리자 셀
     return v === 0 || (v && unitById.has(v)) ? v : undefined;
   };
   const putAdmin = (cell, at) => api(`${base}/org/layout`, { method: 'PUT', body: { admin: { cell, at } } });
@@ -275,9 +283,14 @@ export default function Org() {
           await api(`${base}/org/units/${t.id}`, { method: 'PATCH', body: { group_id: src.id } });
         }
       } else if (src.kind === 'admin') {
-        const at = top ? null : t.id;
-        if ((adminAt(src.id) ?? null) === at) return;
-        await putAdmin(src.id, at);
+        if (t.key?.[0] === 'c') {
+          if (adminAt(src.id) === -t.id) return;
+          await api(`${base}/org/layout`, { method: 'PUT', body: { admin: { cell: src.id, under: t.id } } });
+        } else {
+          const at = top ? null : t.id;
+          if ((adminAt(src.id) ?? null) === at) return;
+          await putAdmin(src.id, at);
+        }
       } else {
         if ((layout[src.kind] ?? null) === (top ? null : t.id)) return;
         await api(`${base}/org/layout`, { method: 'PUT', body: { [src.kind]: top ? null : t.id } });
@@ -459,7 +472,7 @@ export default function Org() {
         className={`${dragCls(`c${c.id}`)} ${c.dual ? dragCls(`a${c.id}`) : ''}`}
       />
     ),
-    children: [],
+    children: c.dual ? subAdmins(c) : [],
   });
   // A 관리자 셀 dragged elsewhere: drawn there, on its own, and no longer above the 셀 of its 교구.
   const moved = (c) => c.dual && adminAt(c.id) !== undefined;
@@ -468,22 +481,25 @@ export default function Org() {
   // The 셀 a 관리자 셀 stands over: those of its 교구 (with no 교구 level: all the others).
   const scopeOf = (gid) => (groupLabel ? cellsOf(gid) : cells || []);
   // A 관리자 셀 the admin moved takes its 셀 along: they hang under it, wherever it stands.
-  const movedHead = (gid) => scopeOf(gid).find((c) => c.dual && moved(c));
+  // (Not one that hangs under another 관리자 셀: that one is only a box under it.)
+  const movedHead = (gid) => scopeOf(gid).find((c) => c.dual && moved(c) && adminAt(c.id) >= 0);
   // Under a 교구, after its 셀: those in the 교구 but in no 셀 of it.
   const inCell = new Set((cells || []).map((c) => c.id));
   const looseOf = (gid) => {
     const list = (members || []).filter((m) => m.group_id === gid && !inCell.has(m.cell_id));
     return list.length ? [{ key: `go${gid}`, box: <LooseBox title={`${cellLabel} 미배정`} people={list} personDrag={personDrag} />, children: [] }] : [];
   };
-  const adminItem = (c) => {
+  // 관리자 셀 the admin put under this 관리자 셀.
+  const subAdmins = (c) => adminCells.filter((x) => adminAt(x.id) === -c.id).map(adminItem);
+  function adminItem(c) {
     const gid = groupLabel ? c.group_id || null : null;
     const own = movedHead(gid) === c;
     return {
       ...cellItem(c),
       key: `a${c.id}`,
-      children: own ? [...scopeOf(gid).filter((x) => x !== c && !moved(x)).map(cellItem), ...(groupLabel && gid ? looseOf(gid) : [])] : [],
+      children: [...subAdmins(c), ...(own ? [...scopeOf(gid).filter((x) => x !== c && !moved(x)).map(cellItem), ...(groupLabel && gid ? looseOf(gid) : [])] : [])],
     };
-  };
+  }
   /*
    * 관리자 셀 (총무단): drawn above the rest of its 교구 (with no 교구: above every other 셀 of the box),
    * as it looks after them, rather than in the row of 셀.
@@ -491,7 +507,7 @@ export default function Org() {
   const underAdminCell = (list, rest = []) => {
     const head = list.find((c) => c.dual && !moved(c));
     const items = [...list.filter((c) => c !== head && !moved(c)).map(cellItem), ...rest];
-    return head ? [{ ...cellItem(head), children: items }] : items;
+    return head ? [{ ...cellItem(head), children: [...subAdmins(head), ...items] }] : items;
   };
   const groupKids = (gid) => (movedHead(gid) ? [] : underAdminCell(cellsOf(gid), looseOf(gid)));
   // 교구·셀 not held by a 칸, under one box where the admin put them.
@@ -519,7 +535,7 @@ export default function Org() {
     const loose = movedHead(null) ? [] : (groupLabel ? cellsOf(null) : cells || []).filter((c) => !moved(c));
     const head = loose.find((c) => c.dual);
     parts = head
-      ? [{ ...cellItem(head), children: [...parts, ...loose.filter((c) => c !== head).map(cellItem)] }]
+      ? [{ ...cellItem(head), children: [...subAdmins(head), ...parts, ...loose.filter((c) => c !== head).map(cellItem)] }]
       : [...parts, ...loose.map(cellItem)];
     if (!parts.length) return [];
     return [
@@ -920,6 +936,7 @@ function CellBox({ cell, members, onOpen, personDrag, sortAt, grip = null, class
       className={`org-card ${cell.dual ? '' : 'org-auto org-leaf'} ${onOpen ? 'org-clickable' : ''} ${className}`}
       data-pdrop={`c${cell.id}`}
       data-psort={cell.dual ? '1' : undefined}
+      data-drop={cell.dual ? `c${cell.id}` : undefined}
       role={onOpen ? 'button' : undefined}
       tabIndex={onOpen ? 0 : undefined}
       title={onOpen ? `눌러서 구성원과 ${cellLabel}장·부${cellLabel}장 정하기` : undefined}
