@@ -113,7 +113,10 @@ export default function Calendar() {
         <>
           <div className="cal-head">
             <h2>
-              {fmtDate(weekDays[0])} – {fmtDate(weekDays[6])}
+              <span className="cal-long">
+                {fmtDate(weekDays[0])} – {fmtDate(weekDays[6])}
+              </span>
+              <span className="cal-short">{[weekDays[0], weekDays[6]].map((d) => `${Number(d.slice(5, 7))}/${Number(d.slice(8, 10))}`).join(' – ')}</span>
             </h2>
             {viewSwitch}
             <div className="row gap-4">
@@ -161,7 +164,12 @@ export default function Calendar() {
       <>
       <div className="cal-head">
         <h2>
-          {first.getFullYear()}년 {first.getMonth() + 1}월
+          <span className="cal-long">
+            {first.getFullYear()}년 {first.getMonth() + 1}월
+          </span>
+          <span className="cal-short">
+            {String(first.getFullYear()).slice(2)}년 {first.getMonth() + 1}월
+          </span>
         </h2>
         {viewSwitch}
         <div className="row gap-4">

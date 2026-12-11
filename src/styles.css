@@ -2460,19 +2460,42 @@ a.list-item:hover {
   justify-content: center;
   margin-bottom: 12px;
 }
+/* 26년 12월 on a phone, 2026년 12월 elsewhere */
+.cal-short {
+  display: none;
+}
 @media (max-width: 700px) {
-  /* a phone has no room for all three on one line: the switch on top, centered */
+  /* title · 월·주·일 · arrows share one line on a phone, a little smaller */
   .cal-head {
-    grid-template-columns: 1fr auto;
+    grid-template-columns: auto 1fr auto;
+    gap: 6px;
   }
   .cal-head .segmented {
-    grid-column: 1 / -1;
-    grid-row: 1;
     justify-self: center;
+    padding: 2px;
+  }
+  .cal-head .segmented button {
+    padding: 6px 9px;
+    font-size: 13px;
+  }
+  .cal-head .btn-sm {
+    padding-left: 8px;
+    padding-right: 8px;
+  }
+  .cal-head .icon-btn {
+    width: 32px;
+    height: 32px;
+  }
+  .cal-long {
+    display: none;
+  }
+  .cal-short {
+    display: inline;
   }
 }
 .cal-head h2 {
-  font-size: 19px;
+  font-size: clamp(15px, 4.6vw, 19px);
+  white-space: nowrap;
   font-weight: 800;
 }
 .cal-grid {
