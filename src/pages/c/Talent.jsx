@@ -253,6 +253,92 @@ function SendModal({ base, name, fee, balance, toId, me, onClose, onSent }) {
   );
 }
 
+const clamp = (n, min, max) => Math.min(max, Math.max(min, n));
+const asMin = (v) => (v === '' || v === null || v === undefined || !Number.isFinite(Number(v)) ? null : Math.max(0, Number(v)));
+
+/**
+ * The QR 출석 time settings drawn on a line: 정시 (full points), 늦음 (the late points) and the
+ * time outside which it is not received, with real clock times for an example 예배 time.
+ */
+function QrTimeline({ qr, point, name }) {
+  const [at, setAt] = useState('13:30'); // an example 예배 time
+  const before = asMin(qr.before);
+  const after = asMin(qr.after);
+  const grace = asMin(qr.grace) ?? 10;
+  const late = asMin(qr.late);
+  const [h, m] = /^\d{2}:\d{2}$/.test(at) ? at.split(':').map(Number) : [13, 30];
+  const clock = (min) => {
+    const t = (((h * 60 + m + min) % 1440) + 1440) % 1440;
+    return `${String(Math.floor(t / 60)).padStart(2, '0')}:${String(t % 60).padStart(2, '0')}`;
+  };
+
+  // Minutes on the line: 0 is the start. Unlimited ends run to the edge of the line.
+  const lead = before ?? 60;
+  const tail = after ?? Math.max(120, grace + 30);
+  const pad = Math.max(10, Math.round((lead + tail) * 0.12));
+  const lo = -lead - pad;
+  const hi = tail + pad;
+  const pct = (min) => `${((clamp(min, lo, hi) - lo) / (hi - lo)) * 100}%`;
+  const seg = (from, to, cls, text) =>
+    to > from && (
+      <div className={`qrt-seg ${cls}`} style={{ left: pct(from), width: `${((clamp(to, lo, hi) - clamp(from, lo, hi)) / (hi - lo)) * 100}%` }}>
+        {text}
+      </div>
+    );
+  const okFrom = before === null ? lo : -before;
+  const okTo = after === null ? hi : after;
+  const onTimeEnd = Math.min(grace, okTo);
+  const marks = [
+    before !== null && { min: -before, label: clock(-before), sub: '받기 시작' },
+    { min: 0, label: clock(0), sub: '예배 시작', strong: true },
+    grace < okTo && { min: grace, label: clock(grace), sub: '정시 끝' },
+    after !== null && { min: after, label: clock(after), sub: '마감' },
+  ]
+    .filter(Boolean)
+    .sort((a, b) => a.min - b.min);
+  // Labels too close to the one before go on a second row, so they do not print over each other.
+  const where = (min) => ((clamp(min, lo, hi) - lo) / (hi - lo)) * 100;
+  let prev = null;
+  for (const k of marks) {
+    k.row = prev && where(k.min) - where(prev.min) < 17 ? 1 - prev.row : 0;
+    prev = k;
+  }
+
+  return (
+    <div className="qrt">
+      <div className="qrt-head">
+        <span className="muted small">예시로 보기 · 예배 시간</span>
+        <input className="input qrt-time" type="time" value={at} onChange={(e) => setAt(e.target.value)} aria-label="예시 예배 시간" />
+      </div>
+      <div className="qrt-bar" aria-hidden="true">
+        {before !== null && seg(lo, -before, 'out', '')}
+        {seg(okFrom, onTimeEnd, 'ok', '정시')}
+        {seg(onTimeEnd, okTo, 'late', '늦음')}
+        {after !== null && seg(after, hi, 'out', '')}
+        <div className="qrt-start" style={{ left: pct(0) }} />
+      </div>
+      <div className="qrt-marks" style={{ height: marks.some((k) => k.row) ? 78 : 40 }}>
+        {marks.map((k) => (
+          <div key={k.min} className={`qrt-mark ${k.strong ? 'strong' : ''}`} style={{ left: pct(k.min), top: k.row ? 38 : 0 }}>
+            <b>{k.label}</b>
+            <span>{k.sub}</span>
+          </div>
+        ))}
+      </div>
+      <p className="qrt-legend small">
+        <span className="qrt-dot ok" /> 정시 {point !== undefined ? `· ${point} ${name}` : ''}
+        <span className="qrt-dot late" /> 늦음 {point !== undefined ? `· ${late ?? point} ${name}` : ''}
+        <span className="qrt-dot out" /> 받지 않음
+      </p>
+      <p className="muted small">
+        {before === null ? '시작 전에는 언제든 ' : `${clock(-before)}부터 `}
+        {after === null ? '끝나는 시간 없이 받아요.' : `${clock(after)}까지 받아요.`}
+        {grace < okTo ? ` ${clock(grace)}까지는 정시, 그 뒤는 늦게 온 것으로 봐요.` : ' 받는 시간 안에는 모두 정시예요.'}
+      </p>
+    </div>
+  );
+}
+
 function TalentAdmin({ base, name, cellLabel }) {
   const { reload: reloadCommunity } = useCommunity();
   const { data, error, loading, reload } = useApi(`${base}/talent/admin`);
@@ -379,6 +465,7 @@ function TalentAdmin({ base, name, cellLabel }) {
         )}
         <p className="field-label mt-12">QR 출석 시간</p>
         <p className="muted small mb-8">QR 출석은 예배 시간을 기준으로 받아요. 늦게 찍어도 출석으로 기록되고, 지급하는 {josa(f.name || name, '이/가')} 달라질 뿐이에요. 칸을 비워 두면 제한 없이 받아요. 예배 시간을 적지 않은 예배에는 적용되지 않아요.</p>
+        <QrTimeline qr={f.qr} point={f.rules.qr} name={f.name || name} />
         {[
           ['before', '예배 시작 몇 분 전부터 받기', '제한 없음', '분 전'],
           ['after', '예배 시작 몇 분 후까지 받기', '제한 없음', '분 후'],
