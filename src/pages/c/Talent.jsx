@@ -264,7 +264,6 @@ function QrTimeline({ qr, point, name }) {
   const [at, setAt] = useState('13:30'); // an example 예배 time
   const before = asMin(qr.before);
   const after = asMin(qr.after);
-  const grace = asMin(qr.grace) ?? 10;
   const late = asMin(qr.late);
   const [h, m] = /^\d{2}:\d{2}$/.test(at) ? at.split(':').map(Number) : [13, 30];
   const clock = (min) => {
@@ -274,7 +273,7 @@ function QrTimeline({ qr, point, name }) {
 
   // Minutes on the line: 0 is the start. Unlimited ends run to the edge of the line.
   const lead = before ?? 60;
-  const tail = after ?? Math.max(120, grace + 30);
+  const tail = after ?? 120;
   const pad = Math.max(10, Math.round((lead + tail) * 0.12));
   const lo = -lead - pad;
   const hi = tail + pad;
@@ -287,11 +286,10 @@ function QrTimeline({ qr, point, name }) {
     );
   const okFrom = before === null ? lo : -before;
   const okTo = after === null ? hi : after;
-  const onTimeEnd = Math.min(grace, okTo);
+  const onTimeEnd = Math.min(0, okTo);
   const marks = [
     before !== null && { min: -before, label: clock(-before), sub: '받기 시작' },
     { min: 0, label: clock(0), sub: '예배 시작', strong: true },
-    grace < okTo && { min: grace, label: clock(grace), sub: '정시 끝' },
     after !== null && { min: after, label: clock(after), sub: '마감' },
   ]
     .filter(Boolean)
@@ -333,7 +331,7 @@ function QrTimeline({ qr, point, name }) {
       <p className="muted small">
         {before === null ? '시작 전에는 언제든 ' : `${clock(-before)}부터 `}
         {after === null ? '끝나는 시간 없이 받아요.' : `${clock(after)}까지 받아요.`}
-        {grace < okTo ? ` ${clock(grace)}까지는 정시, 그 뒤는 늦게 온 것으로 봐요.` : ' 받는 시간 안에는 모두 정시예요.'}
+        {` 예배 시작(${clock(0)})까지는 정시, 그 뒤는 늦게 온 것으로 봐요.`}
       </p>
     </div>
   );
@@ -469,7 +467,6 @@ function TalentAdmin({ base, name, cellLabel }) {
         {[
           ['before', '예배 시작 몇 분 전부터 받기', '제한 없음', '분 전'],
           ['after', '예배 시작 몇 분 후까지 받기', '제한 없음', '분 후'],
-          ['grace', '정시로 보는 시간 (시작 후)', '10', '분까지'],
         ].map(([k, label, ph, unit]) => (
           <div key={k} className="talent-rule">
             <span className="grow">{label}</span>
@@ -478,7 +475,7 @@ function TalentAdmin({ base, name, cellLabel }) {
           </div>
         ))}
         <div className={`talent-rule ${f.rules.qr === undefined ? 'off' : ''}`}>
-          <span className="grow">정시가 지나 찍으면 지급</span>
+          <span className="grow">예배 시작 뒤에 찍으면 지급</span>
           <input
             className="input"
             type="number"
@@ -489,14 +486,14 @@ function TalentAdmin({ base, name, cellLabel }) {
             placeholder="같게"
             disabled={f.rules.qr === undefined}
             onChange={(e) => setQr('late', e.target.value)}
-            aria-label="정시가 지나 찍으면 지급"
+            aria-label="예배 시작 뒤에 찍으면 지급"
           />
           <span className="muted small">{f.name || name}</span>
         </div>
         <p className="muted small mb-8">
           {f.rules.qr === undefined
             ? `위에서 'QR로 직접 출석'을 추가하면 늦게 찍은 사람의 지급량을 따로 정할 수 있어요.`
-            : `정시에 찍으면 'QR로 직접 출석'에 정한 ${f.rules.qr}, 지나서 찍으면 여기에 적은 만큼 지급해요. 비우면 같게 지급해요.`}
+            : `시작 전까지 찍으면 'QR로 직접 출석'에 정한 ${f.rules.qr}, 시작 뒤에 찍으면 여기에 적은 만큼 지급해요. 비우면 같게 지급해요.`}
         </p>
         <Button className="mt-12" onClick={save} loading={busy} disabled={!form || !f.name.trim()}>
           저장

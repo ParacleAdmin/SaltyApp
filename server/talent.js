@@ -56,21 +56,20 @@ const wholeOr = (v, min, max, none) => (v === null || v === undefined || v === '
 
 /**
  * QR 출석 timing, in minutes from the 예배's start: before / after limit when it can be done (null:
- * no limit), grace how long after the start still counts as on time, late what a late one earns
+ * no limit), late what one who comes after the start earns
  * (null: the same as on time). A late one is still 출석, only its points differ.
  */
 function qrOf(v) {
   return {
     before: wholeOr(v?.before, 0, 1440, null),
     after: wholeOr(v?.after, 0, 1440, null),
-    grace: wholeOr(v?.grace, 0, 600, 10),
     late: wholeOr(v?.late, 0, 1000, null),
   };
 }
 
 /** Where now stands against a 예배's time: { state: 'ok' | 'early' | 'closed', late, message }. */
 export function qrTiming(c, s, now = new Date()) {
-  const { before, after, grace } = talentOf(c).qr;
+  const { before, after } = talentOf(c).qr;
   if (!/^\d{2}:\d{2}$/.test(s.time || '')) return { state: 'ok', late: false }; // no time set: nothing to compare
   const start = Date.parse(`${s.date}T${s.time}:00Z`);
   const here = Date.parse(`${localStamp(now).replace(' ', 'T')}Z`);
@@ -78,10 +77,10 @@ export function qrTiming(c, s, now = new Date()) {
   const hhmm = (ms) => new Date(ms).toISOString().slice(11, 16);
   if (before !== null && diff < -before) return { state: 'early', late: false, message: `${hhmm(start - before * 60000)}부터 출석할 수 있어요. (예배 ${s.time})` };
   if (after !== null && diff > after) return { state: 'closed', late: true, message: `출석 시간이 지났어요. (예배 ${s.time}, 시작 ${after}분 뒤까지)` };
-  return { state: 'ok', late: diff > grace };
+  return { state: 'ok', late: diff > 0 }; // on time until the start's minute is over
 }
 
-/** The QR 출석 points: the full amount on time, the late amount (or the same) after the grace time. */
+/** The QR 출석 points: the full amount on time, the late amount (or the same) after the start. */
 export async function talentQr(c, userId, serviceId, late) {
   const t = talentOf(c);
   const full = t.rules.qr;
@@ -251,7 +250,7 @@ talentRouter.put('/talent/settings', requireAdmin, async (req, res) => {
   const fee = Number(req.body.fee ?? 0);
   if (!Number.isInteger(fee) || fee < 0 || fee > 100) fail(400, '수수료는 0부터 100 사이의 정수(%)로 적어 주세요.');
   const b = req.body.qr || {};
-  for (const [k, max, label] of [['before', 1440, '몇 분 전부터'], ['after', 1440, '몇 분 후까지'], ['grace', 600, '정시로 보는 시간'], ['late', 1000, '늦게 찍으면 지급']]) {
+  for (const [k, max, label] of [['before', 1440, '몇 분 전부터'], ['after', 1440, '몇 분 후까지'], ['late', 1000, '늦게 찍으면 지급']]) {
     const v = b[k];
     if (v === undefined || v === null || v === '') continue;
     if (!Number.isInteger(Number(v)) || Number(v) < 0 || Number(v) > max) fail(400, `QR 출석 ${label}: 0부터 ${max} 사이의 정수를 적어 주세요.`);
