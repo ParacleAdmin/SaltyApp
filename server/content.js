@@ -314,7 +314,12 @@ contentRouter.post('/reports', async (req, res) => {
     req.user.id,
   );
   if (recent.n >= 20) fail(429, '아직 확인하지 않은 알림이 많아요. 관리자가 확인한 뒤에 다시 보내 주세요.');
-  const image = await saveImage(req.body.image);
+  // Up to 4 pictures. One is kept as its address, several as a JSON list in the same column (no schema change).
+  const given = (Array.isArray(req.body.images) ? req.body.images : [req.body.image]).filter((u) => typeof u === 'string' && u);
+  if (given.length > 4) fail(400, '사진은 4장까지 보낼 수 있어요.');
+  const saved = [];
+  for (const u of given) saved.push(await saveImage(u));
+  const image = saved.length > 1 ? JSON.stringify(saved) : saved[0] || null;
   const { id } = await q.run(
     'INSERT INTO reports (community_id, user_id, body, image, page, device) VALUES (?, ?, ?, ?, ?, ?)',
     req.c.id,
@@ -327,16 +332,29 @@ contentRouter.post('/reports', async (req, res) => {
   res.status(201).json({ id });
 });
 
+/** A report's pictures: its address, or the JSON list kept when there are several. */
+const reportImages = (image) => {
+  if (!image) return [];
+  if (!image.startsWith('[')) return [image];
+  try {
+    return JSON.parse(image).filter((u) => typeof u === 'string');
+  } catch {
+    return [];
+  }
+};
+
 contentRouter.get('/reports', requireAdmin, async (req, res) => {
   res.json(
-    await q.all(
+    (
+      await q.all(
       `SELECT r.id, r.body, r.image, r.page, r.device, r.status, r.created_at, u.name AS author, m.name AS member_name
        FROM reports r LEFT JOIN users u ON u.id = r.user_id
        LEFT JOIN memberships ms ON ms.community_id = r.community_id AND ms.user_id = r.user_id
        LEFT JOIN members m ON m.id = ms.member_id
        WHERE r.community_id = ? ORDER BY r.status = 'done', r.id DESC`,
       req.c.id,
-    ),
+      )
+    ).map((r) => ({ ...r, images: reportImages(r.image) })),
   );
 });
 
