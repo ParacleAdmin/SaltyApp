@@ -378,7 +378,10 @@ contentRouter.post('/posts/:id/react', async (req, res) => {
   const p = await own(req, 'posts', req.params.id);
   const had = await q.get('SELECT 1 FROM reactions WHERE post_id = ? AND user_id = ?', p.id, req.user.id);
   if (had) await q.run('DELETE FROM reactions WHERE post_id = ? AND user_id = ?', p.id, req.user.id);
-  else await q.run('INSERT INTO reactions (post_id, user_id) VALUES (?, ?)', p.id, req.user.id);
+  else {
+    await q.run('INSERT INTO reactions (post_id, user_id) VALUES (?, ?)', p.id, req.user.id);
+    await talentToday(req.c, req.user.id, 'amen');
+  }
   res.json({ reacted: !had, amen: (await q.get('SELECT COUNT(*) n FROM reactions WHERE post_id = ?', p.id)).n });
 });
 
@@ -390,6 +393,7 @@ contentRouter.post('/posts/:id/comments', async (req, res) => {
     req.user.id,
     required(req.body.body, '댓글', 1000),
   );
+  await talentToday(req.c, req.user.id, 'comment');
   res.status(201).json({ id });
 });
 
@@ -532,7 +536,10 @@ contentRouter.post('/prayers/:id/pray', async (req, res) => {
   if (!canSeePrayer(req, p)) fail(404, '항목을 찾을 수 없어요.');
   const had = await q.get('SELECT 1 FROM prayer_marks WHERE prayer_id = ? AND user_id = ?', p.id, req.user.id);
   if (had) await q.run('DELETE FROM prayer_marks WHERE prayer_id = ? AND user_id = ?', p.id, req.user.id);
-  else await q.run('INSERT INTO prayer_marks (prayer_id, user_id) VALUES (?, ?)', p.id, req.user.id);
+  else {
+    await q.run('INSERT INTO prayer_marks (prayer_id, user_id) VALUES (?, ?)', p.id, req.user.id);
+    await talentToday(req.c, req.user.id, 'pray');
+  }
   res.json({ iprayed: !had, prayed: (await q.get('SELECT COUNT(*) n FROM prayer_marks WHERE prayer_id = ?', p.id)).n });
 });
 
@@ -746,6 +753,7 @@ contentRouter.put('/sermons/:id/note', async (req, res) => {
     body,
     localStamp(),
   );
+  await talentToday(req.c, req.user.id, 'sermon');
   res.json({ ok: true, body });
 });
 
