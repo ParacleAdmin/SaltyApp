@@ -186,6 +186,9 @@ function PickGroupCell({ opts, step, setStep, busy, error, onJoin, communityName
   const shownUnits = units.filter((u) => u.group_id === groupId);
   const leaderTitle = `${cellLabel}장`;
   const ungrouped = cells.filter((c) => c.group_id == null);
+  // A 관리자 셀 tied to no 교구 (회장단): offered right next to the 교구.
+  const adminCells = ungrouped.filter((c) => c.dual);
+  const rest = ungrouped.filter((c) => !c.dual);
   const shownCells = groups.length ? cells.filter((c) => (c.group_id ?? 0) === groupId) : cells;
   const groupName = groups.find((g) => g.id === groupId)?.name || `그 밖의 ${cellLabel}`;
 
@@ -194,6 +197,12 @@ function PickGroupCell({ opts, step, setStep, busy, error, onJoin, communityName
     setCellId(null);
     setUnitId(null);
     if (pick === 'cell') setStep('cell');
+  };
+  const chooseAdminCell = (id) => {
+    setGroupId(0);
+    setUnitId(null);
+    setCellId(id);
+    setStep('cell');
   };
   const back = () => (step === 'cell' && groups.length ? setStep('group') : setStep('kind'));
   const submit = () =>
@@ -226,7 +235,18 @@ function PickGroupCell({ opts, step, setStep, busy, error, onJoin, communityName
                 </span>
               </button>
             ))}
-            {pick === 'cell' && ungrouped.length > 0 && (
+            {adminCells.map((c) => (
+              <button key={`a${c.id}`} type="button" className="choice" onClick={() => chooseAdminCell(c.id)}>
+                <span className="choice-icon">
+                  <Network size={20} />
+                </span>
+                <span className="grow">
+                  <h3>{c.name}</h3>
+                  <p>관리자 {cellLabel}</p>
+                </span>
+              </button>
+            ))}
+            {pick === 'cell' && rest.length > 0 && (
               <button type="button" className="choice" onClick={() => chooseGroup(0)}>
                 <span className="choice-icon">
                   <MapPin size={20} />
@@ -269,7 +289,7 @@ function PickGroupCell({ opts, step, setStep, busy, error, onJoin, communityName
                 </span>
                 <span className="grow">
                   <h3>{c.leader_name ? `${c.leader_name} ${leaderTitle}` : c.name}</h3>
-                  <p>{c.leader_name ? c.name : `${leaderTitle} 미정`}</p>
+                  <p>{c.leader_name ? c.name : c.dual ? `관리자 ${cellLabel}` : `${leaderTitle} 미정`}</p>
                 </span>
               </button>
             ))}
