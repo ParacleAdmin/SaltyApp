@@ -1,5 +1,5 @@
 import { Link } from 'react-router-dom';
-import { Check, ChevronRight, Repeat } from 'lucide-react';
+import { ChevronRight, Repeat } from 'lucide-react';
 import { useCommunity } from './CommunityLayout.jsx';
 import { api, parseDate, today, useApi } from '../lib.js';
 import { toast } from './ui.jsx';
@@ -57,9 +57,7 @@ export default function HomeRoutines() {
               onTap={() => (isRunning ? stopTimer(base, r, running, reload) : toggle(r))}
               onLong={() => startTimer(base, r, running, reload)}
             >
-              <strong>
-                {done && <Check size={13} strokeWidth={3} />} {r.name}
-              </strong>
+              <strong>{r.name}</strong>
               <small className={isRunning || sec > 0 || r.time || r.streak > 0 ? '' : 'empty'}>
                 {isRunning ? (
                   <Elapsed key={running.id} seconds={running.seconds} />

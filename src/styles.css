@@ -5437,8 +5437,27 @@ body.org-dragging {
 .routine-tile small.empty {
   display: none;
 }
-.routine-tile strong svg {
-  vertical-align: -2px;
+/* 시간 측정 중: 연한 초록 */
+.routine-tile.running,
+.routine-tile.done.running {
+  --g: #34c27a;
+  background: #e6f8ee;
+  border-color: var(--g);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--g) 25%, transparent);
+  animation: routine-pulse-green 1.8s ease-in-out infinite;
+}
+.routine-tile.running strong,
+.routine-tile.done.running strong {
+  color: var(--text);
+}
+.routine-tile.running small,
+.routine-tile.done.running small {
+  color: #1e8f57;
+}
+@keyframes routine-pulse-green {
+  50% {
+    box-shadow: 0 0 0 6px color-mix(in srgb, #34c27a 10%, transparent);
+  }
 }
 .routine-tile.done {
   background: var(--c);
