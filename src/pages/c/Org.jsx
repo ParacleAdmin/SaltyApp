@@ -512,6 +512,7 @@ export default function Org() {
     if (!g) return item;
     return {
       key: `a${c.id}`,
+      frame: true,
       box: <AutoBox title={g.name} sub={`${cellLabel} ${allOf(g.id)}개`} grip={grip({ kind: 'admin', id: c.id, key: `a${c.id}` }, c.name)} className={dragCls(`a${c.id}`)} />,
       children: [{ ...item, key: `ai${c.id}` }],
     };
@@ -538,6 +539,7 @@ export default function Org() {
             .filter((g) => !linked.has(g.id) && !movedHead(g.id) && !(allOf(g.id) > 0 && !groupKids(g.id).length))
             .map((g) => ({
               key: `g${g.id}`,
+              frame: true,
               box: (
                 <AutoBox
                   title={g.name}
@@ -867,8 +869,18 @@ function Chart({ items }) {
     <ul>
       {items.map((it) => (
         <li key={it.key}>
-          {it.box}
-          {it.children.length > 0 && <Chart items={it.children} />}
+          {it.frame ? (
+            // A 교구: its box, and everything under it, inside one frame.
+            <div className="org-frame">
+              {it.box}
+              {it.children.length > 0 && <Chart items={it.children} />}
+            </div>
+          ) : (
+            <>
+              {it.box}
+              {it.children.length > 0 && <Chart items={it.children} />}
+            </>
+          )}
         </li>
       ))}
     </ul>
