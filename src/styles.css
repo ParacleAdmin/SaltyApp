@@ -5717,3 +5717,15 @@ a.board-row:hover {
 .talent-rule.off {
   opacity: 0.5;
 }
+.talent-to {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 14px;
+  padding: 12px;
+  border-radius: 14px;
+  background: var(--surface-2);
+}
+.talent-balance .btn + .talent-note {
+  margin-top: 10px;
+}

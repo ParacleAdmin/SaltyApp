@@ -91,7 +91,7 @@ export const talentToday = (c, userId, rule) => talentAward(c, userId, rule, loc
 const balanceOf = async (cid, userId) =>
   Number((await q.get('SELECT COALESCE(SUM(amount), 0) AS n FROM talent_tx WHERE community_id = ? AND user_id = ?', cid, userId)).n) || 0;
 
-/** The people of the community one can send to: account holders, with their 셀 to tell apart the same names. */
+/** The people of the community: account holders, with their 셀 to tell apart the same names. */
 async function peopleOf(req) {
   return q.all(
     `SELECT u.id, COALESCE(m.name, u.name) AS name, c.name AS cell_name
@@ -124,11 +124,18 @@ talentRouter.get('/talent', async (req, res) => {
     labels: TALENT_RULES,
     balance: await balanceOf(req.c.id, req.user.id),
     history,
-    people: (await peopleOf(req)).filter((p) => p.id !== req.user.id),
+    me: req.user.id, // what my QR carries: the one who scans it sends to me
   });
 });
 
-/** Sends some of mine to someone else in the community. */
+/** Who a scanned QR is for (name and 셀), so the sender sees who gets it before sending. */
+talentRouter.get('/talent/person/:id', async (req, res) => {
+  const p = (await peopleOf(req)).find((x) => x.id === Number(req.params.id));
+  if (!p) fail(404, '받을 사람을 찾을 수 없어요.');
+  res.json(p);
+});
+
+/** Sends some of mine to someone else in the community (the app asks for it only after scanning their QR). */
 talentRouter.post('/talent/send', async (req, res) => {
   const { name, transfer, fee } = talentOf(req.c);
   if (!transfer) fail(403, `지금은 ${josa(name, '을/를')} 서로 주고받을 수 없어요.`);
