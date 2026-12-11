@@ -57,7 +57,10 @@ export default function AttendanceSheet() {
       return { ...d, matrix };
     });
     try {
-      await api(`${base}/services/${s.id}/attendance/${m.id}`, { method: 'PUT', body: { status: next } });
+      await api(`${base}/services/${s.id}/attendance/${m.id}`, {
+        method: 'PUT',
+        body: { status: next },
+      });
     } catch (e) {
       toast(e.message, 'error');
       reload();
@@ -99,21 +102,43 @@ export default function AttendanceSheet() {
     const group = groupLabel && groupName.get(m.cell_id);
     return group ? `${group} ${cell}` : cell;
   };
+  // 내 셀 (the 셀 I lead) first, then everyone: the same people, so a tick in one shows in the other.
+  const myIds = useMemo(() => new Set(data?.myCellIds || []), [data]);
+  const listing = useMemo(() => {
+    const mine = members.filter((m) => m.cell_id != null && myIds.has(m.cell_id));
+    return [...mine.map((m) => ({ m, part: 'mine' })), ...members.map((m) => ({ m, part: 'all' }))];
+  }, [members, myIds]);
+  const hasMine = listing.length > members.length;
+  const bandKey = ({ m, part }) => `${part}:${band_(m)}`;
   const groupSize = useMemo(() => {
     const out = new Map();
-    for (const m of members) out.set(band_(m), (out.get(band_(m)) || 0) + 1);
+    for (const e of listing) out.set(bandKey(e), (out.get(bandKey(e)) || 0) + 1);
     return out;
-  }, [members]);
-  const groupRow = (m, i, span) =>
-    i === 0 || band_(members[i - 1]) !== band_(m) ? (
-      <tr key={`g${band_(m)}`} className="group-row">
-        <td colSpan={span}>
-          <span>
-            {groupTitle(m)} <small>{groupSize.get(band_(m))}명</small>
-          </span>
-        </td>
-      </tr>
-    ) : null;
+  }, [listing]);
+  const groupRow = (list, i, span) => {
+    const e = list[i];
+    const { m, part } = e;
+    const head =
+      hasMine && part === 'all' && (i === 0 || list[i - 1].part !== 'all') ? (
+        <tr key="all-head" className="group-row">
+          <td colSpan={span}>
+            <span>전체 {cellLabel}</span>
+          </td>
+        </tr>
+      ) : null;
+    const row =
+      i === 0 || bandKey(list[i - 1]) !== bandKey(e) ? (
+        <tr key={`g${bandKey(e)}`} className="group-row">
+          <td colSpan={span}>
+            <span>
+              {part === 'mine' ? '내 ' : ''}
+              {groupTitle(m)} <small>{groupSize.get(bandKey(e))}명</small>
+            </span>
+          </td>
+        </tr>
+      ) : null;
+    return [head, row];
+  };
   const ticks = (s, set) => members.filter((m) => set.has(data.matrix[`${s.id}:${m.id}`])).length;
 
   const exportCsv = () => {
@@ -227,11 +252,11 @@ export default function AttendanceSheet() {
               </tr>
             </thead>
             <tbody>
-              {members.map((m, idx) => {
+              {listing.map(({ m, part }, idx) => {
                 const sts = data.services.map((s) => data.matrix[`${s.id}:${m.id}`]);
                 return [
-                  groupRow(m, idx, data.services.length * 2 + 3),
-                  <tr key={m.id} className={band.get(m.id) ? 'band' : ''}>
+                  groupRow(listing, idx, data.services.length * 2 + 3),
+                  <tr key={`${part}${m.id}`} className={band.get(m.id) ? 'band' : ''}>
                     <td className="lc lc-n">{m.name}</td>
                     {data.services.map((s, i) => {
                       const st = sts[i];
@@ -275,11 +300,11 @@ export default function AttendanceSheet() {
               </tr>
             </thead>
             <tbody>
-              {members.map((m, idx) => {
+              {listing.map(({ m, part }, idx) => {
                 const n = data.services.filter((s) => ATTENDED.has(data.matrix[`${s.id}:${m.id}`])).length;
                 return [
-                  groupRow(m, idx, data.services.length + 2),
-                  <tr key={m.id}>
+                  groupRow(listing, idx, data.services.length + 2),
+                  <tr key={`${part}${m.id}`}>
                     <td className="lc lc-n">{m.name}</td>
                     {data.services.map((s) => {
                       const st = data.matrix[`${s.id}:${m.id}`];
