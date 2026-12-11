@@ -23,7 +23,7 @@ if (typeof window !== 'undefined') {
   });
 }
 
-export const isInstalled = () => window.matchMedia?.('(display-mode: standalone)').matches || window.navigator.standalone === true;
+const isInstalled = () => window.matchMedia?.('(display-mode: standalone)').matches || window.navigator.standalone === true;
 
 /** Where the app is open: 'kakao' (or another in-app browser), 'ios', 'android' or 'desktop'. */
 function where() {
@@ -33,7 +33,7 @@ function where() {
   if (/Android/.test(ua)) return 'android';
   return 'desktop';
 }
-export const isPhone = () => ['inapp', 'ios', 'android'].includes(where());
+const isPhone = () => ['inapp', 'ios', 'android'].includes(where());
 
 function useInstall() {
   const [, tick] = useState(0);

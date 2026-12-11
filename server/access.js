@@ -202,7 +202,7 @@ export function accessOf(c) {
  * standing on its own (where pos a<cell id> says), or minus the id of the 관리자 셀 it hangs under }. One not here is drawn above the 셀 of its 교구.
  * It is only where it is drawn: what it looks after stays its 교구.
  */
-export function adminPlaces(v) {
+function adminPlaces(v) {
   if (!v || typeof v !== 'object' || Array.isArray(v)) return null;
   const out = {};
   for (const [k, at] of Object.entries(v).slice(0, 500)) if (/^\d{1,12}$/.test(k) && Number.isInteger(at) && at > -1e12) out[k] = at;
@@ -213,7 +213,7 @@ export function adminPlaces(v) {
  * The 셀 drawn under a 관리자 셀 in the 조직도: { cell id: 관리자 셀 id }. Only where they are drawn:
  * the 셀 keeps its 교구 and its people.
  */
-export function cellsUnder(v) {
+function cellsUnder(v) {
   if (!v || typeof v !== 'object' || Array.isArray(v)) return null;
   const out = {};
   for (const [k, head] of Object.entries(v).slice(0, 2000)) if (/^\d{1,12}$/.test(k) && Number.isInteger(head) && head > 0) out[k] = head;

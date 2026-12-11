@@ -363,7 +363,7 @@ export function hasText(text, word) {
 }
 
 /** 권한 in a community: memberships.role → its name and badge tone. */
-export const ROLES = {
+const ROLES = {
   admin: { label: '관리자', tone: 'blue' },
   pastor: { label: '교역자', tone: 'purple' },
   member: { label: '구성원', tone: 'gray' },

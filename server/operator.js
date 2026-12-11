@@ -13,7 +13,7 @@ import { q } from './db.js';
 import { operatorEmails } from './platform.js';
 import { addDays, fail, localDate } from './util.js';
 
-export function isOperator(user) {
+function isOperator(user) {
   const email = user?.email?.toLowerCase();
   if (!email) return false;
   return String(operatorEmails() || '')

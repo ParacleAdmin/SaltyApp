@@ -2,7 +2,6 @@ import { createContext, useContext, useEffect, useRef, useState } from 'react';
 import { Link, Navigate, NavLink, Outlet, useLocation, useNavigate, useParams } from 'react-router-dom';
 import {
   Lock,
-  BookOpen,
   Repeat,
   CalendarDays,
   Check,
@@ -10,7 +9,6 @@ import {
   ClipboardCheck,
   Contact,
   Download,
-  HandHeart,
   House,
   LayoutGrid,
   Menu,

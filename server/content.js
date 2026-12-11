@@ -534,8 +534,6 @@ contentRouter.post('/prayers/:id/pray', async (req, res) => {
 
 /* ---------- 설교 ---------- */
 
-const sermonWriter = (req) => req.isAdmin || req.isPastor;
-
 /** A video link must be http(s); anything else is dropped rather than shown as a link. */
 function videoUrl(v) {
   const s = str(v, 500);

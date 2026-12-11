@@ -19,7 +19,7 @@ export async function usernameProblem(username) {
   return '';
 }
 
-export function passwordProblem(pw) {
+function passwordProblem(pw) {
   if (pw.length < 8 || !/[A-Za-z]/.test(pw) || !/\d/.test(pw)) return '비밀번호는 영문과 숫자를 포함해 8자 이상이어야 해요.';
   if (pw.length > 72) return '비밀번호는 72자 이하로 정해 주세요.';
   return '';

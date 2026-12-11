@@ -14,7 +14,7 @@ export const fail = (status, message) => {
  * Dates and times are kept in Korean time whatever the server's own time zone is
  * (Supabase Edge Functions run in UTC). They are stored as text: 'YYYY-MM-DD HH:MM:SS'.
  */
-export const APP_TZ = 'Asia/Seoul';
+const APP_TZ = 'Asia/Seoul';
 const clock = new Intl.DateTimeFormat('en-CA', {
   timeZone: APP_TZ,
   year: 'numeric',
@@ -39,11 +39,6 @@ export function localDate(d = new Date()) {
 export function localStamp(d = new Date()) {
   const p = clockParts(d);
   return `${p.year}-${p.month}-${p.day} ${p.hour}:${p.minute}:${p.second}`;
-}
-/** Minutes since midnight, Korean time. */
-export function localMinutes(d = new Date()) {
-  const p = clockParts(d);
-  return Number(p.hour) * 60 + Number(p.minute);
 }
 export function addDays(dateStr, n) {
   const [y, m, d] = dateStr.split('-').map(Number);

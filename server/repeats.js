@@ -10,7 +10,7 @@ import { addDays, fail, localDate, randomToken, required, str, weekdayOf } from 
 const MAX_DAYS = 400;
 
 /** [0, 3] → '03'. Throws when no day is chosen. */
-export function weekdaysOf(v) {
+function weekdaysOf(v) {
   const days = [...new Set((Array.isArray(v) ? v : String(v ?? '').split('')).map(Number))]
     .filter((d) => Number.isInteger(d) && d >= 0 && d <= 6)
     .sort();

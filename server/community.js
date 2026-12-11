@@ -88,7 +88,7 @@ function joinChoice(opts, body) {
 
 const digits = (s) => String(s || '').replace(/\D/g, '');
 
-export function normBirthday(v) {
+function normBirthday(v) {
   const s = str(v, 20);
   if (!s) return null;
   let m = /^(\d{4})[-./ ]?(\d{1,2})[-./ ]?(\d{1,2})\.?$/.exec(s);
@@ -310,7 +310,7 @@ communityRouter.patch('/', requireAdmin, async (req, res) => {
 const DEFAULT_POSITIONS = ['교역자', '교사', '임원', '리더', '청년', '학생', '어린이', '새가족'];
 
 /** The community's 역할 list. */
-export function positionsOf(c) {
+function positionsOf(c) {
   try {
     const list = JSON.parse(c.positions || 'null');
     if (Array.isArray(list)) return list;
@@ -406,7 +406,7 @@ const NAME_LISTS = {
 };
 
 /** The community's 단 or 태그 list. */
-export function namesOf(c, kind) {
+function namesOf(c, kind) {
   try {
     const list = JSON.parse(c[NAME_LISTS[kind].column] || '[]');
     if (Array.isArray(list)) return list.filter((n) => typeof n === 'string');

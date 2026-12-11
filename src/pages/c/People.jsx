@@ -16,7 +16,7 @@ const NEW_FAMILY = '새가족';
  */
 /** 구성원 is for admins and 셀 리더; others opening its address see a note instead. */
 export default function People() {
-  const { me, cellLabel } = useCommunity();
+  const { me } = useCommunity();
   if (me.can.people.view) return <PeopleTable />;
   return (
     <div className="page">

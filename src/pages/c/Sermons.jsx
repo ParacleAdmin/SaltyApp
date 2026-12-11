@@ -6,7 +6,7 @@ import { Button, Empty, ErrorBox, Field, Loading, Modal, PageHeader, Segmented, 
 import { ShareTabs } from './Board.jsx';
 
 /** The YouTube video id of a watch, youtu.be, live, shorts or embed link; null for anything else. */
-export function youtubeId(url) {
+function youtubeId(url) {
   try {
     const u = new URL(url);
     const host = u.hostname.replace(/^(www|m)[.]/, '');
