@@ -240,6 +240,31 @@ orgRouter.put('/org/layout', editOrg, async (req, res) => {
     else map[cell.id] = at ? (await own(req, 'org_units', at)).id : 0;
     access.layout.admin = Object.keys(map).length ? map : null;
   }
+  // under: { head, cells } sets which 셀 hang under a 관리자 셀; underCell: { cell, head } puts one 셀 under it (head null: away).
+  if (req.body.under !== undefined || req.body.underCell !== undefined) {
+    const map = { ...(access.layout.under || {}) };
+    if (req.body.under !== undefined) {
+      const head = await own(req, 'cells', req.body.under?.head);
+      if (!head.dual) fail(400, '관리자 셀 아래로만 둘 수 있어요.');
+      for (const [k, v] of Object.entries(map)) if (v === head.id) delete map[k];
+      for (const id of Array.isArray(req.body.under.cells) ? req.body.under.cells.slice(0, 500) : []) {
+        const c = await own(req, 'cells', id);
+        if (c.dual) fail(400, '관리자 셀은 셀 밑이 아니라, 관리자 셀을 끌어서 옮겨 주세요.');
+        map[c.id] = head.id;
+      }
+    } else {
+      const c = await own(req, 'cells', req.body.underCell?.cell);
+      if (c.dual) fail(400, '관리자 셀은 셀 밑이 아니라, 관리자 셀을 끌어서 옮겨 주세요.');
+      const to = req.body.underCell?.head;
+      if (to == null || to === '') delete map[c.id];
+      else {
+        const head = await own(req, 'cells', to);
+        if (!head.dual) fail(400, '관리자 셀 아래로만 둘 수 있어요.');
+        map[c.id] = head.id;
+      }
+    }
+    access.layout.under = Object.keys(map).length ? map : null;
+  }
   if (req.body.pos !== undefined) access.layout.pos = orgPositions(req.body.pos);
   await q.run('UPDATE communities SET access = ? WHERE id = ?', JSON.stringify(access), req.c.id);
   res.json(access.layout);

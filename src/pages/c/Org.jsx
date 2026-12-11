@@ -27,7 +27,7 @@ export default function Org() {
   const chartRef = useRef(null);
   const ready = !!(data && cells && members && teams && (groups || !groupLabel));
   const units = data?.units || [];
-  const layout = data?.layout || { cells: null, teams: null, pastors: null, pos: null, admin: null };
+  const layout = data?.layout || { cells: null, teams: null, pastors: null, pos: null, admin: null, under: null };
 
   /*
    * 묶음: each 칸 at the top with all under it, the 교구·셀 and the 사역팀 when they hang under no 칸.
@@ -76,6 +76,11 @@ export default function Org() {
   };
   const unitById = new Map(units.map((u) => [u.id, u]));
   const cellById = new Map((cells || []).map((c) => [c.id, c]));
+  // A 셀 the admin put under a 관리자 셀: drawn there, not among the 셀 of its 교구.
+  const headOf = (c) => {
+    const h = !c.dual ? layout.under?.[c.id] : null;
+    return h && cellById.get(h)?.dual ? h : null;
+  };
 
   /*
    * 끌어서 옮기기 (mouse and touch alike, by pointer events): a 칸 by its handle, a 교구 by its chip or
@@ -472,14 +477,15 @@ export default function Org() {
         className={`${dragCls(`c${c.id}`)} ${c.dual ? dragCls(`a${c.id}`) : ''}`}
       />
     ),
-    children: c.dual ? subAdmins(c) : [],
+    children: c.dual ? heldBy(c) : [],
   });
   // A 관리자 셀 dragged elsewhere: drawn there, on its own, and no longer above the 셀 of its 교구.
   const moved = (c) => c.dual && adminAt(c.id) !== undefined;
   const adminCells = (cells || []).filter(moved);
-  const cellsOf = (gid) => (cells || []).filter((c) => (gid === null ? !c.group_id : c.group_id === gid));
+  const freeCells = (cells || []).filter((c) => !headOf(c));
+  const cellsOf = (gid) => freeCells.filter((c) => (gid === null ? !c.group_id : c.group_id === gid));
   // The 셀 a 관리자 셀 stands over: those of its 교구 (with no 교구 level: all the others).
-  const scopeOf = (gid) => (groupLabel ? cellsOf(gid) : cells || []);
+  const scopeOf = (gid) => (groupLabel ? cellsOf(gid) : freeCells);
   // A 관리자 셀 the admin moved takes its 셀 along: they hang under it, wherever it stands.
   // (Not one that hangs under another 관리자 셀: that one is only a box under it.)
   const movedHead = (gid) => scopeOf(gid).find((c) => c.dual && moved(c) && adminAt(c.id) >= 0);
@@ -491,13 +497,15 @@ export default function Org() {
   };
   // 관리자 셀 the admin put under this 관리자 셀.
   const subAdmins = (c) => adminCells.filter((x) => adminAt(x.id) === -c.id).map(adminItem);
+  // Under a 관리자 셀: the 관리자 셀 and the 셀 put there.
+  const heldBy = (c) => [...subAdmins(c), ...(cells || []).filter((x) => headOf(x) === c.id).map(cellItem)];
   function adminItem(c) {
     const gid = groupLabel ? c.group_id || null : null;
     const own = movedHead(gid) === c;
     return {
       ...cellItem(c),
       key: `a${c.id}`,
-      children: [...subAdmins(c), ...(own ? [...scopeOf(gid).filter((x) => x !== c && !moved(x)).map(cellItem), ...(groupLabel && gid ? looseOf(gid) : [])] : [])],
+      children: [...heldBy(c), ...(own ? [...scopeOf(gid).filter((x) => x !== c && !moved(x)).map(cellItem), ...(groupLabel && gid ? looseOf(gid) : [])] : [])],
     };
   }
   /*
@@ -507,7 +515,7 @@ export default function Org() {
   const underAdminCell = (list, rest = []) => {
     const head = list.find((c) => c.dual && !moved(c));
     const items = [...list.filter((c) => c !== head && !moved(c)).map(cellItem), ...rest];
-    return head ? [{ ...cellItem(head), children: [...subAdmins(head), ...items] }] : items;
+    return head ? [{ ...cellItem(head), children: [...heldBy(head), ...items] }] : items;
   };
   const groupKids = (gid) => (movedHead(gid) ? [] : underAdminCell(cellsOf(gid), looseOf(gid)));
   // 교구·셀 not held by a 칸, under one box where the admin put them.
@@ -532,10 +540,10 @@ export default function Org() {
         ]
       : [];
     // 셀 outside any 교구 (or no 교구 level): a 관리자 셀 among them stands above the whole box.
-    const loose = movedHead(null) ? [] : (groupLabel ? cellsOf(null) : cells || []).filter((c) => !moved(c));
+    const loose = movedHead(null) ? [] : (groupLabel ? cellsOf(null) : freeCells).filter((c) => !moved(c));
     const head = loose.find((c) => c.dual);
     parts = head
-      ? [{ ...cellItem(head), children: [...subAdmins(head), ...parts, ...loose.filter((c) => c !== head).map(cellItem)] }]
+      ? [{ ...cellItem(head), children: [...heldBy(head), ...parts, ...loose.filter((c) => c !== head).map(cellItem)] }]
       : [...parts, ...loose.map(cellItem)];
     if (!parts.length) return [];
     return [
