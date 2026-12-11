@@ -212,7 +212,10 @@ export function CellModal({ cell, members, groups, cells, onClose, onSaved }) {
     };
   }, [base, cell.id]);
   // The 셀 and 관리자 셀 this one may sit over or under.
-  const plain = (cells || []).filter((c) => !c.dual && c.id !== cell.id && !c.archived);
+  // With a 교구 chosen above, only the 셀 of that 교구.
+  const plain = (cells || []).filter(
+    (c) => !c.dual && c.id !== cell.id && !c.archived && !(community.group_label && groupId && String(c.group_id || '') !== String(groupId)),
+  );
   const heads = (cells || []).filter((c) => c.dual && c.id !== cell.id && !c.archived);
   // The 셀원, with the 셀장 among them when they are in no 셀 yet.
   const [picked, setPicked] = useState(
@@ -287,7 +290,8 @@ export function CellModal({ cell, members, groups, cells, onClose, onSaved }) {
       if (under && !cell.archived) {
         const was = Object.keys(under.map).filter((k) => under.map[k] === id).map(Number);
         if (dual) {
-          const now = [...under.kids];
+          // Only the 셀 listed: those of another 교구 (when the 교구 was changed here) are let go.
+          const now = [...under.kids].filter((k) => plain.some((c) => c.id === k));
           if (was.length !== now.length || now.some((k) => !was.includes(k))) await api(`${base}/org/layout`, { method: 'PUT', body: { under: { head: id, cells: now } } });
         } else if (String(under.map[id] || '') !== String(under.head || '')) {
           await api(`${base}/org/layout`, { method: 'PUT', body: { underCell: { cell: id, head: under.head ? Number(under.head) : null } } });
@@ -373,7 +377,7 @@ export function CellModal({ cell, members, groups, cells, onClose, onSaved }) {
           </span>
         </label>
         {under && dual && plain.length > 0 && (
-          <Field label={`조직도에서 이 ${cellLabel} 아래에 둘 ${cellLabel} · ${under.kids.size}개`} hint={`고른 ${cellLabel}은 조직도에서 이 관리자 ${cellLabel} 밑에 그려져요. ${cellLabel}원이나 출석은 그대로예요.`}>
+          <Field label={`조직도에서 이 ${cellLabel} 아래에 둘 ${cellLabel} · ${plain.filter((c) => under.kids.has(c.id)).length}개`} hint={`고른 ${cellLabel}은 조직도에서 이 관리자 ${cellLabel} 밑에 그려져요. ${cellLabel}원이나 출석은 그대로예요.`}>
             <div className="pick-list">
               {plain.map((c) => (
                 <label key={c.id} className="pick-item">
