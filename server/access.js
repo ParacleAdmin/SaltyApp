@@ -192,6 +192,7 @@ export function accessOf(c) {
       pastors: unitId(raw?.layout?.pastors), // the 교역자 칸 (see settlePastorUnit)
       pos: orgPositions(raw?.layout?.pos),
       admin: adminPlaces(raw?.layout?.admin),
+      under: cellsUnder(raw?.layout?.under),
     },
   };
 }
@@ -205,6 +206,17 @@ export function adminPlaces(v) {
   if (!v || typeof v !== 'object' || Array.isArray(v)) return null;
   const out = {};
   for (const [k, at] of Object.entries(v).slice(0, 500)) if (/^\d{1,12}$/.test(k) && Number.isInteger(at) && at > -1e12) out[k] = at;
+  return Object.keys(out).length ? out : null;
+}
+
+/**
+ * The 셀 drawn under a 관리자 셀 in the 조직도: { cell id: 관리자 셀 id }. Only where they are drawn:
+ * the 셀 keeps its 교구 and its people.
+ */
+export function cellsUnder(v) {
+  if (!v || typeof v !== 'object' || Array.isArray(v)) return null;
+  const out = {};
+  for (const [k, head] of Object.entries(v).slice(0, 2000)) if (/^\d{1,12}$/.test(k) && Number.isInteger(head) && head > 0) out[k] = head;
   return Object.keys(out).length ? out : null;
 }
 

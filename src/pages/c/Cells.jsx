@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Archive, ArchiveRestore, ArrowDown, ArrowUp, LayoutGrid, MapPin, Plus, Search, Users, X } from 'lucide-react';
 import { useCommunity } from '../../components/CommunityLayout.jsx';
 import JoinRequests from '../../components/JoinRequests.jsx';
@@ -193,6 +193,27 @@ export function CellModal({ cell, members, groups, cells, onClose, onSaved }) {
   const [groupId, setGroupId] = useState(cell.group_id || '');
   const [joinOpen, setJoinOpen] = useState(cell.join_open !== 0);
   const [dual, setDual] = useState(!!cell.dual);
+  // 조직도: which 셀 hang under a 관리자 셀 (a 관리자 셀 picks its 셀; any other 셀 picks its 관리자 셀).
+  const [under, setUnder] = useState(null); // { map: the saved links, kids: Set of 셀 ids, head: id or '' }
+  useEffect(() => {
+    if (!cell.id) {
+      setUnder({ map: {}, kids: new Set(), head: '' });
+      return;
+    }
+    let live = true;
+    api(`${base}/org`)
+      .then((d) => {
+        const map = d.layout?.under || {};
+        if (live) setUnder({ map, kids: new Set(Object.keys(map).filter((k) => map[k] === cell.id).map(Number)), head: map[cell.id] || '' });
+      })
+      .catch(() => {});
+    return () => {
+      live = false;
+    };
+  }, [base, cell.id]);
+  // The 셀 and 관리자 셀 this one may sit over or under.
+  const plain = (cells || []).filter((c) => !c.dual && c.id !== cell.id && !c.archived);
+  const heads = (cells || []).filter((c) => c.dual && c.id !== cell.id && !c.archived);
   // The 셀원, with the 셀장 among them when they are in no 셀 yet.
   const [picked, setPicked] = useState(
     () => new Set(members.filter((m) => (cell.id && m.cell_id === cell.id) || (m.id === cell.leader_member_id && !m.cell_id)).map((m) => m.id)),
@@ -263,6 +284,15 @@ export function CellModal({ cell, members, groups, cells, onClose, onSaved }) {
           ...(dual ? { titles: Object.fromEntries([...picked].map((id) => [id, (titles[id] || '').trim()])), order: ordered } : {}),
         },
       });
+      if (under && !cell.archived) {
+        const was = Object.keys(under.map).filter((k) => under.map[k] === id).map(Number);
+        if (dual) {
+          const now = [...under.kids];
+          if (was.length !== now.length || now.some((k) => !was.includes(k))) await api(`${base}/org/layout`, { method: 'PUT', body: { under: { head: id, cells: now } } });
+        } else if (String(under.map[id] || '') !== String(under.head || '')) {
+          await api(`${base}/org/layout`, { method: 'PUT', body: { underCell: { cell: id, head: under.head ? Number(under.head) : null } } });
+        }
+      }
       toast('저장했어요');
       onSaved();
       onClose();
@@ -342,6 +372,39 @@ export function CellModal({ cell, members, groups, cells, onClose, onSaved }) {
             </span>
           </span>
         </label>
+        {under && dual && plain.length > 0 && (
+          <Field label={`조직도에서 이 ${cellLabel} 아래에 둘 ${cellLabel} · ${under.kids.size}개`} hint={`고른 ${cellLabel}은 조직도에서 이 관리자 ${cellLabel} 밑에 그려져요. ${cellLabel}원이나 출석은 그대로예요.`}>
+            <div className="pick-list">
+              {plain.map((c) => (
+                <label key={c.id} className="pick-item">
+                  <input
+                    type="checkbox"
+                    checked={under.kids.has(c.id)}
+                    onChange={(e) => {
+                      const kids = new Set(under.kids);
+                      if (e.target.checked) kids.add(c.id);
+                      else kids.delete(c.id);
+                      setUnder({ ...under, kids });
+                    }}
+                  />
+                  <span className="grow">{c.name}</span>
+                </label>
+              ))}
+            </div>
+          </Field>
+        )}
+        {under && !dual && heads.length > 0 && (
+          <Field label="조직도에서 위에 둘 관리자 셀" hint={`고르면 조직도에서 이 ${cellLabel}이 그 관리자 ${cellLabel} 밑에 그려져요. 고르지 않으면 원래 자리에 그려져요.`}>
+            <select className="select" value={under.head} onChange={(e) => setUnder({ ...under, head: e.target.value })}>
+              <option value="">정하지 않음</option>
+              {heads.map((c) => (
+                <option key={c.id} value={c.id}>
+                  {c.name}
+                </option>
+              ))}
+            </select>
+          </Field>
+        )}
         {alsoHere.length > 0 && (
           <Field label={`함께 속한 사람 · ${alsoHere.length}명`} hint={`관리자 ${cellLabel}에 있으면서 이 ${cellLabel}에도 속한 사람이에요. ${cellLabel}장·부${cellLabel}장으로 정할 수 있어요. 출석은 관리자 ${cellLabel}에서 체크해요.`}>
             <div className="pick-list">
