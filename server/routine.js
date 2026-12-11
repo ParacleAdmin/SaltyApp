@@ -2,6 +2,7 @@ import { Router } from 'express';
 import { q } from './db.js';
 import { requireAdmin } from './access.js';
 import { fail, isDate, localDate, localStamp, required, str } from './util.js';
+import { talentToday } from './talent.js';
 
 /*
  * 루틴: what each person does regularly, and the days they checked it off. Everyone's own to change;
@@ -220,7 +221,10 @@ routineRouter.put('/routines/:id/check', async (req, res) => {
   if (date > today) fail(400, '아직 오지 않은 날은 체크할 수 없어요.');
   if (date < dayAdd(today, -BACK_DAYS)) fail(400, `${BACK_DAYS}일보다 오래된 날은 바꿀 수 없어요.`);
   if (req.body.done === false) await q.run('DELETE FROM routine_logs WHERE routine_id = ? AND date = ?', r.id, date);
-  else await q.run('INSERT INTO routine_logs (routine_id, date) VALUES (?, ?) ON CONFLICT DO NOTHING', r.id, date);
+  else {
+    await q.run('INSERT INTO routine_logs (routine_id, date) VALUES (?, ?) ON CONFLICT DO NOTHING', r.id, date);
+    if (date === today) await talentToday(req.c, req.user.id, 'routine'); // today only: not for filling in past days
+  }
   res.json({ ok: true });
 });
 
@@ -258,6 +262,7 @@ routineRouter.post('/routines/:id/timer/stop', async (req, res) => {
   const seconds = Math.min(MAX_SESSION_SECONDS, Math.max(0, Math.round((stampMs(stamp) - stampMs(s.started_at)) / 1000)));
   await q.run('UPDATE routine_sessions SET ended_at = ?, seconds = ? WHERE id = ?', stampPlus(s.started_at, seconds), seconds, s.id);
   await q.run('INSERT INTO routine_logs (routine_id, date) VALUES (?, ?) ON CONFLICT DO NOTHING', r.id, s.date); // a measured run counts as done
+  if (s.date === localDate()) await talentToday(req.c, req.user.id, 'routine');
   res.json({ seconds });
 });
 

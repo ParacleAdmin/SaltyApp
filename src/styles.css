@@ -5581,3 +5581,112 @@ a.board-row:hover {
   width: fit-content;
   margin: 2px 0 0;
 }
+
+/* ---------- 달란트 ---------- */
+.talent-balance {
+  background: linear-gradient(135deg, #f59f00, #f7b733);
+  color: #fff;
+  border: none;
+}
+.talent-balance .label-sm {
+  color: rgba(255, 255, 255, 0.9);
+}
+.talent-amount {
+  margin: 6px 0 14px;
+  font-size: 34px;
+  font-weight: 800;
+  letter-spacing: -0.02em;
+}
+.talent-amount small {
+  font-size: 16px;
+  font-weight: 700;
+  opacity: 0.85;
+}
+.talent-list {
+  padding-top: 6px;
+  padding-bottom: 6px;
+}
+.talent-day {
+  margin: 12px 0 4px;
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--text-3);
+}
+.talent-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 0;
+  border-bottom: 1px solid var(--line-2);
+}
+.talent-list > div:last-child .talent-row:last-child {
+  border-bottom: none;
+}
+.talent-ico {
+  display: flex;
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: center;
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  background: #fff4db;
+  color: #e8890c;
+}
+.talent-ico-send {
+  background: #fde8e8;
+  color: var(--danger);
+}
+.talent-ico-receive {
+  background: #e3ecff;
+  color: var(--primary);
+}
+.talent-ico-grant {
+  background: #dff5e8;
+  color: var(--success);
+}
+.talent-delta {
+  flex-shrink: 0;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+}
+.talent-delta.plus {
+  color: var(--primary);
+}
+.talent-delta.minus {
+  color: var(--text-2);
+}
+.talent-rule {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 0;
+}
+.talent-rule .input {
+  width: 84px;
+  flex-shrink: 0;
+  text-align: right;
+}
+.talent-pick,
+.talent-people {
+  display: flex;
+  flex-direction: column;
+  max-height: 260px;
+  overflow-y: auto;
+}
+.talent-people {
+  max-height: 420px;
+}
+.talent-pick-row,
+.talent-person {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 44px;
+  padding: 6px 4px;
+  border-bottom: 1px solid var(--line-2);
+  background: none;
+  text-align: left;
+  font: inherit;
+  cursor: pointer;
+}

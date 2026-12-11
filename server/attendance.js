@@ -4,6 +4,7 @@ import { requireAuth } from './auth.js';
 import { attendanceScope, canCheckMember, own, requireAdmin, requireStaff } from './access.js';
 import { addDays, fail, isDate, localDate, localStamp, randomToken, required, str, weekdayOf } from './util.js';
 import { makeDueServices, nextDate, repeatInput } from './repeats.js';
+import { talentAttendance } from './talent.js';
 
 // 출석 (예배만), 출석+셀 (예배와 셀 모임), 셀 모임만, 결석. 지각·온라인 are no longer picked, but old records keep them.
 const STATUSES = ['present', 'both', 'cell', 'absent'];
@@ -197,6 +198,7 @@ async function setStatus(req, s, memberId, status) {
       localStamp(),
     );
   }
+  await talentAttendance(req.c, m.id, s.id, status);
 }
 
 attendanceRouter.put('/services/:sid/attendance/:mid', requireStaff, async (req, res) => {
@@ -445,5 +447,6 @@ checkinRouter.post('/:token', async (req, res) => {
     req.user.id,
     localStamp(),
   );
+  await talentAttendance(await q.get('SELECT * FROM communities WHERE id = ?', c.id), ms.member_id, s.id, status);
   res.json({ status, already: false });
 });

@@ -4,6 +4,7 @@ import { q, tx } from './db.js';
 import { requireAuth } from './auth.js';
 import { accessOf, isPlain, MENUS, myAccess, orgTree, own, requireAdmin, requireCan, requireStaff } from './access.js';
 import { importOrgUnits, orgByMember, setMemberOrg } from './org.js';
+import { talentOf } from './talent.js';
 import { fail, int, josa, localStamp, randomCode, required, str } from './util.js';
 
 const KINDS = ['교육부', '중고등부', '청년부', '장년부', '찬양팀', '기타'];
@@ -237,7 +238,7 @@ communityRouter.get('/', async (req, res) => {
   );
   if (!req.isAdmin) delete counts.reports; // 문제 알림 are for admins
   if (!req.isAdmin && !req.isPastor) delete counts.prayers_pending; // 기도제목 승인 for 관리자·교역자
-  const c = { ...req.c, positions: positionsOf(req.c), auto_roles: autoRoles(req.c), tags: namesOf(req.c, 'tags') };
+  const c = { ...req.c, talent: talentOf(req.c), positions: positionsOf(req.c), auto_roles: autoRoles(req.c), tags: namesOf(req.c, 'tags') };
   // The 조직도 칸 in tree order: units (names) for 소속, org_units for pickers.
   c.org_units = (await orgTree(req.c.id)).map(({ id, name, depth, group_id }) => ({ id, name, depth, group_id: group_id ?? null }));
   c.units = c.org_units.map((u) => u.name);

@@ -1,6 +1,7 @@
 import { createContext, useContext, useEffect, useRef, useState } from 'react';
 import { Link, Navigate, NavLink, Outlet, useLocation, useNavigate, useParams } from 'react-router-dom';
 import {
+  Coins,
   Lock,
   Repeat,
   CalendarDays,
@@ -78,6 +79,8 @@ export function navItems(ctx) {
     { to: `${base}/sermons`, label: '나눔', icon: MessageCircle, group: 'main', also: ['board', 'prayers', 'qt'] },
     { to: `${base}/calendar`, label: '일정', icon: CalendarDays, group: 'main' },
     { to: `${base}/routine`, label: '루틴', icon: Repeat, group: 'main' },
+    // 달란트: called whatever the 관리자 named it (포인트, 씨앗 …).
+    { to: `${base}/talent`, label: ctx.community?.talent?.name || '달란트', icon: Coins, group: 'main' },
     // 명부 · 구성원 · 셀 관리 · 재정 follow 조직도 > 메뉴 권한.
     me.can.members.view && { to: `${base}/members`, label: '명부', icon: Users, group: 'manage' },
     me.can.cells.view && { to: `${base}/cells`, label: `${cellLabel} 관리`, icon: LayoutGrid, group: 'manage' },
