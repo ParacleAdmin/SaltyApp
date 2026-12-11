@@ -314,9 +314,9 @@ contentRouter.post('/reports', async (req, res) => {
     req.user.id,
   );
   if (recent.n >= 20) fail(429, '아직 확인하지 않은 알림이 많아요. 관리자가 확인한 뒤에 다시 보내 주세요.');
-  // Up to 4 pictures. One is kept as its address, several as a JSON list in the same column (no schema change).
+  // Up to 10 pictures. One is kept as its address, several as a JSON list in the same column (no schema change).
   const given = (Array.isArray(req.body.images) ? req.body.images : [req.body.image]).filter((u) => typeof u === 'string' && u);
-  if (given.length > 4) fail(400, '사진은 4장까지 보낼 수 있어요.');
+  if (given.length > 10) fail(400, '사진은 10장까지 보낼 수 있어요.');
   const saved = [];
   for (const u of given) saved.push(await saveImage(u));
   const image = saved.length > 1 ? JSON.stringify(saved) : saved[0] || null;
