@@ -5,7 +5,7 @@ import { api, imageToDataUrl, timeAgo, useApi } from '../lib.js';
 import { Badge, Button, ErrorBox, Field, Modal, confirmDialog, toast } from './ui.jsx';
 import { useCommunity } from './CommunityLayout.jsx';
 
-const MAX_IMAGES = 10;
+const MAX_IMAGES = 6;
 
 /**
  * 문제 알리기: anyone tells the community's admins what went wrong, with a screenshot if they like.
