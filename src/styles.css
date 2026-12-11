@@ -5729,3 +5729,104 @@ a.board-row:hover {
 .talent-balance .btn + .talent-note {
   margin-top: 10px;
 }
+
+/* 달란트 · QR 출석 시간: the settings on a line */
+.qrt {
+  margin: 4px 0 12px;
+  padding: 12px 12px 10px;
+  border-radius: 14px;
+  background: var(--surface-2);
+}
+.qrt-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 10px;
+}
+.qrt-time {
+  width: 120px;
+  min-height: 36px;
+  padding: 4px 8px;
+}
+.qrt-bar {
+  position: relative;
+  height: 30px;
+  border-radius: 8px;
+  overflow: hidden;
+  background: var(--line-2);
+}
+.qrt-seg {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  font-size: 12px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+.qrt-seg.ok,
+.qrt-dot.ok {
+  background: #bfead3;
+  color: #0b7a55;
+}
+.qrt-seg.late,
+.qrt-dot.late {
+  background: #ffe2a8;
+  color: #9a5b00;
+}
+.qrt-seg.out,
+.qrt-dot.out {
+  background: repeating-linear-gradient(135deg, #e6e8ee 0 5px, #f1f2f6 5px 10px);
+}
+.qrt-start {
+  position: absolute;
+  top: -2px;
+  bottom: -2px;
+  width: 3px;
+  margin-left: -1px;
+  background: var(--text);
+}
+.qrt-marks {
+  position: relative;
+  height: 40px;
+  margin-top: 4px;
+}
+.qrt-mark {
+  position: absolute;
+  top: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  transform: translateX(-50%);
+  font-size: 11px;
+  line-height: 1.25;
+  color: var(--text-3);
+  white-space: nowrap;
+}
+.qrt-mark b {
+  font-size: 12.5px;
+  color: var(--text-2);
+  font-variant-numeric: tabular-nums;
+}
+.qrt-mark.strong b {
+  color: var(--text);
+}
+.qrt-legend {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 12px;
+  margin: 2px 0 6px;
+  color: var(--text-2);
+}
+.qrt-dot {
+  display: inline-block;
+  width: 10px;
+  height: 10px;
+  margin-right: 4px;
+  border-radius: 3px;
+}
