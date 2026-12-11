@@ -79,15 +79,13 @@ function Bankbook({ base, name, cellLabel }) {
         <p className="talent-amount">
           {balance.toLocaleString()} <small>{name}</small>
         </p>
-        {settings.transfer ? (
+        {settings.transfer && (
           <>
             <Button icon={QrCode} variant="secondary" onClick={() => setShowQr(true)}>
               내 QR 보여주기
             </Button>
             <p className="talent-note">받을 때는 내 QR을 보여 주고, 줄 때는 상대의 QR을 휴대폰 카메라로 찍어요.</p>
           </>
-        ) : (
-          <p className="talent-note">지금은 서로 주고받을 수 없어요.</p>
         )}
       </div>
 
