@@ -487,8 +487,8 @@ export default function Org() {
   // The 셀 a 관리자 셀 stands over: those of its 교구 (with no 교구 level: all the others).
   const scopeOf = (gid) => (groupLabel ? cellsOf(gid) : freeCells);
   // A 관리자 셀 the admin moved takes its 셀 along: they hang under it, wherever it stands.
-  // (Not one that hangs under another 관리자 셀: that one is only a box under it.)
-  const movedHead = (gid) => scopeOf(gid).find((c) => c.dual && moved(c) && adminAt(c.id) >= 0);
+  // (Not one that hangs under another 관리자 셀, unless it has a 교구: then it is that 교구's head.)
+  const movedHead = (gid) => scopeOf(gid).find((c) => c.dual && moved(c) && (adminAt(c.id) >= 0 || (groupLabel && gid !== null)));
   // Under a 교구, after its 셀: those in the 교구 but in no 셀 of it.
   const inCell = new Set((cells || []).map((c) => c.id));
   const looseOf = (gid) => {
@@ -502,10 +502,18 @@ export default function Org() {
   function adminItem(c) {
     const gid = groupLabel ? c.group_id || null : null;
     const own = movedHead(gid) === c;
-    return {
+    const item = {
       ...cellItem(c),
       key: `a${c.id}`,
       children: [...heldBy(c), ...(own ? [...scopeOf(gid).filter((x) => x !== c && !moved(x)).map(cellItem), ...(groupLabel && gid ? looseOf(gid) : [])] : [])],
+    };
+    // A 관리자 셀 of a 교구 stands under that 교구's box, wherever it is put (a 교구 held by a 칸 is drawn there).
+    const g = own && gid && !linked.has(gid) ? groupById.get(gid) : null;
+    if (!g) return item;
+    return {
+      key: `a${c.id}`,
+      box: <AutoBox title={g.name} sub={`${cellLabel} ${allOf(g.id)}개`} grip={grip({ kind: 'admin', id: c.id, key: `a${c.id}` }, c.name)} className={dragCls(`a${c.id}`)} />,
+      children: [{ ...item, key: `ai${c.id}` }],
     };
   }
   /*
