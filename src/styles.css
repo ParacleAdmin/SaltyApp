@@ -3760,7 +3760,8 @@ a.list-item:hover {
   width: max-content;
   pointer-events: none;
 }
-.org-block .org-card {
+.org-block .org-card,
+.org-block .org-frame-title {
   pointer-events: auto;
 }
 .orgchart ul {
