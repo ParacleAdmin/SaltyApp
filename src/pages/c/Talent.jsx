@@ -267,6 +267,7 @@ function TalentAdmin({ base, name, cellLabel }) {
   const f = form || data.settings;
   const setRule = (k, v) => setForm({ ...f, rules: { ...f.rules, [k]: v } });
   const dropRule = (k) => setForm({ ...f, rules: Object.fromEntries(Object.entries(f.rules).filter(([x]) => x !== k)) });
+  const setQr = (k, v) => setForm({ ...f, qr: { ...f.qr, [k]: v } });
   const labelOf = (k) => data.labels[k].replace('셀', cellLabel);
   const added = Object.keys(data.labels).filter((k) => f.rules[k] !== undefined); // the ones turned on
   const suggested = Object.keys(data.labels).filter((k) => f.rules[k] === undefined);
@@ -275,7 +276,7 @@ function TalentAdmin({ base, name, cellLabel }) {
     setBusy(true);
     try {
       const rules = Object.fromEntries(Object.entries(f.rules).map(([k, v]) => [k, Number(v) || 1]));
-      await api(`${base}/talent/settings`, { method: 'PUT', body: { name: f.name, rules, transfer: f.transfer, fee: Number(f.fee) || 0 } });
+      await api(`${base}/talent/settings`, { method: 'PUT', body: { name: f.name, rules, transfer: f.transfer, fee: Number(f.fee) || 0, qr: f.qr } });
       toast('저장했어요');
       setForm(null);
       reload();
@@ -376,6 +377,40 @@ function TalentAdmin({ base, name, cellLabel }) {
             </select>
           </>
         )}
+        <p className="field-label mt-12">QR 출석 시간</p>
+        <p className="muted small mb-8">QR 출석은 예배 시간을 기준으로 받아요. 늦게 찍어도 출석으로 기록되고, 지급하는 {josa(f.name || name, '이/가')} 달라질 뿐이에요. 칸을 비워 두면 제한 없이 받아요. 예배 시간을 적지 않은 예배에는 적용되지 않아요.</p>
+        {[
+          ['before', '예배 시작 몇 분 전부터 받기', '제한 없음', '분 전'],
+          ['after', '예배 시작 몇 분 후까지 받기', '제한 없음', '분 후'],
+          ['grace', '정시로 보는 시간 (시작 후)', '10', '분까지'],
+        ].map(([k, label, ph, unit]) => (
+          <div key={k} className="talent-rule">
+            <span className="grow">{label}</span>
+            <input className="input" type="number" inputMode="numeric" min={0} value={f.qr[k] ?? ''} placeholder={ph} onChange={(e) => setQr(k, e.target.value)} aria-label={label} />
+            <span className="muted small">{unit}</span>
+          </div>
+        ))}
+        <div className={`talent-rule ${f.rules.qr === undefined ? 'off' : ''}`}>
+          <span className="grow">정시가 지나 찍으면 지급</span>
+          <input
+            className="input"
+            type="number"
+            inputMode="numeric"
+            min={0}
+            max={1000}
+            value={f.qr.late ?? ''}
+            placeholder="같게"
+            disabled={f.rules.qr === undefined}
+            onChange={(e) => setQr('late', e.target.value)}
+            aria-label="정시가 지나 찍으면 지급"
+          />
+          <span className="muted small">{f.name || name}</span>
+        </div>
+        <p className="muted small mb-8">
+          {f.rules.qr === undefined
+            ? `위에서 'QR로 직접 출석'을 추가하면 늦게 찍은 사람의 지급량을 따로 정할 수 있어요.`
+            : `정시에 찍으면 'QR로 직접 출석'에 정한 ${f.rules.qr}, 지나서 찍으면 여기에 적은 만큼 지급해요. 비우면 같게 지급해요.`}
+        </p>
         <Button className="mt-12" onClick={save} loading={busy} disabled={!form || !f.name.trim()}>
           저장
         </Button>
