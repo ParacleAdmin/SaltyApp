@@ -5834,3 +5834,24 @@ a.board-row:hover {
   margin-right: 4px;
   border-radius: 3px;
 }
+
+/* 역할 보기 (관리자): the bar shown while looking at the app as someone else */
+.viewas-bar {
+  position: sticky;
+  top: 0;
+  z-index: 30;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0 0 12px;
+  padding: 10px 14px;
+  border-radius: 12px;
+  background: #1f2937;
+  color: #fff;
+  font-size: 14px;
+}
+.viewas-bar .btn {
+  background: #fff;
+  color: #1f2937;
+  min-height: 32px;
+}

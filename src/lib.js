@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { viewAs } from './viewAs.js';
 
 export class ApiError extends Error {
   constructor(status, message) {
@@ -54,7 +55,7 @@ export const BASE_PATH = import.meta.env.BASE_URL.replace(/\/$/, '');
 export const appUrl = (path) => `${location.origin}${BASE_PATH}${path}`;
 
 async function send(path, method, body) {
-  const json = body !== undefined ? { 'Content-Type': 'application/json' } : {};
+  const json = { ...(body !== undefined ? { 'Content-Type': 'application/json' } : {}), ...(viewAs() ? { 'X-View-As': viewAs() } : {}) };
   const payload = body !== undefined ? JSON.stringify(body) : undefined;
   if (import.meta.env.MODE === 'supabase') {
     // The list of social logins is public: don't wait for the stored sign-in (which can hang, e.g. while another window refreshes it).

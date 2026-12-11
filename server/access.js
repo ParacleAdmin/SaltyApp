@@ -13,9 +13,22 @@ export async function loadCommunity(req, _res, next) {
   const cid = Number(req.params.cid);
   const c = await q.get('SELECT * FROM communities WHERE id = ?', cid);
   if (!c) fail(404, '공동체를 찾을 수 없어요.');
-  const mem = await q.get('SELECT * FROM memberships WHERE community_id = ? AND user_id = ?', cid, req.user.id);
+  let mem = await q.get('SELECT * FROM memberships WHERE community_id = ? AND user_id = ?', cid, req.user.id);
   if (!mem) fail(403, '이 공동체의 구성원이 아니에요.');
-  const myMember = mem.member_id ? await q.get('SELECT * FROM members WHERE id = ?', mem.member_id) : null;
+  let myMember = mem.member_id ? await q.get('SELECT * FROM members WHERE id = ?', mem.member_id) : null;
+  // 역할 보기: a 관리자 may look at the app as another member sees it (read only). The header names that member.
+  const asId = Number(req.headers?.['x-view-as']) || 0;
+  if (asId && mem.role === 'admin') {
+    const target = await q.get('SELECT * FROM members WHERE id = ? AND community_id = ? AND archived = 0', asId, cid);
+    if (target) {
+      if (req.method !== 'GET') fail(403, '역할 보기 중에는 볼 수만 있어요. 역할 보기를 끝내고 다시 해 주세요.');
+      const theirs = await q.get('SELECT * FROM memberships WHERE community_id = ? AND member_id = ?', cid, target.id);
+      req.viewAs = { id: target.id, name: target.name };
+      mem = { ...mem, role: theirs?.role || 'member', member_id: target.id };
+      myMember = target;
+    }
+  }
+  req.realAdmin = mem.role === 'admin' || !!req.viewAs;
   req.c = c;
   req.mem = mem;
   req.isAdmin = mem.role === 'admin';
