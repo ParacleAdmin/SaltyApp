@@ -154,9 +154,18 @@ attendanceRouter.get('/services/:sid', requireStaff, async (req, res) => {
     members,
     records,
     guests: await q.all('SELECT * FROM guests WHERE service_id = ? ORDER BY id', s.id),
+    myCellIds: await ledCellIds(req),
     ...editable(req, sc),
   });
 });
+
+/** The 셀 the caller leads (셀장, 부셀장), shown first. */
+async function ledCellIds(req) {
+  const me = req.myMember;
+  const ids = me ? (await q.all('SELECT id FROM cells WHERE community_id = ? AND leader_member_id = ? AND archived = 0', req.c.id, me.id)).map((r) => r.id) : [];
+  if (me?.deputy_cell_id != null && (me.deputy_cell_id === me.cell_id || me.deputy_cell_id === me.also_cell_id) && !ids.includes(me.deputy_cell_id)) ids.push(me.deputy_cell_id);
+  return ids;
+}
 
 /** Each member's 칸 (unit_id, null for none), for grouping. */
 const withUnits = (sc, members) => members.map((m) => ({ ...m, unit_id: sc.unitOf.get(m.id) ?? null }));
@@ -392,12 +401,7 @@ attendanceRouter.get('/attendance/sheet', requireStaff, async (req, res) => {
   const { from, to, members, services, recs, sc } = await loadRange(req, weeks);
   const matrix = {};
   for (const [k, v] of recs) matrix[k] = v;
-  // 내 셀: the 셀 the caller leads (셀장, 부셀장), shown first on the sheet.
-  const me = req.myMember;
-  const myCellIds = me
-    ? (await q.all('SELECT id FROM cells WHERE community_id = ? AND leader_member_id = ? AND archived = 0', req.c.id, me.id)).map((r) => r.id)
-    : [];
-  if (me?.deputy_cell_id != null && (me.deputy_cell_id === me.cell_id || me.deputy_cell_id === me.also_cell_id) && !myCellIds.includes(me.deputy_cell_id)) myCellIds.push(me.deputy_cell_id);
+  const myCellIds = await ledCellIds(req); // 내 셀: shown first on the sheet
   res.json({ from, to, members, services, matrix, myCellIds, ...editable(req, sc) });
 });
 

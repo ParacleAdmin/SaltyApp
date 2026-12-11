@@ -61,14 +61,18 @@ export default function ServiceCheck() {
 
   const groups = useMemo(() => {
     if (filter !== 'all' || !cells) return [{ key: 'flat', title: null, members: typeof filter === 'number' ? [...visible].sort((a, b) => roleRank(a) - roleRank(b)) : visible }];
+    const mineIds = new Set(data.myCellIds || []);
+    const cellGroup = (c) => ({ key: c.id, title: `${mineIds.has(c.id) ? '내 셀 · ' : ''}${cellTitle(c)}`, members: visible.filter((m) => inCell(m, c.id)).sort((a, b) => roleRank(a) - roleRank(b)) });
+    // 내 셀 (the ones I lead) first, then the 칸, then the other 셀.
     const out = [
+      ...orderedCells.filter((c) => mineIds.has(c.id)).map(cellGroup),
       ...units.map((u) => ({ key: `u${u.id}`, title: u.name, members: visible.filter((m) => m.unit_id === u.id) })),
-      ...orderedCells.map((c) => ({ key: c.id, title: cellTitle(c), members: visible.filter((m) => inCell(m, c.id)).sort((a, b) => roleRank(a) - roleRank(b)) })),
+      ...orderedCells.filter((c) => !mineIds.has(c.id)).map(cellGroup),
     ].filter((g) => g.members.length);
     const none = visible.filter((m) => m.unit_id == null && (m.cell_id == null || !cells.some((c) => c.id === m.cell_id)));
     if (none.length) out.push({ key: 'none', title: `${cellLabel} 미배정`, members: none });
     return out;
-  }, [cells, orderedCells, units, visible, filter, cellLabel]);
+  }, [cells, orderedCells, units, visible, filter, cellLabel, data]);
 
   if (loading && !data) return <Loading />;
   if (error && !data)
