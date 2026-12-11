@@ -5866,3 +5866,37 @@ a.board-row:hover {
   color: #1f2937;
   min-height: 32px;
 }
+
+/* 구성원 on a phone: the top (title, views, search) stays put and only the list scrolls. */
+@media (max-width: 899px) {
+  .people-page {
+    display: flex;
+    flex-direction: column;
+    height: calc(100dvh - 56px - var(--tabbar-h) - 36px - env(safe-area-inset-bottom));
+    padding-bottom: 0;
+    overflow: hidden;
+  }
+  .people-page .people-layout,
+  .people-page .people-main {
+    display: flex;
+    flex-direction: column;
+    flex: 1 1 auto;
+    min-height: 0;
+  }
+  .people-page .people-layout {
+    gap: 10px;
+  }
+  .people-page .people-nav,
+  .people-page .toolbar,
+  .people-page .people-main > .row {
+    flex: 0 0 auto;
+  }
+  .people-page .table-wrap {
+    flex: 1 1 auto;
+    min-height: 0;
+    max-height: none;
+    overflow-y: auto;
+    -webkit-overflow-scrolling: touch;
+    overscroll-behavior: contain;
+  }
+}

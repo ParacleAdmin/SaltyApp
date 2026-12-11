@@ -196,7 +196,7 @@ function PeopleTable() {
   );
 
   return (
-    <div className="page page-wide">
+    <div className="page page-wide people-page">
       <PageHeader title="구성원" sub={`공동체 사람들을 한눈에 보고 ${groupLabel ? `${groupLabel}·` : ''}${cellLabel}·소속·역할별로 묶어 봐요.`} />
       <div className="people-layout">
         <nav className="people-nav" aria-label="구성원 보기">
