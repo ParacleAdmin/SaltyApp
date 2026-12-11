@@ -337,7 +337,7 @@ function WeekCards({ routines, weekStart, onToggle }) {
   const now = today();
   return (
     <div className="routine-list">
-      {routines.map((r) => {
+      {[...routines].sort((a, b) => (a.time || '99:99').localeCompare(b.time || '99:99')).map((r) => {
         const week = Array.from({ length: 7 }, (_, i) => addDays(weekStart, i));
         const planned = week.filter((d) => r.days.includes(weekdayOf(d)) && d <= now);
         const doneCount = planned.filter((d) => r.done.includes(d)).length;
