@@ -389,8 +389,15 @@ img {
 }
 .grid-2 {
   display: grid;
-  grid-template-columns: 1fr 1fr;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
   gap: 0 12px;
+}
+/* A date or time box keeps to its column instead of its own wide minimum (a narrow phone). */
+input[type='date'].input,
+input[type='time'].input,
+input[type='datetime-local'].input {
+  min-width: 0;
+  width: 100%;
 }
 .search {
   position: relative;
@@ -756,6 +763,12 @@ img {
   font-size: 14px;
   color: var(--text-3);
   font-weight: 600;
+  /* big enough to tap with a finger */
+  display: inline-flex;
+  align-items: center;
+  min-height: 36px;
+  padding: 0 4px;
+  margin-right: -4px;
 }
 
 /* ---------- cards & lists ---------- */
@@ -5552,4 +5565,19 @@ a.board-row:hover {
 }
 .role-deputy {
   background: #dff5e8;
+}
+
+/* On a phone, a text box under 16px makes iPhone Safari zoom the page in when it is tapped. */
+@media (max-width: 899px), (pointer: coarse) {
+  input:not([type='checkbox']):not([type='radio']):not([type='range']),
+  select,
+  textarea {
+    font-size: 16px !important;
+  }
+}
+/* 출석 시트: the 셀장 / 부셀장 tag under the name, so a narrow name column does not cut the name. */
+.sheet .lc-n .role-tag {
+  display: block;
+  width: fit-content;
+  margin: 2px 0 0;
 }
