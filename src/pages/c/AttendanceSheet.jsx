@@ -181,7 +181,7 @@ export default function AttendanceSheet() {
           )
         }
       />
-      <div className="row between wrap gap-8 mb-12">
+      <div className="sheet-bar mb-12">
         <Segmented
           value={weeks}
           onChange={setWeeks}
@@ -200,17 +200,17 @@ export default function AttendanceSheet() {
             { value: 'color', label: '색' },
           ]}
         />
-        {view === 'color' && (
-          <div className="stat-chips">
-            {STATUS_ORDER.map((k) => [k, STATUS[k]]).map(([k, v]) => (
-              <span key={k} className="stat-chip">
-                <span className="dot" style={{ background: v.color }} />
-                {statusLabel(k, cellLabel)}
-              </span>
-            ))}
-          </div>
-        )}
       </div>
+      {view === 'color' && (
+        <div className="stat-chips mb-12">
+          {STATUS_ORDER.map((k) => [k, STATUS[k]]).map(([k, v]) => (
+            <span key={k} className="stat-chip">
+              <span className="dot" style={{ background: v.color }} />
+              {statusLabel(k, cellLabel)}
+            </span>
+          ))}
+        </div>
+      )}
       <ErrorBox error={error} onRetry={reload} />
       {!data ? (
         loading && <Loading />
@@ -298,9 +298,8 @@ export default function AttendanceSheet() {
                 <th className="lc lc-n">이름</th>
                 {data.services.map((s) => (
                   <th key={s.id} className="center" title={s.title}>
-                    {fmtShort(s.date)}
-                    <br />
-                    <span style={{ fontWeight: 500 }}>{s.title.slice(0, 4)}</span>
+                    <span className="svc-date">{fmtShort(s.date)}</span>
+                    <span className="svc-title">{s.title}</span>
                   </th>
                 ))}
                 <th className="center">출석</th>

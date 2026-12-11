@@ -2195,8 +2195,8 @@ a.list-item:hover {
   top: 46px;
 }
 /* a 예배's date on one line and its name under it, so neither is cut off */
-.sheet-check .svc-date,
-.sheet-check .svc-title {
+.sheet .svc-date,
+.sheet .svc-title {
   display: block;
   line-height: 1.25;
 }
@@ -2231,6 +2231,19 @@ a.list-item:hover {
 }
 .sheet-check tr.band td.sticky-col {
   background: #f6f8e9;
+}
+/* 색 보기: the columns are narrow, so the name wraps onto up to two lines under the date */
+.sheet:not(.sheet-check) .svc-title {
+  max-width: 52px;
+  font-size: 10.5px;
+  white-space: normal;
+  word-break: keep-all;
+  overflow-wrap: anywhere;
+  overflow: hidden;
+  text-overflow: clip;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
 }
 /* 출석 시트 on a phone: tighter columns so more 예배 fit before scrolling sideways. */
 @media (max-width: 639px) {
@@ -5977,5 +5990,28 @@ a.board-row:hover {
     overflow-y: auto;
     -webkit-overflow-scrolling: touch;
     overscroll-behavior: contain;
+  }
+}
+
+/* 출석 시트: 4주 · 8주 … and 체크박스 · 색 side by side on one line */
+.sheet-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+@media (max-width: 480px) {
+  .sheet-bar .segmented button {
+    padding: 6px 9px;
+    font-size: 13px;
+  }
+}
+@media (max-width: 380px) {
+  .sheet-bar {
+    gap: 4px;
+  }
+  .sheet-bar .segmented button {
+    padding: 5px 6px;
+    font-size: 12px;
   }
 }
