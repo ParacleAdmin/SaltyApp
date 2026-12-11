@@ -2460,7 +2460,7 @@ a.list-item:hover {
   justify-content: center;
   margin-bottom: 12px;
 }
-/* 26년 12월 on a phone, 2026년 12월 elsewhere */
+/* the week's dates are shortened on a phone (12/6 – 12/12) */
 .cal-short {
   display: none;
 }
@@ -2491,6 +2491,23 @@ a.list-item:hover {
   }
   .cal-short {
     display: inline;
+  }
+}
+@media (max-width: 380px) {
+  .cal-head {
+    gap: 4px;
+  }
+  .cal-head .segmented button {
+    padding: 6px 7px;
+    font-size: 12px;
+  }
+  .cal-head .btn-sm {
+    padding-left: 6px;
+    padding-right: 6px;
+    font-size: 12px;
+  }
+  .cal-head .icon-btn {
+    width: 28px;
   }
 }
 .cal-head h2 {
