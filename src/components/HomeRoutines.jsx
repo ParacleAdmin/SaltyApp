@@ -57,9 +57,10 @@ export default function HomeRoutines() {
               onTap={() => (isRunning ? stopTimer(base, r, running, reload) : toggle(r))}
               onLong={() => startTimer(base, r, running, reload)}
             >
-              <span className="routine-check">{done && <Check size={18} />}</span>
-              <strong>{r.name}</strong>
-              <small>
+              <strong>
+                {done && <Check size={13} strokeWidth={3} />} {r.name}
+              </strong>
+              <small className={isRunning || sec > 0 || r.time || r.streak > 0 ? '' : 'empty'}>
                 {isRunning ? (
                   <Elapsed key={running.id} seconds={running.seconds} />
                 ) : (
