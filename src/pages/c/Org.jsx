@@ -464,13 +464,25 @@ export default function Org() {
   // A 관리자 셀 dragged elsewhere: drawn there, on its own, and no longer above the 셀 of its 교구.
   const moved = (c) => c.dual && adminAt(c.id) !== undefined;
   const adminCells = (cells || []).filter(moved);
-  const adminItem = (c) => ({ ...cellItem(c), key: `a${c.id}` });
   const cellsOf = (gid) => (cells || []).filter((c) => (gid === null ? !c.group_id : c.group_id === gid));
+  // The 셀 a 관리자 셀 stands over: those of its 교구 (with no 교구 level: all the others).
+  const scopeOf = (gid) => (groupLabel ? cellsOf(gid) : cells || []);
+  // A 관리자 셀 the admin moved takes its 셀 along: they hang under it, wherever it stands.
+  const movedHead = (gid) => scopeOf(gid).find((c) => c.dual && moved(c));
   // Under a 교구, after its 셀: those in the 교구 but in no 셀 of it.
   const inCell = new Set((cells || []).map((c) => c.id));
   const looseOf = (gid) => {
     const list = (members || []).filter((m) => m.group_id === gid && !inCell.has(m.cell_id));
     return list.length ? [{ key: `go${gid}`, box: <LooseBox title={`${cellLabel} 미배정`} people={list} personDrag={personDrag} />, children: [] }] : [];
+  };
+  const adminItem = (c) => {
+    const gid = groupLabel ? c.group_id || null : null;
+    const own = movedHead(gid) === c;
+    return {
+      ...cellItem(c),
+      key: `a${c.id}`,
+      children: own ? [...scopeOf(gid).filter((x) => x !== c && !moved(x)).map(cellItem), ...(groupLabel && gid ? looseOf(gid) : [])] : [],
+    };
   };
   /*
    * 관리자 셀 (총무단): drawn above the rest of its 교구 (with no 교구: above every other 셀 of the box),
@@ -481,14 +493,14 @@ export default function Org() {
     const items = [...list.filter((c) => c !== head && !moved(c)).map(cellItem), ...rest];
     return head ? [{ ...cellItem(head), children: items }] : items;
   };
-  const groupKids = (gid) => underAdminCell(cellsOf(gid), looseOf(gid));
+  const groupKids = (gid) => (movedHead(gid) ? [] : underAdminCell(cellsOf(gid), looseOf(gid)));
   // 교구·셀 not held by a 칸, under one box where the admin put them.
   const restTitle = `${groupLabel ? `${groupLabel}·` : ''}${cellLabel}`;
   const restItems = () => {
     let parts = groupLabel
       ? [
           ...(groups || [])
-            .filter((g) => !linked.has(g.id))
+            .filter((g) => !linked.has(g.id) && !movedHead(g.id))
             .map((g) => ({
               key: `g${g.id}`,
               box: (
@@ -504,7 +516,7 @@ export default function Org() {
         ]
       : [];
     // 셀 outside any 교구 (or no 교구 level): a 관리자 셀 among them stands above the whole box.
-    const loose = (groupLabel ? cellsOf(null) : cells || []).filter((c) => !moved(c));
+    const loose = movedHead(null) ? [] : (groupLabel ? cellsOf(null) : cells || []).filter((c) => !moved(c));
     const head = loose.find((c) => c.dual);
     parts = head
       ? [{ ...cellItem(head), children: [...parts, ...loose.filter((c) => c !== head).map(cellItem)] }]
