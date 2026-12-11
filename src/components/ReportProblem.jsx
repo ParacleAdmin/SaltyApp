@@ -5,7 +5,7 @@ import { api, imageToDataUrl, timeAgo, useApi } from '../lib.js';
 import { Badge, Button, ErrorBox, Field, Modal, confirmDialog, toast } from './ui.jsx';
 import { useCommunity } from './CommunityLayout.jsx';
 
-const MAX_IMAGES = 4;
+const MAX_IMAGES = 10;
 
 /**
  * 문제 알리기: anyone tells the community's admins what went wrong, with a screenshot if they like.
@@ -26,7 +26,7 @@ export function ReportModal({ base, onClose }) {
     if (files.length > room) toast(`사진은 ${MAX_IMAGES}장까지예요.`, 'error');
     try {
       const added = [];
-      for (const f of files.slice(0, Math.max(room, 0))) added.push(await imageToDataUrl(f));
+      for (const f of files.slice(0, Math.max(room, 0))) added.push(await imageToDataUrl(f, 1200));
       setImages((cur) => [...cur, ...added]);
     } catch (err) {
       toast(err.message, 'error');
