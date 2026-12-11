@@ -79,11 +79,6 @@ export default function Routine() {
       <PageHeader
         title="루틴"
         sub="누르면 체크하고, 길게 누르면 시간 측정을 시작해요. 잰 시간은 일정(일)에 기록돼요."
-        actions={
-          <Button size="sm" icon={Plus} onClick={() => setEditing({})}>
-            루틴 추가
-          </Button>
-        }
       />
       <ErrorBox error={error} onRetry={reload} />
       {loading && !data && <Loading />}
@@ -193,6 +188,9 @@ export default function Routine() {
                   <IconButton icon={Trash2} label="삭제" onClick={() => remove(r)} />
                 </div>
               ))}
+              <Button variant="secondary" icon={Plus} block onClick={() => setEditing({})}>
+                루틴 추가
+              </Button>
             </div>
           )}
         </>
