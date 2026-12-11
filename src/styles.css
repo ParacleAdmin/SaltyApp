@@ -4267,6 +4267,13 @@ body.org-dragging {
   flex: 1;
   border-radius: 0;
   background: none;
+  /* the page itself must not pinch-zoom (it would shift everything); the viewer zooms the picture instead */
+  touch-action: pan-x;
+  overflow-y: hidden;
+}
+.img-viewer .slides-zoomed .slides-track {
+  overflow-x: hidden;
+  touch-action: none;
 }
 .img-viewer .slide img {
   max-height: 100vh;

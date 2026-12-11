@@ -416,8 +416,80 @@ function Slides({ images, start = 0, full = false, onOpen }) {
     window.addEventListener('keydown', key);
     return () => window.removeEventListener('keydown', key);
   });
+  const atRef = useRef(at);
+  atRef.current = at;
+  // The picture on show stays on show when the size changes (rotating the phone, pinching in): the track would otherwise keep its old scroll offset and land on another one.
+  useEffect(() => {
+    const el = ref.current;
+    if (!el || typeof ResizeObserver === 'undefined') return;
+    const ro = new ResizeObserver(() => {
+      if (el.clientWidth) el.scrollLeft = atRef.current * el.clientWidth;
+    });
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
+  // Full screen: pinch to zoom the picture, drag it while zoomed, double tap to zoom in and out.
+  const [zoom, setZoom] = useState({ s: 1, x: 0, y: 0 });
+  const zoomRef = useRef(zoom);
+  zoomRef.current = zoom;
+  const moved = useRef(false); // a pinch or drag just happened: the click after it is not a tap
+  useEffect(() => setZoom({ s: 1, x: 0, y: 0 }), [at]);
+  useEffect(() => {
+    const el = ref.current;
+    if (!full || !el) return;
+    let start = null;
+    let lastTap = 0;
+    const dist = (t) => Math.hypot(t[0].clientX - t[1].clientX, t[0].clientY - t[1].clientY);
+    const put = (z) => {
+      const s = Math.min(5, Math.max(1, z.s));
+      const lim = (s - 1) * 200; // how far it may be dragged
+      const next = s === 1 ? { s: 1, x: 0, y: 0 } : { s, x: Math.max(-lim * 2, Math.min(lim * 2, z.x)), y: Math.max(-lim * 3, Math.min(lim * 3, z.y)) };
+      zoomRef.current = next;
+      setZoom(next);
+    };
+    const onStart = (e) => {
+      moved.current = false;
+      if (e.touches.length === 2) start = { d: dist(e.touches), ...zoomRef.current, two: true };
+      else if (e.touches.length === 1) {
+        start = { px: e.touches[0].clientX, py: e.touches[0].clientY, ...zoomRef.current, two: false };
+        const now = Date.now();
+        if (now - lastTap < 280) {
+          put(zoomRef.current.s > 1 ? { s: 1, x: 0, y: 0 } : { s: 2.5, x: 0, y: 0 });
+          moved.current = true;
+        }
+        lastTap = now;
+      }
+    };
+    const onMove = (e) => {
+      if (!start) return;
+      if (e.touches.length === 2 && start.two) {
+        e.preventDefault();
+        moved.current = true;
+        put({ ...zoomRef.current, s: start.s * (dist(e.touches) / start.d) });
+      } else if (e.touches.length === 1 && !start.two && zoomRef.current.s > 1) {
+        e.preventDefault();
+        moved.current = true;
+        put({ s: zoomRef.current.s, x: start.x + e.touches[0].clientX - start.px, y: start.y + e.touches[0].clientY - start.py });
+      }
+    };
+    const onEnd = (e) => {
+      if (e.touches.length === 0) start = null;
+      else if (e.touches.length === 1) start = { px: e.touches[0].clientX, py: e.touches[0].clientY, ...zoomRef.current, two: false };
+    };
+    el.addEventListener('touchstart', onStart, { passive: true });
+    el.addEventListener('touchmove', onMove, { passive: false });
+    el.addEventListener('touchend', onEnd, { passive: true });
+    el.addEventListener('touchcancel', onEnd, { passive: true });
+    return () => {
+      el.removeEventListener('touchstart', onStart);
+      el.removeEventListener('touchmove', onMove);
+      el.removeEventListener('touchend', onEnd);
+      el.removeEventListener('touchcancel', onEnd);
+    };
+  }, [full]);
   const many = images.length > 1;
   const tap = (e) => {
+    if (full && (moved.current || zoomRef.current.s > 1)) return; // pinching or dragging a zoomed picture does not turn the page
     if (!many) {
       if (!full) (onOpen || setOpen)(0);
       return;
@@ -426,7 +498,7 @@ function Slides({ images, start = 0, full = false, onOpen }) {
     go(e.clientX < r.left + r.width / 2 ? at - 1 : at + 1);
   };
   return (
-    <div className={`slides ${full ? 'slides-full' : ''} ${many ? 'slides-many' : ''}`}>
+    <div className={`slides ${full ? 'slides-full' : ''} ${many ? 'slides-many' : ''} ${zoom.s > 1 ? 'slides-zoomed' : ''}`}>
       <div
         className="slides-track"
         ref={ref}
@@ -435,7 +507,13 @@ function Slides({ images, start = 0, full = false, onOpen }) {
       >
         {images.map((u, i) => (
           <div key={i} className="slide">
-            <img src={u} alt={`${i + 1}번째 이미지`} loading={i && !full ? 'lazy' : undefined} draggable={false} />
+            <img
+              src={u}
+              alt={`${i + 1}번째 이미지`}
+              loading={i && !full ? 'lazy' : undefined}
+              draggable={false}
+              style={full && i === at && zoom.s > 1 ? { transform: `translate(${zoom.x}px, ${zoom.y}px) scale(${zoom.s})` } : undefined}
+            />
           </div>
         ))}
       </div>
