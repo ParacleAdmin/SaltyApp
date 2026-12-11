@@ -1,11 +1,11 @@
 import { useEffect, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import QRCode from 'qrcode';
-import { ArrowDownLeft, ArrowUpRight, Coins, Gift, QrCode, Send, Settings2, Sparkles } from 'lucide-react';
+import { ArrowDownLeft, ArrowUpRight, Coins, Gift, Plus, QrCode, Send, Settings2, Sparkles, X } from 'lucide-react';
 import { useAuth } from '../../auth.jsx';
 import { useCommunity } from '../../components/CommunityLayout.jsx';
 import { api, appUrl, fmtDate, josa, useApi } from '../../lib.js';
-import { Avatar, Button, Empty, ErrorBox, Field, Loading, Modal, PageHeader, Segmented, toast } from '../../components/ui.jsx';
+import { Avatar, Button, Empty, ErrorBox, Field, IconButton, Loading, Modal, PageHeader, Segmented, toast } from '../../components/ui.jsx';
 
 /*
  * 달란트: my bankbook (balance, how I got each, sending to someone) and, for the 관리자, its name,
@@ -266,11 +266,15 @@ function TalentAdmin({ base, name, cellLabel }) {
   if (error && !data) return <ErrorBox error={error} onRetry={reload} />;
   const f = form || data.settings;
   const setRule = (k, v) => setForm({ ...f, rules: { ...f.rules, [k]: v } });
+  const dropRule = (k) => setForm({ ...f, rules: Object.fromEntries(Object.entries(f.rules).filter(([x]) => x !== k)) });
+  const labelOf = (k) => data.labels[k].replace('셀', cellLabel);
+  const added = Object.keys(data.labels).filter((k) => f.rules[k] !== undefined); // the ones turned on
+  const suggested = Object.keys(data.labels).filter((k) => f.rules[k] === undefined);
 
   const save = async () => {
     setBusy(true);
     try {
-      const rules = Object.fromEntries(Object.entries(f.rules).map(([k, v]) => [k, Number(v) || 0]));
+      const rules = Object.fromEntries(Object.entries(f.rules).map(([k, v]) => [k, Number(v) || 1]));
       await api(`${base}/talent/settings`, { method: 'PUT', body: { name: f.name, rules, transfer: f.transfer, fee: Number(f.fee) || 0 } });
       toast('저장했어요');
       setForm(null);
@@ -340,23 +344,37 @@ function TalentAdmin({ base, name, cellLabel }) {
         </div>
         <p className="muted small mb-8">예) 10%이면 100 {f.name || name}을 보낼 때 받는 사람은 90을 받아요. 0이면 수수료가 없어요.</p>
         <p className="field-label mt-8">이럴 때 지급해요</p>
-        <p className="muted small mb-8">0이면 지급하지 않아요. 출석은 체크를 풀면 다시 빠져요. 앱 계정이 연결된 사람만 받아요.</p>
-        {Object.entries(data.labels).map(([k, label]) => (
+        <p className="muted small mb-8">추가한 것만 지급하고, 이 목록과 사용자 화면에도 추가한 것만 보여요. 출석은 체크를 풀면 다시 빠져요. 앱 계정이 연결된 사람만 받아요.</p>
+        {added.length === 0 && <p className="muted small mb-8">아직 없어요. 아래 추천에서 골라 추가해 보세요.</p>}
+        {added.map((k) => (
           <div key={k} className="talent-rule">
-            <span className="grow">{label.replace('셀', cellLabel)}</span>
+            <span className="grow">{labelOf(k)}</span>
             <input
               className="input"
               type="number"
               inputMode="numeric"
-              min={0}
+              min={1}
               max={1000}
               value={f.rules[k]}
               onChange={(e) => setRule(k, e.target.value)}
-              aria-label={`${label} 지급량`}
+              aria-label={`${labelOf(k)} 지급량`}
             />
             <span className="muted small">{f.name || name}</span>
+            <IconButton icon={X} size={16} label={`${labelOf(k)} 빼기`} onClick={() => dropRule(k)} />
           </div>
         ))}
+        {suggested.length > 0 && (
+          <>
+            <p className="field-label mt-12">추천 · 앱에서 이런 활동에도 줄 수 있어요</p>
+            <div className="chips wrap mt-8">
+              {suggested.map((k) => (
+                <button key={k} type="button" className="chip chip-add" onClick={() => setRule(k, 1)}>
+                  <Plus size={13} /> {labelOf(k)}
+                </button>
+              ))}
+            </div>
+          </>
+        )}
         <Button className="mt-12" onClick={save} loading={busy} disabled={!form || !f.name.trim()}>
           저장
         </Button>

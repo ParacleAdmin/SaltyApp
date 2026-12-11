@@ -12,13 +12,21 @@ import { fail, josa, localDate, localStamp, str } from './util.js';
  */
 export const talentRouter = Router({ mergeParams: true });
 
-/** What can earn points, in the order the settings show them. ref keeps one award per thing. */
+/**
+ * What the app can give points for, in the order the settings suggest them. The 관리자 adds the
+ * ones they want (talentOf keeps only those with points); ref keeps one award per thing.
+ */
 export const TALENT_RULES = {
   attend: '예배 출석',
   cell: '셀 모임 출석',
+  qr: 'QR로 직접 출석 (예배마다)',
   qt: '묵상 나눔 쓰기 (하루 한 번)',
   prayer: '기도제목 쓰기 (하루 한 번)',
+  pray: '기도제목에 함께 기도했어요 (하루 한 번)',
   post: '나눔 글 쓰기 (하루 한 번)',
+  comment: '댓글 쓰기 (하루 한 번)',
+  amen: '나눔에 아멘 누르기 (하루 한 번)',
+  sermon: '설교 노트 쓰기 (하루 한 번)',
   routine: '루틴 체크 (하루 한 번)',
 };
 const DEFAULT_NAME = '달란트';
@@ -33,10 +41,11 @@ export function talentOf(c) {
     raw = null;
   }
   const name = typeof raw?.name === 'string' && raw.name.trim() ? raw.name.trim().slice(0, 10) : DEFAULT_NAME;
+  // Only the ones the 관리자 turned on (1 or more); a community that never saved starts with 예배 출석.
   const rules = {};
   for (const k of Object.keys(TALENT_RULES)) {
-    const n = Number(raw?.rules?.[k] ?? (k === 'attend' ? 1 : 0));
-    rules[k] = Number.isInteger(n) && n >= 0 && n <= 1000 ? n : 0;
+    const n = Number(raw ? raw.rules?.[k] : k === 'attend' ? 1 : 0);
+    if (Number.isInteger(n) && n >= 1 && n <= 1000) rules[k] = n;
   }
   // transfer: whether people may send to each other; fee: the percent kept out of what is sent.
   const fee = Number(raw?.fee);
@@ -196,8 +205,9 @@ talentRouter.put('/talent/settings', requireAdmin, async (req, res) => {
   if (!name) fail(400, '이름을 적어 주세요.');
   const rules = {};
   for (const k of Object.keys(TALENT_RULES)) {
-    const n = Number(req.body.rules?.[k] ?? 0);
-    if (!Number.isInteger(n) || n < 0 || n > 1000) fail(400, `${TALENT_RULES[k]}: 0부터 1000 사이의 정수를 적어 주세요.`);
+    if (req.body.rules?.[k] === undefined || req.body.rules[k] === null) continue; // not added
+    const n = Number(req.body.rules[k]);
+    if (!Number.isInteger(n) || n < 1 || n > 1000) fail(400, `${TALENT_RULES[k]}: 1부터 1000 사이의 정수를 적어 주세요.`);
     rules[k] = n;
   }
   const fee = Number(req.body.fee ?? 0);
