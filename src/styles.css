@@ -3838,7 +3838,28 @@ a.list-item:hover {
   background: rgba(37, 99, 235, 0.03);
 }
 .org-frame > ul {
-  padding-top: 20px;
+  padding-top: 8px;
+}
+.org-frame > ul::before {
+  display: none;
+}
+.org-frame-title {
+  display: flex;
+  align-items: baseline;
+  justify-content: center;
+  gap: 10px;
+  padding: 2px 8px 10px;
+}
+.org-frame-title h3 {
+  margin: 0;
+  font-size: 20px;
+  font-weight: 800;
+}
+.org-frame-title .org-grip {
+  position: static;
+  align-self: center;
+  width: 22px;
+  height: 22px;
 }
 .org-card {
   min-width: 130px;

@@ -150,7 +150,7 @@ export default function Org() {
     const sx = e.clientX;
     const sy = e.clientY;
     // Where on its box it was grabbed, from the middle of the box's top edge.
-    const cr = e.currentTarget.closest('.org-card')?.getBoundingClientRect();
+    const cr = e.currentTarget.closest('.org-card, .org-frame-title')?.getBoundingClientRect();
     const off = cr ? { x: sx - (cr.left + cr.width / 2), y: sy - cr.top } : { x: 0, y: 0 };
     let started = false;
     let target = null;
@@ -513,7 +513,7 @@ export default function Org() {
     return {
       key: `a${c.id}`,
       frame: true,
-      box: <AutoBox title={g.name} sub={`${cellLabel} ${allOf(g.id)}개`} grip={grip({ kind: 'admin', id: c.id, key: `a${c.id}` }, c.name)} className={dragCls(`a${c.id}`)} />,
+      box: <FrameTitle title={g.name} sub={`${cellLabel} ${allOf(g.id)}개`} grip={grip({ kind: 'admin', id: c.id, key: `a${c.id}` }, c.name)} className={dragCls(`a${c.id}`)} />,
       children: [{ ...item, key: `ai${c.id}` }],
     };
   }
@@ -541,7 +541,7 @@ export default function Org() {
               key: `g${g.id}`,
               frame: true,
               box: (
-                <AutoBox
+                <FrameTitle
                   title={g.name}
                   sub={`${cellLabel} ${allOf(g.id)}개`}
                   grip={grip({ kind: 'group', id: g.id, key: `g${g.id}` }, g.name)}
@@ -884,6 +884,17 @@ function Chart({ items }) {
         </li>
       ))}
     </ul>
+  );
+}
+
+/** A 교구's name as the title of the frame around it, not a box of its own. */
+function FrameTitle({ title, sub, grip, className = '' }) {
+  return (
+    <div className={`org-frame-title ${className}`}>
+      {grip}
+      <h3>{title}</h3>
+      {sub && <span className="muted small">{sub}</span>}
+    </div>
   );
 }
 
