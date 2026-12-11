@@ -13,8 +13,10 @@ const ATTENDED = new Set(['present', 'both', 'late', 'online']);
 /* Mounted under /api/c/:cid (community already loaded). */
 export const attendanceRouter = Router({ mergeParams: true });
 
-async function serviceWithCounts(cid, where = '', ...params) {
-  return await q.all(
+async function serviceWithCounts(cid, memberIds, where = '', ...params) {
+  // Counts cover only the people the caller may see (memberIds), or everyone when it is null.
+  const only = memberIds ? ` AND a.member_id IN (${memberIds.length ? memberIds.map(Number).join(',') : 'NULL'})` : '';
+  const rows = await q.all(
     `SELECT s.id, s.title, s.date, s.time, s.memo, s.checkin_open,
        COUNT(CASE WHEN a.status = 'present' THEN 1 END) AS present,
        COUNT(CASE WHEN a.status = 'both' THEN 1 END) AS "both",
@@ -23,19 +25,28 @@ async function serviceWithCounts(cid, where = '', ...params) {
        COUNT(CASE WHEN a.status = 'cell' THEN 1 END) AS cell,
        COUNT(CASE WHEN a.status = 'absent' THEN 1 END) AS absent,
        (SELECT COUNT(*) FROM guests g WHERE g.service_id = s.id) AS guests
-     FROM services s LEFT JOIN attendance a ON a.service_id = s.id
+     FROM services s LEFT JOIN attendance a ON a.service_id = s.id${only}
      WHERE s.community_id = ? ${where}
      GROUP BY s.id, s.title, s.date, s.time, s.memo, s.checkin_open
      ORDER BY s.date DESC, s.time DESC, s.id DESC`,
     cid,
     ...params,
   );
+  return rows.map((r) => ({ ...r, roster: memberIds ? memberIds.length : null }));
+}
+
+/** The members the caller may see, or null for all of them (관리자). */
+async function visibleMemberIds(req) {
+  const sc = await attendanceScope(req);
+  if (sc.myUnits === 'all') return null;
+  const all = await q.all('SELECT id, cell_id FROM members WHERE community_id = ? AND archived = 0', req.c.id);
+  return all.filter(sc.sees).map((m) => m.id);
 }
 
 attendanceRouter.get('/services', requireStaff, async (req, res) => {
   const limit = Math.min(Math.max(Math.trunc(Number(req.query.limit)) || 30, 1), 200);
   res.json(
-    await serviceWithCounts(req.c.id, `AND s.id IN (SELECT id FROM services WHERE community_id = ? ORDER BY date DESC, id DESC LIMIT ${limit})`, req.c.id),
+    await serviceWithCounts(req.c.id, await visibleMemberIds(req), `AND s.id IN (SELECT id FROM services WHERE community_id = ? ORDER BY date DESC, id DESC LIMIT ${limit})`, req.c.id),
   );
 });
 
@@ -85,7 +96,7 @@ attendanceRouter.post('/services', requireAdmin, async (req, res) => {
 
 /* ---------- 반복 예배 ---------- */
 
-attendanceRouter.get('/service-repeats', requireStaff, async (req, res) => {
+attendanceRouter.get('/service-repeats', requireAdmin, async (req, res) => {
   const rows = await q.all('SELECT * FROM service_repeats WHERE community_id = ? ORDER BY weekdays, time, id', req.c.id);
   res.json(rows.map((r) => ({ ...r, next_date: nextDate(r) })));
 });

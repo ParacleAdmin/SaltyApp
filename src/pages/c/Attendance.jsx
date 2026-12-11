@@ -38,7 +38,7 @@ function ServiceList() {
           </>
         }
       />
-      <Repeats onChanged={reload} />
+      {me.isAdmin && <Repeats onChanged={reload} />}
       <ErrorBox error={error} onRetry={reload} />
       {loading && !data ? (
         <Loading />
@@ -88,7 +88,7 @@ function ServiceList() {
                 <div>
                   <div className="kpi-label">명부</div>
                   <div className="kpi-value">
-                    {counts.members}
+                    {last.roster ?? counts.members}
                     <small>명</small>
                   </div>
                 </div>
@@ -200,7 +200,7 @@ function Repeats({ onChanged }) {
   return (
     <div className="card mb-12">
       <p className="card-title row gap-8">
-        <Repeat size={17} color="var(--primary)" /> 반복 예배
+        <Repeat size={17} color="var(--primary)" /> 반복 예배 <Badge tone="gray">관리자 전용</Badge>
       </p>
       <p className="muted small mt-4">고른 요일이 되면 그날 예배가 자동으로 생겨요.</p>
       <div className="mt-8">
