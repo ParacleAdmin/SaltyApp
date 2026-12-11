@@ -35,7 +35,7 @@ export default function Talent() {
 /** How a row came about, in words. */
 function rowLabel(t, labels, cellLabel) {
   if (t.kind === 'rule') return (labels[t.rule] || '활동').replace(/ \(하루 한 번\)$/, '').replace('셀', cellLabel);
-  if (t.kind === 'send') return `${t.other_name || '알 수 없음'}님에게 보냄`;
+  if (t.kind === 'send') return `${t.other_name || '알 수 없음'}님에게 보냄${Number(t.rule) > 0 ? ` (수수료 ${t.rule})` : ''}`;
   if (t.kind === 'receive') return `${t.other_name || '알 수 없음'}님에게서 받음`;
   return t.amount > 0 ? '관리자가 줌' : '관리자가 차감';
 }
@@ -74,9 +74,13 @@ function Bankbook({ base, name, cellLabel }) {
         <p className="talent-amount">
           {balance.toLocaleString()} <small>{name}</small>
         </p>
-        <Button icon={Send} variant="secondary" onClick={() => setSending(true)} disabled={balance <= 0 || !people.length}>
-          보내기
-        </Button>
+        {settings.transfer ? (
+          <Button icon={Send} variant="secondary" onClick={() => setSending(true)} disabled={balance <= 0 || !people.length}>
+            보내기
+          </Button>
+        ) : (
+          <p className="talent-note">지금은 서로 주고받을 수 없어요.</p>
+        )}
       </div>
 
       {on.length > 0 && (
@@ -122,10 +126,11 @@ function Bankbook({ base, name, cellLabel }) {
         </div>
       )}
 
-      {sending && (
+      {sending && settings.transfer && (
         <SendModal
           base={base}
           name={name}
+          fee={settings.fee}
           balance={balance}
           people={people}
           onClose={() => setSending(false)}
@@ -141,7 +146,7 @@ function Bankbook({ base, name, cellLabel }) {
 
 const personLabel = (p) => (p.cell_name ? `${p.name} · ${p.cell_name}` : p.name);
 
-function SendModal({ base, name, balance, people, onClose, onSent }) {
+function SendModal({ base, name, fee, balance, people, onClose, onSent }) {
   const [query, setQuery] = useState('');
   const [to, setTo] = useState(null);
   const [amount, setAmount] = useState('');
@@ -152,7 +157,9 @@ function SendModal({ base, name, balance, people, onClose, onSent }) {
     return qy ? people.filter((p) => personLabel(p).includes(qy)).slice(0, 30) : people.slice(0, 30);
   }, [people, query]);
   const n = Number(amount);
-  const ok = to && Number.isInteger(n) && n > 0 && n <= balance;
+  const kept = Math.ceil((n * fee) / 100); // the fee, rounded up
+  const got = n - kept;
+  const ok = to && Number.isInteger(n) && n > 0 && n <= balance && got >= 1;
 
   const send = async () => {
     setBusy(true);
@@ -202,6 +209,11 @@ function SendModal({ base, name, balance, people, onClose, onSent }) {
       <Field label={`보낼 ${name}`} hint={`보낼 수 있는 ${name}: ${balance.toLocaleString()}`} required>
         <input className="input" type="number" inputMode="numeric" min={1} max={balance} value={amount} onChange={(e) => setAmount(e.target.value)} />
       </Field>
+ {fee > 0 && n > 0 && (
+        <p className="talent-fee">
+          수수료 {fee}%({kept.toLocaleString()})를 빼고, 받는 사람은 <b>{Math.max(got, 0).toLocaleString()}</b> {josa(name, '을/를')} 받아요.
+        </p>
+      )}
       <Field label="메모">
         <input className="input" maxLength={60} placeholder="예) 생일 축하해요" value={memo} onChange={(e) => setMemo(e.target.value)} />
       </Field>
@@ -227,7 +239,7 @@ function TalentAdmin({ base, name, cellLabel }) {
     setBusy(true);
     try {
       const rules = Object.fromEntries(Object.entries(f.rules).map(([k, v]) => [k, Number(v) || 0]));
-      await api(`${base}/talent/settings`, { method: 'PUT', body: { name: f.name, rules } });
+      await api(`${base}/talent/settings`, { method: 'PUT', body: { name: f.name, rules, transfer: f.transfer, fee: Number(f.fee) || 0 } });
       toast('저장했어요');
       setForm(null);
       reload();
@@ -271,6 +283,30 @@ function TalentAdmin({ base, name, cellLabel }) {
         <Field label="이름" hint="메뉴와 이 화면에 이 이름으로 보여요. 예) 달란트, 포인트, 씨앗">
           <input className="input" maxLength={10} value={f.name} onChange={(e) => setForm({ ...f, name: e.target.value })} />
         </Field>
+        <p className="field-label mt-8">주고받기</p>
+        <label className="talent-switch">
+          <input type="checkbox" checked={f.transfer} onChange={(e) => setForm({ ...f, transfer: e.target.checked })} />
+          <span className="grow">
+            <b>사람들끼리 {josa(f.name || name, '을/를')} 주고받을 수 있어요</b>
+            <span className="muted small"> 끄면 보내기 버튼이 사라지고, 관리자만 줄 수 있어요.</span>
+          </span>
+        </label>
+        <div className={`talent-rule ${f.transfer ? '' : 'off'}`}>
+          <span className="grow">보낼 때 수수료</span>
+          <input
+            className="input"
+            type="number"
+            inputMode="numeric"
+            min={0}
+            max={100}
+            value={f.fee}
+            disabled={!f.transfer}
+            onChange={(e) => setForm({ ...f, fee: e.target.value })}
+            aria-label="수수료 퍼센트"
+          />
+          <span className="muted small">%</span>
+        </div>
+        <p className="muted small mb-8">예) 10%이면 100 {f.name || name}을 보낼 때 받는 사람은 90을 받아요. 0이면 수수료가 없어요.</p>
         <p className="field-label mt-8">이럴 때 지급해요</p>
         <p className="muted small mb-8">0이면 지급하지 않아요. 출석은 체크를 풀면 다시 빠져요. 앱 계정이 연결된 사람만 받아요.</p>
         {Object.entries(data.labels).map(([k, label]) => (
