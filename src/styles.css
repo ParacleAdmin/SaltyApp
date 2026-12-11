@@ -745,6 +745,22 @@ input[type='datetime-local'].input {
   gap: 8px;
   flex-wrap: wrap;
 }
+/* a small phone: the buttons shrink a little so a row of them still fits on one line */
+@media (max-width: 380px) {
+  .page-actions {
+    gap: 4px;
+  }
+  .page-actions .btn-sm {
+    padding-left: 8px;
+    padding-right: 8px;
+    font-size: 12.5px;
+    gap: 4px;
+  }
+  .page-actions .icon-btn {
+    width: 32px;
+    height: 32px;
+  }
+}
 .back-btn {
   margin-left: -8px;
 }
