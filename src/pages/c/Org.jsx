@@ -244,6 +244,10 @@ export default function Org() {
     }
   };
   const resetPos = async () => {
+    if (!layout.pos && !localPos) {
+      toast('끌어서 옮긴 자리가 없어요. 이미 자동으로 정렬돼 있어요');
+      return;
+    }
     if (
       !(await confirmDialog('조직도를 자동 정렬할까요?', { okText: '자동 정렬', detail: '끌어서 놓은 자리가 모두 지워지고, 묶음이 처음처럼 저절로 놓여요.' }))
     )
@@ -648,11 +652,9 @@ export default function Org() {
         actions={
           canEdit && (
             <>
-              {layout.pos && (
-                <Button size="sm" variant="secondary" onClick={resetPos}>
-                  자동 정렬
-                </Button>
-              )}
+              <Button size="sm" variant="secondary" onClick={resetPos}>
+                자동 정렬
+              </Button>
               <Button size="sm" icon={Plus} onClick={() => setEditing({ parent_id: null })}>
                 칸 만들기
               </Button>
