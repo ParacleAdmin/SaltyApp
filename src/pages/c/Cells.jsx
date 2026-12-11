@@ -217,6 +217,11 @@ export function CellModal({ cell, members, groups, cells, onClose, onSaved }) {
     (c) => !c.dual && c.id !== cell.id && !c.archived && !(community.group_label && groupId && String(c.group_id || '') !== String(groupId)),
   );
   const heads = (cells || []).filter((c) => c.dual && c.id !== cell.id && !c.archived);
+  // '1교구 · 총무단': the 교구 with the name, since 총무단 can be one in each 교구.
+  const headName = (c) => {
+    const g = community.group_label && c.group_id ? (groups || []).find((x) => x.id === c.group_id) : null;
+    return g ? `${g.name} · ${c.name}` : c.name;
+  };
   // The 셀원, with the 셀장 among them when they are in no 셀 yet.
   const [picked, setPicked] = useState(
     () => new Set(members.filter((m) => (cell.id && m.cell_id === cell.id) || (m.id === cell.leader_member_id && !m.cell_id)).map((m) => m.id)),
@@ -403,7 +408,7 @@ export function CellModal({ cell, members, groups, cells, onClose, onSaved }) {
               <option value="">정하지 않음</option>
               {heads.map((c) => (
                 <option key={c.id} value={c.id}>
-                  {c.name}
+                  {headName(c)}
                 </option>
               ))}
             </select>
