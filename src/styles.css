@@ -5690,3 +5690,30 @@ a.board-row:hover {
   font: inherit;
   cursor: pointer;
 }
+
+.talent-note {
+  font-size: 13px;
+  font-weight: 650;
+  opacity: 0.9;
+}
+.talent-fee {
+  margin: -4px 0 12px;
+  padding: 8px 10px;
+  border-radius: 10px;
+  background: var(--surface-2);
+  font-size: 13px;
+  color: var(--text-2);
+}
+.talent-switch {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 8px 0;
+  cursor: pointer;
+}
+.talent-switch input {
+  margin-top: 3px;
+}
+.talent-rule.off {
+  opacity: 0.5;
+}

@@ -24,7 +24,7 @@ export const TALENT_RULES = {
 const DEFAULT_NAME = '달란트';
 const MAX_AMOUNT = 100000;
 
-/** The community's 달란트 settings, checked and filled in: { name, rules: { attend: n, … } }. */
+/** The community's 달란트 settings, checked and filled in: { name, rules: { attend: n, … }, transfer, fee }. */
 export function talentOf(c) {
   let raw = null;
   try {
@@ -38,8 +38,13 @@ export function talentOf(c) {
     const n = Number(raw?.rules?.[k] ?? (k === 'attend' ? 1 : 0));
     rules[k] = Number.isInteger(n) && n >= 0 && n <= 1000 ? n : 0;
   }
-  return { name, rules };
+  // transfer: whether people may send to each other; fee: the percent kept out of what is sent.
+  const fee = Number(raw?.fee);
+  return { name, rules, transfer: raw?.transfer !== false, fee: Number.isInteger(fee) && fee >= 0 && fee <= 100 ? fee : 0 };
 }
+
+/** What the one sent to receives: the amount less the fee (rounded up in the fee's favour). */
+const afterFee = (amount, fee) => amount - Math.ceil((amount * fee) / 100);
 
 /** Gives a rule's points once per (person, rule, ref); does nothing when the rule is off. */
 export async function talentAward(c, userId, rule, ref) {
@@ -125,7 +130,8 @@ talentRouter.get('/talent', async (req, res) => {
 
 /** Sends some of mine to someone else in the community. */
 talentRouter.post('/talent/send', async (req, res) => {
-  const { name } = talentOf(req.c);
+  const { name, transfer, fee } = talentOf(req.c);
+  if (!transfer) fail(403, `지금은 ${josa(name, '을/를')} 서로 주고받을 수 없어요.`);
   const to = Number(req.body.to);
   const amount = amountOf(req.body.amount);
   if (amount < 0) fail(400, '보낼 개수를 적어 주세요.');
@@ -137,14 +143,18 @@ talentRouter.post('/talent/send', async (req, res) => {
   );
   if (!target) fail(404, '받을 사람을 찾을 수 없어요.');
   const memo = str(req.body.memo, 60);
+  const got = afterFee(amount, fee);
+  if (got < 1) fail(400, `수수료를 빼면 받는 ${josa(name, '이/가')} 없어요. 더 많이 보내 주세요.`);
   await tx(async () => {
     if ((await balanceOf(req.c.id, req.user.id)) < amount) fail(400, `${josa(name, '이/가')} 모자라요.`);
     const at = localStamp();
+    // The sender's row keeps the fee percent in `rule` (unused for sends) so the history can say what was kept.
     await q.run(
-      "INSERT INTO talent_tx (community_id, user_id, amount, kind, other_user_id, memo, created_at) VALUES (?, ?, ?, 'send', ?, ?, ?)",
+      "INSERT INTO talent_tx (community_id, user_id, amount, kind, rule, other_user_id, memo, created_at) VALUES (?, ?, ?, 'send', ?, ?, ?, ?)",
       req.c.id,
       req.user.id,
       -amount,
+      String(amount - got),
       target.id,
       memo,
       at,
@@ -153,13 +163,13 @@ talentRouter.post('/talent/send', async (req, res) => {
       "INSERT INTO talent_tx (community_id, user_id, amount, kind, other_user_id, memo, created_at) VALUES (?, ?, ?, 'receive', ?, ?, ?)",
       req.c.id,
       target.id,
-      amount,
+      got,
       req.user.id,
       memo,
       at,
     );
   });
-  res.json({ balance: await balanceOf(req.c.id, req.user.id) });
+  res.json({ balance: await balanceOf(req.c.id, req.user.id), received: got });
 });
 
 /* ---------- 관리자 ---------- */
@@ -183,7 +193,9 @@ talentRouter.put('/talent/settings', requireAdmin, async (req, res) => {
     if (!Number.isInteger(n) || n < 0 || n > 1000) fail(400, `${TALENT_RULES[k]}: 0부터 1000 사이의 정수를 적어 주세요.`);
     rules[k] = n;
   }
-  const talent = JSON.stringify({ name, rules });
+  const fee = Number(req.body.fee ?? 0);
+  if (!Number.isInteger(fee) || fee < 0 || fee > 100) fail(400, '수수료는 0부터 100 사이의 정수(%)로 적어 주세요.');
+  const talent = JSON.stringify({ name, rules, transfer: req.body.transfer !== false, fee });
   await q.run('UPDATE communities SET talent = ? WHERE id = ?', talent, req.c.id);
   res.json(talentOf({ talent }));
 });
