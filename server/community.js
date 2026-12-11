@@ -596,7 +596,7 @@ communityRouter.get('/members', async (req, res) => {
   const may = await myAccess(req);
   if (!may.members.view && !may.people.view && !may.org.view && !may.cells.view) fail(403, '볼 권한이 없어요.');
   const archived = req.isAdmin && req.query.archived === '1' ? 1 : 0;
-  const rows = (
+  const allRows = (
     await q.all(
       `SELECT m.*, c.name AS cell_name, c.group_id AS cell_group_id, g.name AS group_name,
               u.email AS login_email, u.login_provider
@@ -631,6 +631,12 @@ communityRouter.get('/members', async (req, res) => {
       pastor_title: pastors.has(m.id) ? mine.find((x) => x.unit_id === pastorUnit)?.title || null : null, // 직책 in the 교역자 칸 (담임목사 …)
     };
   };
+  // ?mine=1 (구성원, 셀 관리): leaders and 총무단 see only the people they look after (their 칸, 셀 and 교구) and themselves.
+  let rows = allRows;
+  if (onlyMine(req)) {
+    const sc = await attendanceScope(req);
+    rows = allRows.filter((m) => m.id === req.myMember?.id || sc.sees(m) || (m.also_cell_id != null && !sc.unitOf.has(m.id) && req.leaderCellIds.includes(m.also_cell_id)));
+  }
   // 메모 stays with those who may edit the 명부.
   // 로그인 방식 and its e-mail go to 관리자 and 교역자 only.
   const seeLogin = req.isAdmin || req.isPastor;
@@ -645,14 +651,8 @@ communityRouter.get('/members', async (req, res) => {
       })),
     );
   // Everyone else sees a limited directory; leaders also see contact info of their own cells.
-  // 구성원 (?mine=1): only the people they look after, their own 칸 and 셀 (총무단 · 셀장 · 부셀장), and themselves.
-  let shown = rows;
-  if (req.query.mine === '1') {
-    const sc = await attendanceScope(req);
-    shown = rows.filter((m) => m.id === req.myMember?.id || sc.sees(m) || (m.also_cell_id != null && !sc.unitOf.has(m.id) && req.leaderCellIds.includes(m.also_cell_id)));
-  }
   res.json(
-    shown.map((m) => {
+    rows.map((m) => {
       const mine = (m.cell_id != null && req.leaderCellIds.includes(m.cell_id)) || (m.also_cell_id != null && req.leaderCellIds.includes(m.also_cell_id));
       return {
         id: m.id,
@@ -1038,9 +1038,12 @@ communityRouter.delete('/members/:id', requireCan('members', 'edit'), async (req
 
 /* ---------- cells ---------- */
 
+/** ?mine=1 from a leader's page: only what they look after. 관리자 and 교역자 always see everything. */
+const onlyMine = (req) => req.query.mine === '1' && !req.isAdmin && !req.isPastor;
+
 communityRouter.get('/cells', async (req, res) => {
   const archived = req.query.archived === '1' ? 1 : 0;
-  res.json(
+  const cells = (
     await q.all(
       `SELECT c.*, l.name AS leader_name, g.name AS group_name,
          (SELECT COUNT(*) FROM members m WHERE m.cell_id = c.id AND m.archived = 0) AS member_count
@@ -1049,8 +1052,9 @@ communityRouter.get('/cells', async (req, res) => {
        WHERE c.community_id = ? AND c.archived = ? ORDER BY c.sort, c.id`,
       req.c.id,
       archived,
-    ),
+    )
   );
+  res.json(onlyMine(req) ? cells.filter((c) => req.leaderCellIds.includes(c.id)) : cells);
 });
 
 communityRouter.post('/cells', requireCan('cells', 'edit'), async (req, res) => {
@@ -1155,14 +1159,19 @@ communityRouter.delete('/cells/:id', requireCan('cells', 'edit'), async (req, re
 
 communityRouter.get('/groups', async (req, res) => {
   const archived = req.query.archived === '1' ? 1 : 0;
-  res.json(
+  const groups = (
     await q.all(
       `SELECT g.*, (SELECT COUNT(*) FROM cells c WHERE c.group_id = g.id AND c.archived = 0) AS cell_count
        FROM cell_groups g WHERE g.community_id = ? AND g.archived = ? ORDER BY g.sort, g.id`,
       req.c.id,
       archived,
-    ),
+    )
   );
+  if (!onlyMine(req)) return res.json(groups);
+  // Only the 교구 their 셀 are in.
+  const rows = await q.all('SELECT group_id FROM cells WHERE community_id = ? AND archived = 0 AND id IN (' + (req.leaderCellIds.map(Number).join(',') || 'NULL') + ')', req.c.id);
+  const ids = new Set(rows.map((r) => r.group_id));
+  res.json(groups.filter((g) => ids.has(g.id)));
 });
 
 communityRouter.post('/groups', requireCan('cells', 'edit'), async (req, res) => {

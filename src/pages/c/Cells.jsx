@@ -14,9 +14,9 @@ export default function Cells() {
   // 부셀장 names of a 셀
   const deputiesOf = (c) => (members || []).filter((m) => m.deputy_cell === c.id).map((m) => m.name);
   const [archived, setArchived] = useState(false);
-  const { data, error, loading, reload } = useApi(`${base}/cells${archived ? '?archived=1' : ''}`);
-  const { data: members, reload: reloadMembers } = useApi(`${base}/members`);
-  const { data: groups, reload: reloadGroups } = useApi(groupLabel ? `${base}/groups` : null);
+  const { data, error, loading, reload } = useApi(`${base}/cells?mine=1${archived ? '&archived=1' : ''}`);
+  const { data: members, reload: reloadMembers } = useApi(`${base}/members?mine=1`);
+  const { data: groups, reload: reloadGroups } = useApi(groupLabel ? `${base}/groups?mine=1` : null);
   const [editing, setEditing] = useState(null);
   const [editingGroup, setEditingGroup] = useState(null);
   // 일괄 지정: pick several 셀 and put them in one 교구 at once (null: not picking).
