@@ -377,7 +377,13 @@ attendanceRouter.get('/attendance/sheet', requireStaff, async (req, res) => {
   const { from, to, members, services, recs, sc } = await loadRange(req, weeks);
   const matrix = {};
   for (const [k, v] of recs) matrix[k] = v;
-  res.json({ from, to, members, services, matrix, ...editable(req, sc) });
+  // 내 셀: the 셀 the caller leads (셀장, 부셀장), shown first on the sheet.
+  const me = req.myMember;
+  const myCellIds = me
+    ? (await q.all('SELECT id FROM cells WHERE community_id = ? AND leader_member_id = ? AND archived = 0', req.c.id, me.id)).map((r) => r.id)
+    : [];
+  if (me?.deputy_cell_id != null && (me.deputy_cell_id === me.cell_id || me.deputy_cell_id === me.also_cell_id) && !myCellIds.includes(me.deputy_cell_id)) myCellIds.push(me.deputy_cell_id);
+  res.json({ from, to, members, services, matrix, myCellIds, ...editable(req, sc) });
 });
 
 /* ---------- QR check-in (mounted under /api/checkin) ---------- */
