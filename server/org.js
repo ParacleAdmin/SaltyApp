@@ -17,7 +17,7 @@ const viewOrg = requireCan('org', 'view');
 const editOrg = requireCan('org', 'edit');
 
 /** The 칸 with their people, in tree order. */
-export async function orgUnitsWithPeople(cid) {
+async function orgUnitsWithPeople(cid) {
   const units = await orgTree(cid);
   const people = await q.all(
     `SELECT om.unit_id, om.member_id, om.title, om.sort, m.name

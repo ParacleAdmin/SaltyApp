@@ -6,7 +6,7 @@ import { withOperator } from './operator.js';
 import { accountFields, birthDate, genderValue, normUsername, phoneNumber, usernameProblem } from './accounts.js';
 import { fail, required } from './util.js';
 
-export { loadUser, myCommunities };
+export { loadUser };
 
 /** Signed in, with sign-up finished (아이디 chosen). */
 export function requireAuth(req, _res, next) {

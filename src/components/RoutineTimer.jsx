@@ -9,7 +9,7 @@ import { Button, ErrorBox, IconButton, Loading, Modal, confirmDialog, toast } fr
 export const fmtSeconds = (sec) => (sec < 60 ? '1분 미만' : fmtDuration(Math.floor(sec / 60)));
 
 /** '05:07' or '1:05:07'. */
-export function fmtClock(sec) {
+function fmtClock(sec) {
   const s = Math.max(0, Math.floor(sec));
   const h = Math.floor(s / 3600);
   const m = Math.floor((s % 3600) / 60);

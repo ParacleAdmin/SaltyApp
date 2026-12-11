@@ -1,6 +1,6 @@
 import { useLayoutEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { BookOpen, Cake, ChevronLeft, ChevronRight, ClipboardCheck, HandHeart, MessageCircle, MessageSquareWarning, Hourglass, Pin, UserPlus } from 'lucide-react';
+import { BookOpen, Cake, ChevronLeft, ChevronRight, ClipboardCheck, HandHeart, MessageSquareWarning, Hourglass, Pin, UserPlus } from 'lucide-react';
 import { useCommunity } from '../../components/CommunityLayout.jsx';
 import JoinRequests from '../../components/JoinRequests.jsx';
 import { InstallCard } from '../../components/InstallApp.jsx';
@@ -182,7 +182,7 @@ function FitLine({ children, max = 19, min = 13, className = '', bold }) {
 }
 
 export default function Home() {
-  const { base, me, counts, community, cellLabel } = useCommunity();
+  const { base, me, counts, cellLabel } = useCommunity();
   const { data, error, loading, reload } = useApi(me.plain ? null : `${base}/home`); // 준회원: nothing to load
 
   if (loading && !data) return <Loading />;

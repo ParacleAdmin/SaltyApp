@@ -6,7 +6,7 @@ import { addDays, fail, isDate, localDate, localStamp, randomToken, required, st
 import { makeDueServices, nextDate, repeatInput } from './repeats.js';
 
 // 출석 (예배만), 출석+셀 (예배와 셀 모임), 셀 모임만, 결석. 지각·온라인 are no longer picked, but old records keep them.
-export const STATUSES = ['present', 'both', 'cell', 'absent'];
+const STATUSES = ['present', 'both', 'cell', 'absent'];
 const ATTENDED = new Set(['present', 'both', 'late', 'online']);
 
 /* Mounted under /api/c/:cid (community already loaded). */

@@ -119,9 +119,6 @@ img {
 .gap-12 {
   gap: 12px;
 }
-.gap-16 {
-  gap: 16px;
-}
 .mt-4 {
   margin-top: 4px;
 }
@@ -175,9 +172,6 @@ img {
 }
 .text-danger {
   color: var(--danger);
-}
-.text-success {
-  color: var(--success);
 }
 .hide-mobile {
   display: none;
@@ -1752,18 +1746,6 @@ a.list-item:hover {
 }
 
 /* ---------- home ---------- */
-.greet {
-  margin: 8px 0 18px;
-}
-.greet h1 {
-  font-size: 22px;
-  font-weight: 800;
-  letter-spacing: -0.02em;
-}
-.greet p {
-  color: var(--text-3);
-  margin-top: 2px;
-}
 .home-grid {
   display: grid;
   grid-template-columns: minmax(0, 1fr); /* a long one-line title must not stretch the column past the screen */
@@ -1812,55 +1794,6 @@ a.list-item:hover {
 }
 .qt-hero .label-sm {
   color: rgba(255, 255, 255, 0.85);
-}
-.quick-grid {
-  display: grid;
-  grid-template-columns: repeat(4, 1fr);
-  gap: 8px;
-}
-.quick {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 6px;
-  padding: 14px 4px;
-  background: var(--surface);
-  border-radius: 14px;
-  border: 1px solid var(--line-2);
-  font-size: 13px;
-  font-weight: 650;
-  color: var(--text-2);
-}
-.quick svg {
-  color: var(--primary);
-}
-.event-row {
-  display: flex;
-  gap: 12px;
-  align-items: center;
-  padding: 10px 0;
-  border-bottom: 1px solid var(--line-2);
-}
-.event-row:last-child {
-  border-bottom: none;
-}
-.date-pill {
-  width: 46px;
-  flex-shrink: 0;
-  text-align: center;
-  border-radius: 12px;
-  background: var(--surface-2);
-  padding: 6px 0;
-  line-height: 1.15;
-}
-.date-pill b {
-  display: block;
-  font-size: 17px;
-}
-.date-pill small {
-  font-size: 11px;
-  color: var(--text-3);
-  font-weight: 600;
 }
 
 /* ---------- attendance ---------- */
@@ -3072,10 +3005,6 @@ a.list-item:hover {
   border-radius: 12px;
   margin-top: 12px;
 }
-.more-grid {
-  display: grid;
-  gap: 12px;
-}
 .more-group h2 {
   font-size: 13px;
   font-weight: 700;
@@ -3896,16 +3825,6 @@ a.list-item:hover {
   color: var(--primary);
   font-weight: 600;
 }
-.org-tools {
-  display: flex;
-  justify-content: center;
-  gap: 2px;
-  margin-top: 6px;
-}
-.org-tools .icon-btn {
-  width: 28px;
-  height: 28px;
-}
 /* 조직도 끌어서 옮기기 */
 .org-card {
   position: relative;
@@ -3926,17 +3845,6 @@ a.list-item:hover {
 .org-grip:hover {
   background: var(--bg);
   color: var(--text);
-}
-.org-chip {
-  display: inline-flex;
-  align-items: center;
-  gap: 2px;
-  padding: 0 6px 0 2px;
-  border-radius: 999px;
-  background: var(--primary-weak);
-  color: var(--primary);
-  cursor: grab;
-  touch-action: none;
 }
 .org-card.dragging {
   opacity: 0.4;
@@ -4437,46 +4345,7 @@ body.org-dragging {
   margin: 4px 2px 6px;
 }
 
-/* 설교 영상: thumbnails with their date, a row that scrolls sideways on a phone */
-.thumb-row {
-  display: grid;
-  grid-auto-flow: column;
-  grid-auto-columns: minmax(200px, 1fr);
-  gap: 12px;
-  overflow-x: auto;
-  padding-bottom: 4px;
-  scroll-snap-type: x proximity;
-}
-@media (min-width: 640px) {
-  .thumb-row {
-    grid-auto-flow: row;
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-    grid-auto-columns: auto;
-    overflow: visible;
-  }
-}
-.thumb {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-  min-width: 0;
-  scroll-snap-align: start;
-}
-.thumb-img {
-  position: relative;
-  display: block;
-  aspect-ratio: 16 / 9;
-  border-radius: 12px;
-  overflow: hidden;
-  background: var(--line-2);
-  margin-bottom: 6px;
-}
-.thumb-img img {
-  width: 100%;
-  height: 100%;
-  object-fit: cover;
-  display: block;
-}
+/* 설교 영상: the play mark on a video's thumbnail */
 .thumb-play {
   position: absolute;
   right: 8px;
@@ -4489,16 +4358,6 @@ body.org-dragging {
   display: flex;
   align-items: center;
   justify-content: center;
-}
-.thumb b {
-  font-size: 14px;
-}
-.thumb small {
-  color: var(--text-3);
-  font-size: 12px;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
 }
 .week-nav {
   display: flex;
@@ -5419,15 +5278,6 @@ body.org-dragging {
 .time-select .select {
   flex: 1;
   min-width: 0;
-}
-.routine-row.compact {
-  padding: 10px 12px;
-  border-color: transparent;
-  border-left-color: var(--c);
-  background: var(--surface-2, #f6f7fb);
-}
-.routine-row.compact.done {
-  background: color-mix(in srgb, var(--c) 8%, #fff);
 }
 /* 홈 · 오늘의 루틴: one square per routine, tap to check */
 .routine-tiles {

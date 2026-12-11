@@ -5,7 +5,7 @@ import { useCommunity } from './CommunityLayout.jsx';
 import { api, eventWhen, fmtDuration, fromMinutes, toMinutes, useApi } from '../lib.js';
 import { Badge, Button, ErrorBox, Field, Modal, confirmDialog, toast } from './ui.jsx';
 
-export const EVENT_COLORS = ['#2b6cee', '#12a37f', '#e8890c', '#7c5cf0', '#e5484d', '#1798b5'];
+const EVENT_COLORS = ['#2b6cee', '#12a37f', '#e8890c', '#7c5cf0', '#e5484d', '#1798b5'];
 
 const VISIBILITY = [
   ['all', '공동체 전체'],
@@ -15,7 +15,7 @@ const VISIBILITY = [
 const LEGACY_LEADERS = ['leaders', '관리자 · 리더만']; // only shown for events that already have it
 
 /** Private events belong to their author; community events are edited by admins. */
-export function useCanEditEvent() {
+function useCanEditEvent() {
   const { user } = useAuth();
   const { me } = useCommunity();
   return (e) => (!e.id ? true : e.private ? e.created_by === user.id : me.isAdmin);

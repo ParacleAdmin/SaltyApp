@@ -64,7 +64,7 @@ function phoneText(v) {
 }
 
 /** One table (an array of rows, each an array of cells) → roster rows. */
-export function rowsOfTable(table) {
+function rowsOfTable(table) {
   const hi = table.slice(0, HEADER_ROWS).findIndex((r) => r.some((c) => HEADER_MAP.name.includes(norm(c))));
   const header = hi >= 0 ? table[hi].map(headerKey) : [];
   const col = Object.fromEntries(Object.entries(HEADER_MAP).map(([k, names]) => [k, header.findIndex((h) => names.includes(h))]));
@@ -91,7 +91,7 @@ export function rowsOfTable(table) {
 }
 
 /** '1교구(27년도)' → '1교구', '부부셀 출석부' → '부부셀': the sheet name as a 교구 name. */
-export function groupOfSheet(name) {
+function groupOfSheet(name) {
   const s = String(name ?? '')
     .replace(/\([^)]*\)/g, '')
     .replace(/(출석부|명단|명부)/g, '')
