@@ -69,7 +69,7 @@ async function routinesOf(req, userId) {
   const today = localDate();
   const from = isDate(req.query.from) ? req.query.from : dayAdd(today, -6);
   const to = isDate(req.query.to) ? req.query.to : today;
-  const rows = await q.all('SELECT * FROM routines WHERE community_id = ? AND user_id = ? AND archived = 0 ORDER BY sort, id', req.c.id, userId);
+  const rows = await q.all(`SELECT * FROM routines WHERE community_id = ? AND user_id = ? AND archived = 0 ORDER BY CASE WHEN time IS NULL OR time = '' THEN 1 ELSE 0 END, time, sort, id`, req.c.id, userId);
   const logs = rows.length
     ? await q.all(
         `SELECT l.routine_id, l.date FROM routine_logs l JOIN routines r ON r.id = l.routine_id
