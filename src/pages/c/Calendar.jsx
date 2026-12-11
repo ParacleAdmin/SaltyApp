@@ -164,12 +164,7 @@ export default function Calendar() {
       <>
       <div className="cal-head">
         <h2>
-          <span className="cal-long">
-            {first.getFullYear()}년 {first.getMonth() + 1}월
-          </span>
-          <span className="cal-short">
-            {String(first.getFullYear()).slice(2)}년 {first.getMonth() + 1}월
-          </span>
+          {first.getFullYear()}년 {first.getMonth() + 1}월
         </h2>
         {viewSwitch}
         <div className="row gap-4">
