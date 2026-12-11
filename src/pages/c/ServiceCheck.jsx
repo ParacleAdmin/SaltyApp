@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import QRCode from 'qrcode';
-import { Copy, HandHeart, Pencil, QrCode, RefreshCw, Trash2, UserPlus, X } from 'lucide-react';
+import { Copy, HandHeart, Pencil, QrCode, RefreshCw, Settings, Trash2, UserPlus, X } from 'lucide-react';
 import { useCommunity } from '../../components/CommunityLayout.jsx';
 import { api, appUrl, ATTENDED, copyText, fmtDate, STATUS, STATUS_ORDER, statusCounts, statusLabel, useApi } from '../../lib.js';
 import { Button, ErrorBox, FilterChips, IconButton, Loading, Modal, PageHeader, confirmDialog, toast } from '../../components/ui.jsx';
@@ -23,6 +23,7 @@ export default function ServiceCheck() {
   const [sheetOpen, setSheetOpen] = useState(false);
   const [qrOpen, setQrOpen] = useState(false);
   const [editOpen, setEditOpen] = useState(false);
+  const [moreOpen, setMoreOpen] = useState(false);
   const [guestName, setGuestName] = useState('');
 
   // 조직도 칸 (회장단, 총무단 …) with people in them: someone in a 칸 is checked there, not in their 셀.
@@ -192,8 +193,7 @@ export default function ServiceCheck() {
             <Button size="sm" variant="secondary" icon={Copy} onClick={copyReport}>
               보고 복사
             </Button>
-            {me.isAdmin && <IconButton icon={Pencil} label="예배 수정" onClick={() => setEditOpen(true)} />}
-            {me.isAdmin && <IconButton icon={Trash2} label="예배 삭제" onClick={remove} />}
+            {me.isAdmin && <IconButton icon={Settings} label="예배 설정" onClick={() => setMoreOpen(true)} />}
           </>
         }
       />
@@ -341,6 +341,32 @@ export default function ServiceCheck() {
       )}
       {prayerFor && <MemberPrayerModal member={prayerFor} onClose={() => setPrayerFor(null)} />}
       {qrOpen && <QrModal service={service} onClose={() => setQrOpen(false)} onChange={(s) => setData((d) => ({ ...d, service: s }))} />}
+      {moreOpen && (
+        <Modal title="예배 설정" small onClose={() => setMoreOpen(false)}>
+          <div style={{ display: "grid", gap: 8 }}>
+            <Button
+              variant="secondary"
+              icon={Pencil}
+              onClick={() => {
+                setMoreOpen(false);
+                setEditOpen(true);
+              }}
+            >
+              예배 수정
+            </Button>
+            <Button
+              variant="danger"
+              icon={Trash2}
+              onClick={() => {
+                setMoreOpen(false);
+                remove();
+              }}
+            >
+              예배 삭제
+            </Button>
+          </div>
+        </Modal>
+      )}
       {editOpen && <ServiceModal service={service} onClose={() => setEditOpen(false)} onSaved={(s) => setData((d) => ({ ...d, service: s }))} />}
     </div>
   );
