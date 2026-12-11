@@ -227,11 +227,13 @@ export default function Home() {
                 {data.qt.passage}
               </FitLine>
             )}
-            <div className="mt-12">
-              <span className="badge" style={{ background: 'rgba(255,255,255,0.2)', color: '#fff' }}>
-                {data.qt.done ? '✓ 묵상 완료' : '묵상하러 가기 →'}
-              </span>
-            </div>
+            {data.qt.done && (
+              <div className="mt-12">
+                <span className="badge" style={{ background: 'rgba(255,255,255,0.2)', color: '#fff' }}>
+                  ✓ 묵상 완료
+                </span>
+              </div>
+            )}
           </>
         ) : (
           <p className="mt-8" style={{ fontSize: 17, fontWeight: 700 }}>
