@@ -168,7 +168,7 @@ function PeopleTable() {
       {groupLabel && <td className={m.groupName ? '' : 'blank'}>{m.groupName || <span className="muted">-</span>}</td>}
       <td className={m.cellName ? '' : 'blank'}>{m.cellName || <span className="muted">-</span>}</td>
       <td className={m.units.length ? '' : 'blank'}>{m.units.join(', ') || <span className="muted">-</span>}</td>
-      <td className={m.teamNames.length ? '' : 'blank'}>
+      <td className={`pc-team ${m.teamNames.length ? '' : 'blank'}`}>
         {m.teamNames.length ? (
           <div className="row gap-4 wrap">
             {m.teamNames.map((n) => (
@@ -179,7 +179,7 @@ function PeopleTable() {
           <span className="muted">-</span>
         )}
       </td>
-      <td className={m.allTags.length ? '' : 'blank'}>
+      <td className={`pc-tags ${m.allTags.length ? '' : 'blank'}`}>
         {m.allTags.length ? (
           <div className="row gap-4 wrap">
             {m.allTags.map((n) => (
