@@ -36,9 +36,15 @@ async function joinOptions(c) {
   const groups = groupLabel ? await q.all('SELECT id, name FROM cell_groups WHERE community_id = ? AND archived = 0 ORDER BY sort, id', c.id) : [];
   if (pick === 'group') {
     out.groups = groups;
+    // A 관리자 셀 tied to no 교구 (회장단) is offered next to the 교구 even then.
+    out.cells = await q.all(
+      `SELECT c.id, c.name, c.group_id, c.dual, NULL AS leader_name FROM cells c
+       WHERE c.community_id = ? AND c.archived = 0 AND c.join_open = 1 AND c.dual = 1 AND c.group_id IS NULL ORDER BY c.sort, c.id`,
+      c.id,
+    );
   } else {
     const cells = await q.all(
-      `SELECT c.id, c.name, c.group_id, l.name AS leader_name
+      `SELECT c.id, c.name, c.group_id, c.dual, l.name AS leader_name
        FROM cells c LEFT JOIN members l ON l.id = c.leader_member_id
        WHERE c.community_id = ? AND c.archived = 0 AND c.join_open = 1 ORDER BY c.sort, c.id`,
       c.id,
@@ -68,7 +74,7 @@ function joinChoice(opts, body) {
   }
   const cellId = body.cell_id ? Number(body.cell_id) : null;
   const groupId = body.group_id ? Number(body.group_id) : null;
-  if (opts.pick === 'cell' && cellId) {
+  if (opts.pick !== 'none' && cellId) {
     const cell = opts.cells.find((x) => x.id === cellId);
     if (!cell) fail(400, `고른 ${opts.cellLabel}에는 지금 참여할 수 없어요. 다시 골라 주세요.`);
     return { groupId: cell.group_id, cellId };
