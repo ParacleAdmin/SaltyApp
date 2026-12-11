@@ -366,13 +366,14 @@ function TalentAdmin({ base, name, cellLabel }) {
         {suggested.length > 0 && (
           <>
             <p className="field-label mt-12">추천 · 앱에서 이런 활동에도 줄 수 있어요</p>
-            <div className="chips wrap mt-8">
+            <select className="input mt-8" value="" onChange={(e) => e.target.value && setRule(e.target.value, 1)} aria-label="지급 항목 추가">
+              <option value="">+ 항목 고르기 ({suggested.length}개)</option>
               {suggested.map((k) => (
-                <button key={k} type="button" className="chip chip-add" onClick={() => setRule(k, 1)}>
-                  <Plus size={13} /> {labelOf(k)}
-                </button>
+                <option key={k} value={k}>
+                  {labelOf(k)}
+                </option>
               ))}
-            </div>
+            </select>
           </>
         )}
         <Button className="mt-12" onClick={save} loading={busy} disabled={!form || !f.name.trim()}>
