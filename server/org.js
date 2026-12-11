@@ -226,8 +226,17 @@ orgRouter.put('/org/layout', editOrg, async (req, res) => {
     const cell = await own(req, 'cells', req.body.admin?.cell);
     if (!cell.dual) fail(400, '관리자 셀만 따로 옮길 수 있어요.');
     const at = req.body.admin?.at;
+    const under = req.body.admin?.under;
     const map = { ...(access.layout.admin || {}) };
-    if (at == null) delete map[cell.id];
+    if (under != null) {
+      // Under another 관리자 셀, kept as its negative id: never itself or one that hangs under it.
+      const head = await own(req, 'cells', under);
+      if (!head.dual) fail(400, '관리자 셀 밑으로만 넣을 수 있어요.');
+      for (let c = head.id, n = 0; c; c = -(map[c] < 0 ? map[c] : 0), n++) {
+        if (c === cell.id || n > 100) fail(400, '자기 아래에 있는 셀 밑으로는 옮길 수 없어요.');
+      }
+      map[cell.id] = -head.id;
+    } else if (at == null) delete map[cell.id];
     else map[cell.id] = at ? (await own(req, 'org_units', at)).id : 0;
     access.layout.admin = Object.keys(map).length ? map : null;
   }

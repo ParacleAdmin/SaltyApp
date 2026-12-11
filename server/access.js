@@ -198,13 +198,13 @@ export function accessOf(c) {
 
 /**
  * Where a 관리자 셀 the admin dragged stands in the 조직도: { cell id: 칸 id under which it hangs, or 0
- * standing on its own (where pos a<cell id> says) }. One not here is drawn above the 셀 of its 교구.
+ * standing on its own (where pos a<cell id> says), or minus the id of the 관리자 셀 it hangs under }. One not here is drawn above the 셀 of its 교구.
  * It is only where it is drawn: what it looks after stays its 교구.
  */
 export function adminPlaces(v) {
   if (!v || typeof v !== 'object' || Array.isArray(v)) return null;
   const out = {};
-  for (const [k, at] of Object.entries(v).slice(0, 500)) if (/^\d{1,12}$/.test(k) && Number.isInteger(at) && at >= 0) out[k] = at;
+  for (const [k, at] of Object.entries(v).slice(0, 500)) if (/^\d{1,12}$/.test(k) && Number.isInteger(at) && at > -1e12) out[k] = at;
   return Object.keys(out).length ? out : null;
 }
 
