@@ -31,7 +31,7 @@ export default function People() {
 function PeopleTable() {
   const { base, cellLabel, community } = useCommunity();
   const groupLabel = community.group_label;
-  const { data: members, error, loading, reload } = useApi(`${base}/members`);
+  const { data: members, error, loading, reload } = useApi(`${base}/members?mine=1`);
   const { data: cells } = useApi(`${base}/cells`);
   const { data: teams } = useApi(`${base}/teams`);
   const [view, setView] = useState('all');

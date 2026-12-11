@@ -2,7 +2,7 @@ import { Router } from 'express';
 import { autoRoles } from './roles.js';
 import { q, tx } from './db.js';
 import { requireAuth } from './auth.js';
-import { accessOf, isPlain, MENUS, myAccess, orgTree, own, requireAdmin, requireCan, requireStaff } from './access.js';
+import { accessOf, attendanceScope, isPlain, MENUS, myAccess, orgTree, own, requireAdmin, requireCan, requireStaff } from './access.js';
 import { importOrgUnits, orgByMember, setMemberOrg } from './org.js';
 import { talentOf } from './talent.js';
 import { fail, int, josa, localStamp, randomCode, required, str } from './util.js';
@@ -645,8 +645,14 @@ communityRouter.get('/members', async (req, res) => {
       })),
     );
   // Everyone else sees a limited directory; leaders also see contact info of their own cells.
+  // 구성원 (?mine=1): only the people they look after, their own 칸 and 셀 (총무단 · 셀장 · 부셀장), and themselves.
+  let shown = rows;
+  if (req.query.mine === '1') {
+    const sc = await attendanceScope(req);
+    shown = rows.filter((m) => m.id === req.myMember?.id || sc.sees(m) || (m.also_cell_id != null && !sc.unitOf.has(m.id) && req.leaderCellIds.includes(m.also_cell_id)));
+  }
   res.json(
-    rows.map((m) => {
+    shown.map((m) => {
       const mine = (m.cell_id != null && req.leaderCellIds.includes(m.cell_id)) || (m.also_cell_id != null && req.leaderCellIds.includes(m.also_cell_id));
       return {
         id: m.id,
