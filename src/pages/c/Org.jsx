@@ -576,7 +576,8 @@ export default function Org() {
   };
   const teamsItem = () => ({
     key: 'teams',
-    box: <AutoBox title="사역팀" sub={`${(teams || []).length}개 팀`} grip={grip({ kind: 'teams', key: 'teams' }, '사역팀')} className={dragCls('teams')} />,
+    frame: true,
+    box: <FrameTitle title="사역팀" sub={`${(teams || []).length}개 팀`} grip={grip({ kind: 'teams', key: 'teams' }, '사역팀')} className={dragCls('teams')} />,
     children: (teams || []).map((t) => ({
       key: `t${t.id}`,
       box: (
@@ -791,7 +792,8 @@ function measureBlocks(canvas) {
   const geo = {};
   for (const b of canvas.querySelectorAll('[data-block]')) {
     const br = b.getBoundingClientRect();
-    const cards = [...b.querySelectorAll('.org-card')].map((c) => {
+    // A 교구's or the 사역팀's frame counts as a box too (it comes first, so it is the top box of its 묶음).
+    const cards = [...b.querySelectorAll('.org-card, .org-frame')].map((c) => {
       const r = c.getBoundingClientRect();
       return { x: r.left - br.left, y: r.top - br.top, w: r.width, h: r.height };
     });
