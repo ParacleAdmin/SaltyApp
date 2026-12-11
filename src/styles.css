@@ -3502,9 +3502,20 @@ a.list-item:hover {
     display: flex;
     flex-wrap: wrap;
     align-items: center;
-    gap: 4px 10px;
+    gap: 0 10px;
     padding: 10px 12px;
     border-bottom: 1px solid var(--line-2);
+  }
+  /* The first line holds 이름 · 생년월일 · 교구 · 셀 · 소속; 사역팀 and 태그 always go to a second line (the ::after is the line break). */
+  .people-table tr:not(.group-row)::after {
+    content: '';
+    flex: 0 0 100%;
+    order: 1;
+  }
+  .people-table td.pc-team,
+  .people-table td.pc-tags {
+    order: 2;
+    margin-top: 6px;
   }
   .people-table td {
     display: block;
