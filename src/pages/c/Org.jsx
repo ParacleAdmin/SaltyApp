@@ -517,6 +517,8 @@ export default function Org() {
     const items = [...list.filter((c) => c !== head && !moved(c)).map(cellItem), ...rest];
     return head ? [{ ...cellItem(head), children: [...heldBy(head), ...items] }] : items;
   };
+  // How many 셀 a 교구 has in 셀 관리, wherever they are drawn.
+  const allOf = (gid) => (cells || []).filter((c) => c.group_id === gid).length;
   const groupKids = (gid) => (movedHead(gid) ? [] : underAdminCell(cellsOf(gid), looseOf(gid)));
   // 교구·셀 not held by a 칸, under one box where the admin put them.
   const restTitle = `${groupLabel ? `${groupLabel}·` : ''}${cellLabel}`;
@@ -524,13 +526,14 @@ export default function Org() {
     let parts = groupLabel
       ? [
           ...(groups || [])
-            .filter((g) => !linked.has(g.id) && !movedHead(g.id))
+            // A 교구 whose 셀 are all drawn elsewhere (under a 관리자 셀) would stand there empty: left out.
+            .filter((g) => !linked.has(g.id) && !movedHead(g.id) && !(allOf(g.id) > 0 && !groupKids(g.id).length))
             .map((g) => ({
               key: `g${g.id}`,
               box: (
                 <AutoBox
                   title={g.name}
-                  sub={`${cellLabel} ${cellsOf(g.id).length}개`}
+                  sub={`${cellLabel} ${allOf(g.id)}개`}
                   grip={grip({ kind: 'group', id: g.id, key: `g${g.id}` }, g.name)}
                   className={dragCls(`g${g.id}`)}
                 />
