@@ -1,7 +1,10 @@
-import { useMemo, useState } from 'react';
-import { ArrowDownLeft, ArrowUpRight, Coins, Gift, Send, Settings2, Sparkles } from 'lucide-react';
+import { useEffect, useState } from 'react';
+import { useSearchParams } from 'react-router-dom';
+import QRCode from 'qrcode';
+import { ArrowDownLeft, ArrowUpRight, Coins, Gift, QrCode, Send, Settings2, Sparkles } from 'lucide-react';
+import { useAuth } from '../../auth.jsx';
 import { useCommunity } from '../../components/CommunityLayout.jsx';
-import { api, fmtDate, josa, useApi } from '../../lib.js';
+import { api, appUrl, fmtDate, josa, useApi } from '../../lib.js';
 import { Avatar, Button, Empty, ErrorBox, Field, Loading, Modal, PageHeader, Segmented, toast } from '../../components/ui.jsx';
 
 /*
@@ -51,10 +54,12 @@ const RowIcon = ({ kind }) => {
 
 function Bankbook({ base, name, cellLabel }) {
   const { data, error, loading, reload } = useApi(`${base}/talent`);
-  const [sending, setSending] = useState(false);
+  const [showQr, setShowQr] = useState(false);
+  const [params, setParams] = useSearchParams();
+  const toId = Number(params.get('to')) || null; // someone's QR was scanned: send to them
   if (loading && !data) return <Loading />;
   if (error && !data) return <ErrorBox error={error} onRetry={reload} />;
-  const { balance, history, labels, settings, people } = data;
+  const { balance, history, labels, settings, me } = data;
   const on = Object.entries(settings.rules).filter(([, n]) => n > 0);
 
   // History by day, newest first.
@@ -75,9 +80,12 @@ function Bankbook({ base, name, cellLabel }) {
           {balance.toLocaleString()} <small>{name}</small>
         </p>
         {settings.transfer ? (
-          <Button icon={Send} variant="secondary" onClick={() => setSending(true)} disabled={balance <= 0 || !people.length}>
-            보내기
-          </Button>
+          <>
+            <Button icon={QrCode} variant="secondary" onClick={() => setShowQr(true)}>
+              내 QR 보여주기
+            </Button>
+            <p className="talent-note">받을 때는 내 QR을 보여 주고, 줄 때는 상대의 QR을 휴대폰 카메라로 찍어요.</p>
+          </>
         ) : (
           <p className="talent-note">지금은 서로 주고받을 수 없어요.</p>
         )}
@@ -126,16 +134,18 @@ function Bankbook({ base, name, cellLabel }) {
         </div>
       )}
 
-      {sending && settings.transfer && (
+      {showQr && settings.transfer && <MyQr base={base} name={name} me={me} onClose={() => setShowQr(false)} />}
+      {toId && settings.transfer && (
         <SendModal
           base={base}
           name={name}
           fee={settings.fee}
           balance={balance}
-          people={people}
-          onClose={() => setSending(false)}
+          toId={toId}
+          me={me}
+          onClose={() => setParams({}, { replace: true })}
           onSent={() => {
-            setSending(false);
+            setParams({}, { replace: true });
             reload();
           }}
         />
@@ -146,25 +156,41 @@ function Bankbook({ base, name, cellLabel }) {
 
 const personLabel = (p) => (p.cell_name ? `${p.name} · ${p.cell_name}` : p.name);
 
-function SendModal({ base, name, fee, balance, people, onClose, onSent }) {
-  const [query, setQuery] = useState('');
-  const [to, setTo] = useState(null);
+/** My QR: whoever scans it opens the send window for me. */
+function MyQr({ base, name, me, onClose }) {
+  const { user } = useAuth();
+  const [img, setImg] = useState(null);
+  const url = appUrl(`${base}/talent?to=${me}`);
+  useEffect(() => {
+    QRCode.toDataURL(url, { width: 640, margin: 1 }).then(setImg);
+  }, [url]);
+  return (
+    <Modal title={`내 QR · ${name} 받기`} onClose={onClose} small>
+      <div className="qr-wrap">
+        <p className="muted">상대가 휴대폰 카메라로 이 QR을 찍으면, 몇 {josa(name, '을/를')} 줄지 정해서 보내요.</p>
+        {img && <img src={img} alt={`${name} 받기 QR 코드`} />}
+        <p className="strong">{user.name}</p>
+      </div>
+    </Modal>
+  );
+}
+
+/** Opened by scanning someone's QR: who it goes to is fixed, only how many is chosen. */
+function SendModal({ base, name, fee, balance, toId, me, onClose, onSent }) {
+  const { data: to, error, loading } = useApi(toId === me ? null : `${base}/talent/person/${toId}`);
   const [amount, setAmount] = useState('');
   const [memo, setMemo] = useState('');
   const [busy, setBusy] = useState(false);
-  const found = useMemo(() => {
-    const qy = query.trim();
-    return qy ? people.filter((p) => personLabel(p).includes(qy)).slice(0, 30) : people.slice(0, 30);
-  }, [people, query]);
   const n = Number(amount);
   const kept = Math.ceil((n * fee) / 100); // the fee, rounded up
   const got = n - kept;
   const ok = to && Number.isInteger(n) && n > 0 && n <= balance && got >= 1;
+  const self = toId === me; // one's own QR
 
   const send = async () => {
     setBusy(true);
     try {
-      await api(`${base}/talent/send`, { method: 'POST', body: { to: to.id, amount: n, memo } });
+      await api(`${base}/talent/send`, { method: 'POST', body: { to: toId, amount: n, memo } });
       toast(`${to.name}님에게 ${n.toLocaleString()} ${josa(name, '을/를')} 보냈어요`);
       onSent();
     } catch (e) {
@@ -178,45 +204,53 @@ function SendModal({ base, name, fee, balance, people, onClose, onSent }) {
       title={`${name} 보내기`}
       onClose={onClose}
       footer={
-        <Button block onClick={send} disabled={!ok} loading={busy} icon={Send}>
-          {to && n > 0 ? `${to.name}님에게 ${n.toLocaleString()} 보내기` : '보내기'}
-        </Button>
+        error || loading || self ? null : (
+          <Button block onClick={send} disabled={!ok || self} loading={busy} icon={Send}>
+            {n > 0 ? `${to.name}님에게 ${n.toLocaleString()} 보내기` : '보내기'}
+          </Button>
+        )
       }
     >
-      <Field label="받는 사람" required>
-        {to ? (
-          <div className="row gap-8">
-            <Avatar name={to.name} size={32} />
-            <span className="grow strong">{personLabel(to)}</span>
-            <Button size="sm" variant="ghost" onClick={() => setTo(null)}>
-              바꾸기
-            </Button>
-          </div>
-        ) : (
-          <>
-            <input className="input" placeholder="이름이나 소속 검색" value={query} onChange={(e) => setQuery(e.target.value)} />
-            <div className="talent-pick mt-8">
-              {found.map((p) => (
-                <button key={p.id} type="button" className="talent-pick-row" onClick={() => setTo(p)}>
-                  <Avatar name={p.name} size={28} /> {personLabel(p)}
-                </button>
-              ))}
-              {!found.length && <p className="muted small">찾는 사람이 없어요.</p>}
+      {self ? (
+        <p className="muted">내 QR이에요. 다른 사람의 QR을 찍어 주세요.</p>
+      ) : loading ? (
+        <Loading />
+      ) : error ? (
+        <ErrorBox error={error} />
+      ) : (
+        <>
+          <div className="talent-to">
+            <Avatar name={to.name} size={44} />
+            <div>
+              <p className="strong">{to.name}님</p>
+              {to.cell_name && <p className="muted small">{to.cell_name}</p>}
             </div>
-          </>
-        )}
-      </Field>
-      <Field label={`보낼 ${name}`} hint={`보낼 수 있는 ${name}: ${balance.toLocaleString()}`} required>
-        <input className="input" type="number" inputMode="numeric" min={1} max={balance} value={amount} onChange={(e) => setAmount(e.target.value)} />
-      </Field>
- {fee > 0 && n > 0 && (
-        <p className="talent-fee">
-          수수료 {fee}%({kept.toLocaleString()})를 빼고, 받는 사람은 <b>{Math.max(got, 0).toLocaleString()}</b> {josa(name, '을/를')} 받아요.
-        </p>
+          </div>
+          <Field label={`보낼 ${name}`} hint={`내 ${name}: ${balance.toLocaleString()}`} required>
+            <input className="input" type="number" inputMode="numeric" min={1} max={balance} value={amount} onChange={(e) => setAmount(e.target.value)} autoFocus />
+          </Field>
+          <div className="chips wrap mb-12">
+            {[1, 5, 10, 50].filter((v) => v <= balance).map((v) => (
+              <button key={v} type="button" className="chip" onClick={() => setAmount(String(v))}>
+                {v}
+              </button>
+            ))}
+            {balance > 0 && (
+              <button type="button" className="chip" onClick={() => setAmount(String(balance))}>
+                모두
+              </button>
+            )}
+          </div>
+          {fee > 0 && n > 0 && (
+            <p className="talent-fee">
+              수수료 {fee}%({kept.toLocaleString()})를 빼고, 받는 사람은 <b>{Math.max(got, 0).toLocaleString()}</b> {josa(name, '을/를')} 받아요.
+            </p>
+          )}
+          <Field label="메모">
+            <input className="input" maxLength={60} placeholder="예) 생일 축하해요" value={memo} onChange={(e) => setMemo(e.target.value)} />
+          </Field>
+        </>
       )}
-      <Field label="메모">
-        <input className="input" maxLength={60} placeholder="예) 생일 축하해요" value={memo} onChange={(e) => setMemo(e.target.value)} />
-      </Field>
     </Modal>
   );
 }
