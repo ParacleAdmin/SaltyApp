@@ -5437,14 +5437,14 @@ body.org-dragging {
 .routine-tile small.empty {
   display: none;
 }
-/* 시간 측정 중: 연한 초록 */
+/* 시간 측정 중: 연한 빨강 */
 .routine-tile.running,
 .routine-tile.done.running {
-  --g: #34c27a;
-  background: #e6f8ee;
+  --g: #ef5b5b;
+  background: #fdeeee;
   border-color: var(--g);
-  box-shadow: 0 0 0 3px color-mix(in srgb, var(--g) 25%, transparent);
-  animation: routine-pulse-green 1.8s ease-in-out infinite;
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--g) 22%, transparent);
+  animation: routine-pulse-red 2.2s ease-in-out infinite;
 }
 .routine-tile.running strong,
 .routine-tile.done.running strong {
@@ -5452,11 +5452,11 @@ body.org-dragging {
 }
 .routine-tile.running small,
 .routine-tile.done.running small {
-  color: #1e8f57;
+  color: #d03e3e;
 }
-@keyframes routine-pulse-green {
+@keyframes routine-pulse-red {
   50% {
-    box-shadow: 0 0 0 6px color-mix(in srgb, #34c27a 10%, transparent);
+    box-shadow: 0 0 0 5px color-mix(in srgb, #ef5b5b 8%, transparent);
   }
 }
 .routine-tile.done {
