@@ -5729,15 +5729,3 @@ a.board-row:hover {
 .talent-balance .btn + .talent-note {
   margin-top: 10px;
 }
-
-.chip-add {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  min-height: 34px;
-  border: 1px dashed var(--primary);
-  background: var(--primary-weak);
-  color: var(--primary);
-  font-weight: 650;
-  cursor: pointer;
-}
