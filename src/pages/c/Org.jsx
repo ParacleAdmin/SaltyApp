@@ -885,6 +885,14 @@ function placeBlocks(geo, pos, width, room, extra = {}) {
   if (extra.legend) {
     const right = Math.max(...ks.map((k, i) => lefts[i] + geo[k].w));
     legend = { left: Math.round(right - extra.legend.w + ox), top: Math.round(Math.min(...ks.map((k) => at[k].y)) + oy) };
+    // Where it would cover a box (a narrow chart, on a phone), it goes above the chart instead.
+    const l = { l: legend.left - 8, t: legend.top, r: legend.left + extra.legend.w, b: legend.top + extra.legend.h + 8 };
+    const covers = ks.some((k) => cardsAt(geo[k], at[k]).some((c) => c.l + ox < l.r && c.r + ox > l.l && c.t + oy < l.b && c.b + oy > l.t));
+    if (covers) {
+      const down = extra.legend.h + 12;
+      ks.forEach((k, i) => (tops[i] += down));
+      legend.top = 0;
+    }
   }
   ks.forEach((k, i) => (out[k] = { left: Math.round(lefts[i] + ox), top: Math.round(tops[i] + oy) }));
   const bottom = Math.max(...ks.map((k, i) => tops[i] + geo[k].h)) - minT;
