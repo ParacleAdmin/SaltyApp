@@ -260,8 +260,11 @@ const asMin = (v) => (v === '' || v === null || v === undefined || !Number.isFin
  * The QR 출석 time settings drawn on a line: 정시 (full points), 늦음 (the late points) and the
  * time outside which it is not received, with real clock times for an example 예배 time.
  */
-function QrTimeline({ qr, point, name }) {
-  const [at, setAt] = useState('13:30'); // an example 예배 time
+function QrTimeline({ qr, point, name, services = [] }) {
+  const [pick, setPick] = useState(services[0] ? String(services[0].id) : 'custom'); // a 예배 from 출석, or a time typed in
+  const [typed, setTyped] = useState('13:30');
+  const svc = services.find((x) => String(x.id) === pick);
+  const at = svc ? svc.time : typed;
   const before = asMin(qr.before);
   const after = asMin(qr.after);
   const late = asMin(qr.late);
@@ -305,8 +308,18 @@ function QrTimeline({ qr, point, name }) {
   return (
     <div className="qrt">
       <div className="qrt-head">
-        <span className="muted small">예시로 보기 · 예배 시간</span>
-        <input className="input qrt-time" type="time" value={at} onChange={(e) => setAt(e.target.value)} aria-label="예시 예배 시간" />
+        <span className="muted small">{services.length ? '출석에 만든 예배로 보기' : '출석에 만든 예배가 없어서 예시로 보여요'}</span>
+        {services.length > 0 && (
+          <select className="input qrt-time" value={pick} onChange={(e) => setPick(e.target.value)} aria-label="예배 선택">
+            {services.map((x) => (
+              <option key={x.id} value={x.id}>
+                {x.date.slice(5).replace('-', '/')} {x.title} {x.time}
+              </option>
+            ))}
+            <option value="custom">직접 시간 입력</option>
+          </select>
+        )}
+        {!svc && <input className="input qrt-time" type="time" value={typed} onChange={(e) => setTyped(e.target.value)} aria-label="예시 예배 시간" />}
       </div>
       <div className="qrt-bar" aria-hidden="true">
         {before !== null && seg(lo, -before, 'out', '')}
@@ -463,7 +476,7 @@ function TalentAdmin({ base, name, cellLabel }) {
         )}
         <p className="field-label mt-12">QR 출석 시간</p>
         <p className="muted small mb-8">QR 출석은 예배 시간을 기준으로 받아요. 늦게 찍어도 출석으로 기록되고, 지급하는 {josa(f.name || name, '이/가')} 달라질 뿐이에요. 칸을 비워 두면 제한 없이 받아요. 예배 시간을 적지 않은 예배에는 적용되지 않아요.</p>
-        <QrTimeline qr={f.qr} point={f.rules.qr} name={f.name || name} />
+        <QrTimeline qr={f.qr} point={f.rules.qr} name={f.name || name} services={data.services} />
         {[
           ['before', '예배 시작 몇 분 전부터 받기', '제한 없음', '분 전'],
           ['after', '예배 시작 몇 분 후까지 받기', '제한 없음', '분 후'],

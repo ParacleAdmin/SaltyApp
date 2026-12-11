@@ -5739,13 +5739,17 @@ a.board-row:hover {
 }
 .qrt-head {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
   gap: 8px;
   margin-bottom: 10px;
 }
 .qrt-time {
-  width: 120px;
+  width: auto;
+  min-width: 120px;
+  max-width: 100%;
+  flex: 1 1 160px;
   min-height: 36px;
   padding: 4px 8px;
 }
