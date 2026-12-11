@@ -39,6 +39,7 @@ export default function Org() {
   const pos = localPos || layout.pos || null;
   const [place, setPlace] = useState(null); // { at: { key: anchor }, boxes: { key: { left, top } }, width, height }
   const geoRef = useRef({});
+  const legendRef = useRef(null);
   const [, setTick] = useState(0);
   const roRef = useRef(null);
   useLayoutEffect(() => {
@@ -49,7 +50,11 @@ export default function Org() {
     for (const b of canvas.querySelectorAll('[data-block]')) roRef.current.observe(b);
     const geo = measureBlocks(canvas);
     geoRef.current = geo;
-    const next = placeBlocks(geo, pos || {}, canvas.clientWidth, canEdit);
+    const lg = legendRef.current;
+    const next = placeBlocks(geo, pos || {}, canvas.clientWidth, canEdit, {
+      pastors: layout.pastors ? `u${layout.pastors}` : null,
+      legend: lg ? { w: lg.offsetWidth, h: lg.offsetHeight } : null,
+    });
     setPlace((cur) => (JSON.stringify(cur) === JSON.stringify(next) ? cur : next));
   });
   useEffect(() => () => roRef.current?.disconnect(), []);
@@ -689,16 +694,20 @@ export default function Org() {
               )}
             </div>
           )}
-          {(cells || []).length > 0 && (
-            <p className="org-legend small">
-              <span className="org-role org-role-leader">
-                {cellLabel}장{(teams || []).length ? '·팀장' : ''}
-              </span>
-              <span className="org-role org-role-deputy">부{cellLabel}장</span>
-            </p>
-          )}
           <div className="orgchart org-canvas" ref={chartRef}>
             <div className="org-canvas-inner" style={{ width: place?.width, height: place?.height ?? 0 }}>
+              {(cells || []).length > 0 && (
+                <p
+                  className="org-legend small"
+                  ref={legendRef}
+                  style={place?.legend ? { left: place.legend.left, top: place.legend.top } : { visibility: 'hidden' }}
+                >
+                  <span className="org-role org-role-leader">
+                    {cellLabel}장{(teams || []).length ? '·팀장' : ''}
+                  </span>
+                  <span className="org-role org-role-deputy">부{cellLabel}장</span>
+                </p>
+              )}
               {blocks.map((b) => (
                 <div
                   key={b.key}
@@ -827,7 +836,7 @@ function lowest(g, x, y, others) {
  * (right of the placed ones), and the 사역팀 below them in the middle, as high as the boxes above
  * allow. The whole is centred when narrower than the screen.
  */
-function placeBlocks(geo, pos, width, room) {
+function placeBlocks(geo, pos, width, room, extra = {}) {
   const keys = Object.keys(geo);
   const at = {};
   const boxes = [];
@@ -840,10 +849,18 @@ function placeBlocks(geo, pos, width, room) {
   let x = placed.length ? Math.max(...placed.map((k) => at[k].x - geo[k].ax + geo[k].w)) + GAP : 0;
   const top = placed.length ? Math.min(...placed.map((k) => at[k].y)) : 0;
   for (const k of keys) {
-    if (at[k] || k === 'teams') continue;
+    if (at[k] || k === 'teams' || k === extra.pastors) continue;
     const ax = x + geo[k].ax;
     put(k, { x: ax, y: lowest(geo[k], ax, top, boxes) });
     x += geo[k].w + GAP;
+  }
+  // 교역자: above the left end of the others, on the row of the top 칸 (회장단).
+  const pk = extra.pastors;
+  if (pk && geo[pk] && !at[pk]) {
+    const ks = Object.keys(at);
+    const l = ks.length ? Math.min(...ks.map((k) => at[k].x - geo[k].ax)) : 0;
+    const ax = l + geo[pk].ax;
+    put(pk, { x: ax, y: lowest(geo[pk], ax, top, boxes) });
   }
   if (geo.teams && !at.teams) {
     const ks = Object.keys(at);
@@ -863,9 +880,15 @@ function placeBlocks(geo, pos, width, room) {
   const ox = Math.round(-minL + Math.max(0, (width - span) / 2));
   const oy = Math.round(-minT);
   const out = {};
+  // 셀장·팀장 / 부셀장 colours: on the top row too, at the right end of the chart.
+  let legend = null;
+  if (extra.legend) {
+    const right = Math.max(...ks.map((k, i) => lefts[i] + geo[k].w));
+    legend = { left: Math.round(right - extra.legend.w + ox), top: Math.round(Math.min(...ks.map((k) => at[k].y)) + oy) };
+  }
   ks.forEach((k, i) => (out[k] = { left: Math.round(lefts[i] + ox), top: Math.round(tops[i] + oy) }));
   const bottom = Math.max(...ks.map((k, i) => tops[i] + geo[k].h)) - minT;
-  return { at, boxes: out, ox, oy, width: Math.round(Math.max(width, span)), height: Math.round(bottom + (room ? 120 : 0)) };
+  return { at, boxes: out, legend, ox, oy, width: Math.round(Math.max(width, span)), height: Math.round(bottom + (room ? 120 : 0)) };
 }
 
 function Chart({ items }) {

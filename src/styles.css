@@ -4153,12 +4153,14 @@ body.org-dragging {
   white-space: nowrap;
 }
 /* Which colour is which, above the chart */
-/* 셀장·팀장 and 부셀장 colours, in one small box at the top left of the chart */
+/* 셀장·팀장 and 부셀장 colours, in one small box on the chart's top row, at its right end */
 .org-legend {
+  position: absolute;
+  z-index: 1;
   display: flex;
-  width: fit-content;
+  width: max-content;
   gap: 8px;
-  margin: 0 0 8px;
+  margin: 0;
   padding: 6px 8px;
   border: 1px solid var(--line);
   border-radius: 10px;
