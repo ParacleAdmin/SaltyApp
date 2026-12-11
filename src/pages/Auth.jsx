@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { Link, Navigate, useNavigate, useSearchParams } from 'react-router-dom';
 import { Check, MailCheck } from 'lucide-react';
 import { completePath, homePath, useAuth } from '../auth.jsx';
-import { IS_DEMO, IS_SUPABASE, formatPhone } from '../lib.js';
+import { IS_DEMO, IS_SUPABASE, formatBirthday, formatPhone } from '../lib.js';
 import {
   CAN_RESET_PASSWORD,
   USERNAME_RULE,
@@ -600,11 +600,23 @@ function AccountForm({ initial, withEmail, noPassword, submitLabel, onSubmit }) 
   );
 }
 
-const today = () => new Date(Date.now() + 9 * 3600e3).toISOString().slice(0, 10); // Korean time
-
-/** 생년월일 picker (YYYY-MM-DD). */
+/** 생년월일 typed in by hand (no calendar): 19881102 or 1988-11-02, hyphens added as it is typed. */
 export function BirthdayInput({ value, onChange, required }) {
-  return <input className="input" type="date" value={value} onChange={onChange} min="1900-01-01" max={today()} autoComplete="bday" required={required} />;
+  return (
+    <input
+      className="input"
+      type="text"
+      inputMode="numeric"
+      value={value}
+      onChange={(e) => onChange({ target: { value: formatBirthday(e.target.value) } })}
+      placeholder="예) 1990-01-31 (숫자만 써도 돼요)"
+      maxLength={10}
+      pattern="\d{4}-\d{2}-\d{2}"
+      title="연-월-일 순서로 적어 주세요. 예) 1990-01-31"
+      autoComplete="bday"
+      required={required}
+    />
+  );
 }
 
 /** 성별: 남 / 여 (buttons, so they never submit the form). */
