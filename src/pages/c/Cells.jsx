@@ -19,6 +19,20 @@ export default function Cells() {
   const { data: groups, reload: reloadGroups } = useApi(groupLabel ? `${base}/groups` : null);
   const [editing, setEditing] = useState(null);
   const [editingGroup, setEditingGroup] = useState(null);
+  // 일괄 지정: pick several 셀 and put them in one 교구 at once (null: not picking).
+  const [bulk, setBulk] = useState(null); // Set of 셀 ids
+  const [bulkGroup, setBulkGroup] = useState('');
+  const [bulkBusy, setBulkBusy] = useState(false);
+  const toggleBulk = (id) =>
+    setBulk((b) => {
+      const n = new Set(b);
+      n.has(id) ? n.delete(id) : n.add(id);
+      return n;
+    });
+  const stopBulk = () => {
+    setBulk(null);
+    setBulkGroup('');
+  };
   // Someone of a 셀 such as 총무단 who is in this 셀 too shows as '박소망(총무단)'.
   const cellName = new Map((data || []).map((c) => [c.id, c.name]));
 
@@ -32,6 +46,31 @@ export default function Cells() {
 
   // People in no 셀 (and, with 교구, in no 교구 either).
   const unassigned = !archived ? (members || []).filter((m) => !m.cell_id && !(groupLabel && m.group_id)) : [];
+
+  const applyBulk = async () => {
+    const target = bulkGroup ? Number(bulkGroup) : null;
+    const ids = [...bulk].filter((id) => ((data || []).find((c) => c.id === id)?.group_id || null) !== target);
+    if (!ids.length) {
+      toast(`이미 모두 그 ${groupLabel}에 있어요`);
+      return;
+    }
+    setBulkBusy(true);
+    let done = 0;
+    try {
+      for (const id of ids) {
+        await api(`${base}/cells/${id}`, { method: 'PATCH', body: { group_id: target } });
+        done++;
+      }
+      const name = target ? (groups || []).find((g) => g.id === target)?.name : `${groupLabel} 없음`;
+      toast(`${cellLabel} ${done}개를 '${name}'으로 옮겼어요`);
+      stopBulk();
+    } catch (err) {
+      toast(`${done}개까지 옮기고 멈췄어요: ${err.message}`, 'error');
+    } finally {
+      setBulkBusy(false);
+      refresh();
+    }
+  };
 
   const refresh = () => {
     reload();
@@ -47,9 +86,16 @@ export default function Cells() {
         sub={`${cellLabel}을 만들고 구성원과 ${cellLabel}장·부${cellLabel}장을 정해요. ${cellLabel}장은 자기 ${cellLabel}의 출석을 체크할 수 있어요.`}
         actions={
           canEdit && (
-            <Button size="sm" icon={Plus} onClick={() => setEditing({})}>
-              {cellLabel} 만들기
-            </Button>
+            <>
+              {groupLabel && !archived && !!data?.length && !!groups?.length && !bulk && (
+                <Button size="sm" variant="secondary" onClick={() => setBulk(new Set())}>
+                  {groupLabel} 일괄 지정
+                </Button>
+              )}
+              <Button size="sm" icon={Plus} onClick={() => setEditing({})}>
+                {cellLabel} 만들기
+              </Button>
+            </>
           )
         }
       />
@@ -88,6 +134,36 @@ export default function Cells() {
           ]}
         />
       </div>
+      {bulk && (
+        <div className="card mb-12" style={{ border: '1px solid var(--primary)' }}>
+          <p className="card-title">{groupLabel} 일괄 지정 · {bulk.size}개 선택</p>
+          <p className="muted small mt-4">
+            아래에서 {josa(cellLabel, '을/를')} 눌러 고른 뒤, 옮길 {josa(groupLabel, '을/를')} 정하고 적용해 주세요. {cellLabel}원은 그대로예요.
+          </p>
+          <div className="row gap-8 wrap mt-12" style={{ alignItems: 'center' }}>
+            <select className="select" style={{ maxWidth: 220 }} value={bulkGroup} onChange={(e) => setBulkGroup(e.target.value)} aria-label={groupLabel}>
+              <option value="">{groupLabel} 없음</option>
+              {(groups || []).map((g) => (
+                <option key={g.id} value={g.id}>
+                  {g.name}
+                </option>
+              ))}
+            </select>
+            <Button size="sm" loading={bulkBusy} disabled={!bulk.size} onClick={applyBulk}>
+              {bulk.size}개 적용
+            </Button>
+            <Button size="sm" variant="secondary" disabled={bulkBusy} onClick={() => setBulk(new Set((data || []).map((c) => c.id)))}>
+              전체 선택
+            </Button>
+            <Button size="sm" variant="secondary" disabled={bulkBusy || !bulk.size} onClick={() => setBulk(new Set())}>
+              선택 해제
+            </Button>
+            <Button size="sm" variant="secondary" disabled={bulkBusy} onClick={stopBulk}>
+              그만하기
+            </Button>
+          </div>
+        </div>
+      )}
       <ErrorBox error={error} onRetry={reload} />
       {loading && !data ? (
         <Loading />
@@ -112,11 +188,19 @@ export default function Cells() {
             <button
               key={c.id}
               className={canEdit ? 'card card-link card-top' : 'card card-top'}
-              style={{ textAlign: 'left', border: '1px solid var(--line-2)', cursor: canEdit ? undefined : 'default' }}
-              onClick={open(() => setEditing(c))}
+              style={{
+                textAlign: 'left',
+                border: bulk?.has(c.id) ? '2px solid var(--primary)' : '1px solid var(--line-2)',
+                background: bulk?.has(c.id) ? 'var(--primary-weak)' : undefined,
+                cursor: canEdit ? undefined : 'default',
+              }}
+              onClick={bulk ? () => toggleBulk(c.id) : open(() => setEditing(c))}
             >
               <div className="row between">
-                <p className="card-title">{cellTitle(c, groupLabel)}</p>
+                <p className="card-title">
+                  {bulk && <input type="checkbox" readOnly checked={bulk.has(c.id)} style={{ marginRight: 8, pointerEvents: 'none' }} tabIndex={-1} />}
+                  {cellTitle(c, groupLabel)}
+                </p>
                 <Badge>
                   <Users size={12} /> {c.member_count}명
                 </Badge>
