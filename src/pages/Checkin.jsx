@@ -74,6 +74,8 @@ export default function Checkin() {
                     <ErrorBox error={new Error('지금은 QR 출석을 받지 않아요.')} />
                   ) : !data.isToday ? (
                     <ErrorBox error={new Error('오늘 예배의 QR 코드가 아니에요.')} />
+                  ) : data.timing?.state && data.timing.state !== 'ok' ? (
+                    <ErrorBox error={new Error(data.timing.message)} />
                   ) : (
                     <Button block size="lg" loading={busy} onClick={checkin} icon={Check}>
                       출석하기

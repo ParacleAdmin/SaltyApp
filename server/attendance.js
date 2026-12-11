@@ -4,7 +4,7 @@ import { requireAuth } from './auth.js';
 import { attendanceScope, canCheckMember, own, requireAdmin, requireStaff } from './access.js';
 import { addDays, fail, isDate, localDate, localStamp, randomToken, required, str, weekdayOf } from './util.js';
 import { makeDueServices, nextDate, repeatInput } from './repeats.js';
-import { talentAttendance, talentAward } from './talent.js';
+import { qrTiming, talentAttendance, talentQr } from './talent.js';
 
 // 출석 (예배만), 출석+셀 (예배와 셀 모임), 셀 모임만, 결석. 지각·온라인 are no longer picked, but old records keep them.
 const STATUSES = ['present', 'both', 'cell', 'absent'];
@@ -424,6 +424,7 @@ checkinRouter.get('/:token', async (req, res) => {
     linked: !!ms?.member_id,
     open: !!s.checkin_open,
     isToday: s.date === localDate(),
+    timing: qrTiming(await q.get('SELECT * FROM communities WHERE id = ?', c.id), s), // too early / too late for this 예배
     record: rec,
   });
 });
@@ -434,6 +435,9 @@ checkinRouter.post('/:token', async (req, res) => {
   if (!ms.member_id) fail(400, '명부와 계정이 연결되어 있지 않아요. 관리자에게 문의해 주세요.');
   if (!s.checkin_open) fail(400, '지금은 QR 출석을 받지 않아요.');
   if (s.date !== localDate()) fail(400, '오늘 예배의 QR 코드가 아니에요.');
+  const comm = await q.get('SELECT * FROM communities WHERE id = ?', c.id);
+  const timing = qrTiming(comm, s);
+  if (timing.state !== 'ok') fail(400, timing.message);
   const existing = await q.get('SELECT status FROM attendance WHERE service_id = ? AND member_id = ?', s.id, ms.member_id);
   if (existing && existing.status !== 'absent') return res.json({ status: existing.status, already: true });
   const status = 'present';
@@ -447,8 +451,7 @@ checkinRouter.post('/:token', async (req, res) => {
     req.user.id,
     localStamp(),
   );
-  const comm = await q.get('SELECT * FROM communities WHERE id = ?', c.id);
   await talentAttendance(comm, ms.member_id, s.id, status);
-  await talentAward(comm, req.user.id, 'qr', s.id);
+  await talentQr(comm, req.user.id, s.id, timing.late);
   res.json({ status, already: false });
 });
