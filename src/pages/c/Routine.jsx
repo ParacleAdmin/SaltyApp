@@ -204,6 +204,14 @@ export default function Routine() {
           routine={editing}
           base={base}
           onClose={() => setEditing(null)}
+          onRemove={
+            editing.id
+              ? async () => {
+                  await remove(editing);
+                  setEditing(null);
+                }
+              : undefined
+          }
           onSaved={() => {
             setEditing(null);
             reload();
@@ -214,7 +222,7 @@ export default function Routine() {
   );
 }
 
-function RoutineModal({ routine, base, onClose, onSaved }) {
+function RoutineModal({ routine, base, onClose, onSaved, onRemove }) {
   const isNew = !routine.id;
   const [form, setForm] = useState({
     name: routine.name || '',
@@ -250,6 +258,11 @@ function RoutineModal({ routine, base, onClose, onSaved }) {
       small
       footer={
         <>
+          {onRemove && (
+            <Button variant="danger" icon={Trash2} onClick={onRemove} style={{ marginRight: 'auto' }}>
+              삭제
+            </Button>
+          )}
           <Button variant="secondary" onClick={onClose}>
             취소
           </Button>
