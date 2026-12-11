@@ -3076,7 +3076,12 @@ a.list-item:hover {
 .member-row .list-title {
   display: flex;
   align-items: center;
-  gap: 6px;
+  flex-wrap: wrap;
+  gap: 4px 6px;
+}
+.member-row .member-name {
+  white-space: nowrap;
+  flex-shrink: 0;
 }
 .toolbar {
   display: flex;

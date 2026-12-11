@@ -128,7 +128,7 @@ export default function Members() {
                 <Avatar name={m.name} />
                 <div className="grow">
                   <div className="list-title">
-                    {m.name}
+                    <span className="member-name">{m.name}</span>
                     {[...cellRoles(m), ...titlesOf(m)].map((t) => (
                       <Badge key={t} tone="blue">
                         {t}
