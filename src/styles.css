@@ -5336,6 +5336,9 @@ body.org-dragging {
   align-items: center;
   gap: 10px;
 }
+.routine-list .card + .card {
+  margin-top: 0;
+}
 .routine-manage strong,
 .routine-manage small {
   display: block;
