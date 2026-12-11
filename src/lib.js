@@ -325,9 +325,23 @@ export function josa(word, pair) {
 export function formatBirthday(value) {
   const s = String(value ?? '');
   if (!/^\d{4}[\d\-/.\s]*$/.test(s)) return s; // 1988-11-02, 1988/11/02, 1988.11.02 or just digits
-  const d = s.replace(/\D/g, '').slice(0, 8);
-  if (d.length <= 4) return d;
-  return `${d.slice(0, 4)}-${d.slice(4, 6)}${d.length > 6 ? `-${d.slice(6)}` : ''}`;
+  const all = s.replace(/\D/g, '').slice(0, 8);
+  const year = all.slice(0, 4);
+  // Month and day only take real values: a digit that cannot lead to one is dropped (month 13, day 32, 2/30 …),
+  // and a first digit that can only be a single-digit month or day gets its 0 (2 → 02).
+  let month = '';
+  let day = '';
+  for (const c of all.slice(4)) {
+    if (month.length < 2) {
+      if (month === '') month = c === '0' || c === '1' ? c : `0${c}`;
+      else if (month === '0' ? c !== '0' : c <= '2') month += c;
+    } else {
+      const max = new Date(Number(year) || 2000, Number(month), 0).getDate();
+      if (day === '') day = Number(`${c}0`) <= max || c === '0' ? c : `0${c}`;
+      else if (Number(day + c) >= 1 && Number(day + c) <= max) day += c;
+    }
+  }
+  return [year, month, day].filter((x, k) => x !== '' || k === 0).join('-');
 }
 
 /** 생일 to show: 1988/11/02, or 11/02 when the year is not known. */
