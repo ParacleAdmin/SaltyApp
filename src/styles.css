@@ -5582,6 +5582,11 @@ a.board-row:hover {
   width: 58px;
   height: 72px;
 }
+/* tall enough for the picture to sit fully inside the card, whatever the text is */
+.qt-hero.has-img {
+  min-height: 96px;
+  box-sizing: border-box;
+}
 .qt-hero .mt-8 {
   margin-top: 6px;
 }
