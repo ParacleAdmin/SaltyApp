@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { Mail } from 'lucide-react';
 import { api, timeAgo } from '../lib.js';
-import { Badge, Button, Empty, ErrorBox, Loading, Logo, PageHeader, Segmented, confirmDialog, toast } from '../components/ui.jsx';
+import { Badge, Button, Empty, ErrorBox, Field, Loading, Logo, Modal, PageHeader, Segmented, confirmDialog, toast } from '../components/ui.jsx';
 import { REPORT_STATUS, deviceName } from '../components/ReportProblem.jsx';
 
 /** How long since anything happened in a community. */
@@ -24,6 +24,8 @@ export default function Operator() {
   const [filter, setFilter] = useState('all');
   const [tab, setTab] = useState('communities');
   const [reports, setReports] = useState(null);
+  const [removing, setRemoving] = useState(null); // the community being deleted
+  const [typed, setTyped] = useState('');
 
   const load = () => {
     setError(null);
@@ -50,6 +52,17 @@ export default function Operator() {
   const reject = async (c) => {
     if (!(await confirmDialog(`'${c.name}' 신청을 거절할까요?`, { danger: true, okText: '거절하기', detail: '공동체가 지워져요.' }))) return;
     act(() => api(`/operator/communities/${c.id}`, { method: 'DELETE' }), '거절했어요.');
+  };
+  const removeCommunity = async () => {
+    try {
+      await api(`/operator/communities/${removing.id}/delete`, { method: 'POST', body: { name: typed } });
+      toast(`'${removing.name}' 공동체를 지웠어요.`);
+      setRemoving(null);
+      setTyped('');
+      load();
+    } catch (err) {
+      toast(err.message, 'error');
+    }
   };
   const setReport = (r, status) => act(() => api(`/operator/reports/${r.id}`, { method: 'PATCH', body: { status } }));
   const removeReport = async (r) => {
@@ -238,6 +251,9 @@ export default function Operator() {
                       {!c.admins.length && <div className="list-sub">관리자가 없어요</div>}
                     </div>
                     <div style={{ textAlign: 'right' }}>
+                      <Button size="sm" variant="danger-ghost" onClick={() => (setTyped(''), setRemoving(c))}>
+                        삭제
+                      </Button>
                       {c.status === 'pending' ? <Badge tone="red">승인 대기</Badge> : <Badge tone={s.tone}>{s.label}</Badge>}
                       <div className="list-sub mt-4">{ago(c.idle_days)}</div>
                     </div>
@@ -255,6 +271,25 @@ export default function Operator() {
           </>
         )}
       </div>
+      {removing && (
+        <Modal title="공동체 삭제" onClose={() => setRemoving(null)}>
+          <p className="strong">'{removing.name}'을(를) 지울까요?</p>
+          <p className="muted small mt-8">
+            명부 {removing.members}명과 출석, 글, 기도제목, 재정 등 이 공동체의 모든 기록이 지워지고 되돌릴 수 없어요. 계정(로그인)은 그대로 남아요.
+          </p>
+          <Field label="확인을 위해 공동체 이름을 그대로 입력해 주세요">
+            <input className="input" value={typed} onChange={(e) => setTyped(e.target.value)} placeholder={removing.name} />
+          </Field>
+          <div className="row gap-8 mt-12" style={{ justifyContent: 'flex-end' }}>
+            <Button variant="secondary" onClick={() => setRemoving(null)}>
+              취소
+            </Button>
+            <Button variant="danger" disabled={typed.trim() !== removing.name} onClick={removeCommunity}>
+              지우기
+            </Button>
+          </div>
+        </Modal>
+      )}
     </div>
   );
 }
