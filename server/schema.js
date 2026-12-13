@@ -340,6 +340,11 @@ CREATE TABLE IF NOT EXISTS routine_logs (
 
 -- 달란트: each change to someone's points (+ or −); the balance is their sum.
 -- kind: rule (earned by a 관리자's rule, once per rule + ref), grant (a 관리자 gave or took), send, receive.
+CREATE TABLE IF NOT EXISTS platform_settings (
+  key TEXT PRIMARY KEY,
+  value TEXT NOT NULL
+);
+
 CREATE TABLE IF NOT EXISTS talent_tx (
   id INTEGER PRIMARY KEY,
   community_id INTEGER NOT NULL REFERENCES communities(id) ON DELETE CASCADE,
@@ -452,6 +457,7 @@ CREATE INDEX IF NOT EXISTS idx_finance_c ON finance(community_id, date);
 /** Columns added after the first release: [table, column, definition]. */
 const ADDED_COLUMNS = [
   ['communities', 'sermon_channel', 'TEXT'],
+  ['communities', 'status', "TEXT NOT NULL DEFAULT 'active'"], // 'pending' until the operator approves a new community
   ['communities', 'talent', 'TEXT'], // 달란트: its name and how it is earned (JSON, see talent.js)
   ['routines', 'timed', 'INTEGER NOT NULL DEFAULT 0'], // 시간 측정 루틴
   ['cells', 'dual', 'INTEGER NOT NULL DEFAULT 0'], // 겸 셀: its people may keep another 셀 (총무단)

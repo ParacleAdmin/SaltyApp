@@ -347,6 +347,9 @@ export async function isPlain(req) {
 /** 준회원 reach only their 홈 (the community itself), leaving it, and reporting a problem; the rest answers 403. */
 export async function holdPlain(req, _res, next) {
   const open = (req.method === 'GET' && req.path === '/') || (req.method === 'POST' && (req.path === '/leave' || req.path === '/reports'));
+  // A new community waits for the operator's approval: until then only its front door answers.
+  if (req.c?.status === 'pending' && !req.user?.operator && !(req.method === 'GET' && req.path === '/') && !(req.method === 'POST' && req.path === '/leave'))
+    fail(403, '운영자의 승인을 기다리는 공동체예요. 승인되면 바로 쓸 수 있어요.');
   if (!open && (await isPlain(req))) fail(403, '가입 승인을 기다리는 중이라 아직 볼 수 없어요. 관리자나 셀장에게 문의해 주세요.');
   next();
 }
