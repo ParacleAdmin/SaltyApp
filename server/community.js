@@ -5,6 +5,7 @@ import { requireAuth } from './auth.js';
 import { accessOf, attendanceScope, isPlain, MENUS, myAccess, orgTree, own, requireAdmin, requireCan, requireStaff } from './access.js';
 import { importOrgUnits, orgByMember, setMemberOrg } from './org.js';
 import { talentOf } from './talent.js';
+import { hasCommunityStatus, notifyOperators, platformSetting } from './operator.js';
 import { fail, int, josa, localStamp, randomCode, required, str } from './util.js';
 
 const KINDS = ['교육부', '중고등부', '청년부', '장년부', '찬양팀', '기타'];
@@ -116,7 +117,14 @@ export const publicCommunityRouter = Router();
 
 /* ---------- create / join ---------- */
 
+/** Is signing up a new community open, and does it wait for the operator's approval? (Shown before the form.) */
+publicCommunityRouter.get('/signup-status', async (_req, res) => {
+  res.json({ open: (await platformSetting('signup_open')) === '1', approval: (await platformSetting('signup_approval')) === '1' });
+});
+
 publicCommunityRouter.post('/communities', requireAuth, async (req, res) => {
+  if (!req.user.operator && (await platformSetting('signup_open')) !== '1') fail(403, '지금은 새 공동체를 받고 있지 않아요. 나중에 다시 시도해 주세요.');
+  const pending = !req.user.operator && (await platformSetting('signup_approval')) === '1' && (await hasCommunityStatus());
   const name = required(req.body.name, '공동체 이름', 40);
   const church = str(req.body.church_name, 60);
   const kind = KINDS.includes(req.body.kind) ? req.body.kind : '기타';
@@ -124,7 +132,7 @@ publicCommunityRouter.post('/communities', requireAuth, async (req, res) => {
   const myPosition = str(req.body.position, 20) || '교역자';
   const id = await tx(async () => {
     const { id: cid } = await q.run(
-      'INSERT INTO communities (name, church_name, kind, cell_label, invite_code, created_by) VALUES (?, ?, ?, ?, ?, ?)',
+      `INSERT INTO communities (name, church_name, kind, cell_label, invite_code, created_by${pending ? ', status' : ''}) VALUES (?, ?, ?, ?, ?, ?${pending ? ", 'pending'" : ''})`,
       name,
       church,
       kind,
@@ -145,6 +153,7 @@ publicCommunityRouter.post('/communities', requireAuth, async (req, res) => {
     await q.run("INSERT INTO memberships (community_id, user_id, role, member_id) VALUES (?, ?, 'admin', ?)", cid, req.user.id, mid);
     return cid;
   });
+  if (pending) await notifyOperators(`[SaltyApp] 새 공동체 승인 요청 · ${name}`, `${name}${church ? ` (${church})` : ''}\n만든 사람: ${req.user.name} (${req.user.email})\n\n운영자 현황에서 승인해 주세요.`);
   res.status(201).json(await q.get('SELECT * FROM communities WHERE id = ?', id));
 });
 
@@ -162,6 +171,7 @@ publicCommunityRouter.get('/invite/:code', async (req, res) => {
 publicCommunityRouter.post('/invite/:code/join', requireAuth, async (req, res) => {
   const c = await q.get('SELECT * FROM communities WHERE invite_code = ?', String(req.params.code).toUpperCase());
   if (!c) fail(404, '초대 코드를 찾을 수 없어요.');
+  if (c.status === 'pending') fail(403, '아직 운영자의 승인을 기다리는 공동체예요. 승인된 뒤에 다시 시도해 주세요.');
   if (await q.get('SELECT 1 FROM memberships WHERE community_id = ? AND user_id = ?', c.id, req.user.id)) return res.json({ community: c, already: true });
   const choice = joinChoice(await joinOptions(c), req.body || {});
   let pending = false;
@@ -228,15 +238,12 @@ communityRouter.get('/', async (req, res) => {
        (SELECT COUNT(*) FROM members WHERE community_id = ? AND archived = 0) AS members,
        (SELECT COUNT(*) FROM cells WHERE community_id = ? AND archived = 0) AS cells,
        (SELECT COUNT(*) FROM memberships WHERE community_id = ?) AS users,
-       (SELECT COUNT(*) FROM reports WHERE community_id = ? AND status = 'new') AS reports,
        (SELECT COUNT(*) FROM prayers WHERE community_id = ? AND approved = 0) AS prayers_pending`,
     req.c.id,
     req.c.id,
     req.c.id,
     req.c.id,
-    req.c.id,
   );
-  if (!req.isAdmin) delete counts.reports; // 문제 알림 are for admins
   if (!req.isAdmin && !req.isPastor) delete counts.prayers_pending; // 기도제목 승인 for 관리자·교역자
   const c = { ...req.c, talent: talentOf(req.c), positions: positionsOf(req.c), auto_roles: autoRoles(req.c), tags: namesOf(req.c, 'tags') };
   // The 조직도 칸 in tree order: units (names) for 소속, org_units for pickers.

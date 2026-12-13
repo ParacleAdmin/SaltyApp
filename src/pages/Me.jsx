@@ -9,6 +9,7 @@ import { BirthdayInput, GenderInput } from './Auth.jsx';
 
 export default function Me() {
   const { user, communities, setUser, logout } = useAuth();
+  const { data: opCounts } = useApi(user.operator ? '/operator/counts' : null);
   const navigate = useNavigate();
   const [form, setForm] = useState({ name: user.name, phone: user.phone || '', birthday: user.birthday || '', gender: user.gender || '' });
   const [busy, setBusy] = useState(false);
@@ -120,7 +121,12 @@ export default function Me() {
                 <ShieldCheck size={20} color="var(--primary)" />
                 <div className="grow">
                   <div className="list-title">운영자 현황</div>
-                  <div className="list-sub">모든 공동체의 규모와 활동 시기</div>
+                  <div className="list-sub">모든 공동체의 규모와 활동 시기, 승인 · 문제 알림</div>
+                  {opCounts && (opCounts.pending > 0 || opCounts.reports > 0) && (
+                    <div className="mt-4">
+                      {opCounts.pending > 0 && <Badge tone="red">승인 대기 {opCounts.pending}</Badge>} {opCounts.reports > 0 && <Badge tone="red">새 문제 알림 {opCounts.reports}</Badge>}
+                    </div>
+                  )}
                 </div>
                 <ChevronRight size={18} color="var(--text-3)" />
               </Link>

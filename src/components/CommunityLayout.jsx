@@ -300,7 +300,20 @@ export default function CommunityLayout() {
               </button>
             </div>
           )}
-          <Outlet />
+          {data.community.status === 'pending' ? (
+            <div className="page">
+              <div className="card center" style={{ padding: 28 }}>
+                <p className="strong" style={{ fontSize: 18 }}>
+                  승인을 기다리고 있어요
+                </p>
+                <p className="muted mt-8">
+                  '{data.community.name}' 공동체는 운영자가 확인한 뒤에 쓸 수 있어요. 승인되면 이 화면이 바로 열려요. 조금만 기다려 주세요.
+                </p>
+              </div>
+            </div>
+          ) : (
+            <Outlet />
+          )}
         </main>
 
         <nav className="tabbar">

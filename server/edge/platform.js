@@ -47,3 +47,6 @@ export const cookieSecure = true;
 
 /** Operator accounts' e-mails, comma-separated: the function secret OPERATOR_EMAILS (see server/operator.js). */
 export const operatorEmails = () => env('OPERATOR_EMAILS') || '';
+
+/** Key of the e-mail service (Resend) that sends the operator their 문제 알림 mails: the function secret RESEND_API_KEY; unset = no mails. */
+export const mailKey = () => env('RESEND_API_KEY') || '';

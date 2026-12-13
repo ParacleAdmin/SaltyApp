@@ -50,3 +50,6 @@ export const cookieSecure = process.env.COOKIE_SECURE === '1';
 
 /** Operator accounts' e-mails, comma-separated (see server/operator.js). */
 export const operatorEmails = () => process.env.OPERATOR_EMAILS || '';
+
+/** Key of the e-mail service (Resend) that sends the operator their 문제 알림 mails; unset = no mails. */
+export const mailKey = () => process.env.RESEND_API_KEY || '';

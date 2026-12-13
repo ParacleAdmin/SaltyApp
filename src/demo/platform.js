@@ -46,3 +46,6 @@ export const cookieSecure = false;
 
 /** In the demo the demo admin also plays the operator, to show the overview (see server/operator.js). */
 export const operatorEmails = () => 'demo@saltybank.test';
+
+/** No mails from the demo. */
+export const mailKey = () => '';

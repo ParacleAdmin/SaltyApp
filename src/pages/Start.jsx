@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { Check, ChevronLeft, Copy, KeyRound, LogOut, Plus, Users } from 'lucide-react';
 import { useAuth } from '../auth.jsx';
-import { api, appUrl, copyText, hangulToKeys } from '../lib.js';
+import { api, appUrl, copyText, hangulToKeys, useApi } from '../lib.js';
 import { Button, ErrorBox, Field, Logo, toast } from '../components/ui.jsx';
 
 const KINDS = [
@@ -29,6 +29,7 @@ export default function Start() {
   const [code, setCode] = useState('');
   const [error, setError] = useState(null);
   const [busy, setBusy] = useState(false);
+  const { data: signup } = useApi('/signup-status');
 
   const create = async (e) => {
     e.preventDefault();
@@ -162,6 +163,16 @@ export default function Start() {
               <p>{step === 1 ? '유형에 맞게 기본 설정을 준비해 드려요.' : '나중에 설정에서 언제든 바꿀 수 있어요.'}</p>
             </div>
 
+            {signup && !signup.open && !user.operator && (
+              <div className="card mb-16">
+                <p className="strong">지금은 새 공동체를 받고 있지 않아요</p>
+                <p className="muted small mt-4">받기 시작하면 다시 만들 수 있어요. 이미 있는 공동체는 초대 코드로 참여할 수 있어요.</p>
+              </div>
+            )}
+            {signup?.open && signup.approval && !user.operator && (
+              <p className="muted small mb-16">새 공동체는 운영자가 확인한 뒤에 쓸 수 있어요.</p>
+            )}
+
             {step === 1 && (
               <div className="kind-grid">
                 {KINDS.map((k) => (
@@ -244,10 +255,16 @@ export default function Start() {
             <div className="success-mark">
               <Check size={32} />
             </div>
-            <h1 style={{ fontSize: 24, fontWeight: 800 }}>'{created.name}' 공동체가 만들어졌어요</h1>
-            <p className="muted mt-8">아래 초대 코드나 링크를 단체방에 공유해 구성원을 초대하세요.</p>
-            <div className="code-box mt-16">{created.invite_code}</div>
-            <div className="row gap-8 mt-12">
+            <h1 style={{ fontSize: 24, fontWeight: 800 }}>
+              {created.status === 'pending' ? `'${created.name}' 공동체를 신청했어요` : `'${created.name}' 공동체가 만들어졌어요`}
+            </h1>
+            <p className="muted mt-8">
+              {created.status === 'pending'
+                ? '운영자가 확인하면 바로 쓸 수 있어요. 승인되기 전에는 구성원을 초대할 수 없어요.'
+                : '아래 초대 코드나 링크를 단체방에 공유해 구성원을 초대하세요.'}
+            </p>
+            {created.status !== 'pending' && <div className="code-box mt-16">{created.invite_code}</div>}
+            <div className="row gap-8 mt-12" style={created.status === 'pending' ? { display: 'none' } : undefined}>
               <Button
                 variant="secondary"
                 block
@@ -261,9 +278,11 @@ export default function Start() {
               </Button>
             </div>
             <div className="col gap-8 mt-24">
-              <Button block size="lg" icon={Users} onClick={() => navigate(`/c/${created.id}/members`)}>
-                명부 채우러 가기
-              </Button>
+              {created.status !== 'pending' && (
+                <Button block size="lg" icon={Users} onClick={() => navigate(`/c/${created.id}/members`)}>
+                  명부 채우러 가기
+                </Button>
+              )}
               <Button block variant="ghost" onClick={() => navigate(`/c/${created.id}`)}>
                 홈으로 가기
               </Button>
