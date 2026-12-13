@@ -203,6 +203,18 @@ operatorRouter.delete('/communities/:id', async (req, res) => {
   res.json({ ok: true });
 });
 
+/**
+ * Deleting a community, whatever its state: everything in it goes with it (members, attendance, posts, money …;
+ * the accounts stay). The operator types its name to confirm, which the server checks again.
+ */
+operatorRouter.post('/communities/:id/delete', async (req, res) => {
+  const c = await q.get('SELECT id, name FROM communities WHERE id = ?', Number(req.params.id));
+  if (!c) fail(404, '공동체를 찾을 수 없어요.');
+  if (String(req.body.name || '').trim() !== c.name) fail(400, '공동체 이름이 맞지 않아요. 이름을 그대로 입력해 주세요.');
+  await q.run('DELETE FROM communities WHERE id = ?', c.id);
+  res.json({ ok: true });
+});
+
 /* ---------- 문제 알림: every community's, to the operator ---------- */
 
 operatorRouter.get('/reports', async (_req, res) => {
