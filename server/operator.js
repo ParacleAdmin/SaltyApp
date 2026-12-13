@@ -181,14 +181,14 @@ operatorRouter.put('/settings', async (req, res) => {
         req.body[key] ? '1' : '0',
       );
     } catch {
-      fail(500, '설정을 저장할 수 없어요. 먼저 데이터베이스 설정(platform_settings)을 적용해 주세요.');
+      fail(409, '설정을 저장할 수 없어요. 먼저 데이터베이스 설정(platform_settings)을 적용해 주세요.');
     }
   }
   res.json(await settingsOf());
 });
 
 operatorRouter.post('/communities/:id/approve', async (req, res) => {
-  if (!(await hasCommunityStatus())) fail(500, '데이터베이스 설정(communities.status)을 먼저 적용해 주세요.');
+  if (!(await hasCommunityStatus())) fail(409, '데이터베이스 설정(communities.status)을 먼저 적용해 주세요.');
   const r = await q.run("UPDATE communities SET status = 'active' WHERE id = ?", Number(req.params.id));
   if (!r.changes && r.changes !== undefined) fail(404, '공동체를 찾을 수 없어요.');
   res.json({ ok: true });
