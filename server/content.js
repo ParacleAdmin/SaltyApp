@@ -609,24 +609,57 @@ async function liveStreams(channel) {
   if (hit && Date.now() - hit.at < LIVE_TTL) return hit.items;
   try {
     const html = await ytText(page);
-    const channelId = html.match(/channel_id=(UC[\w-]{22})/)?.[1];
-    if (!channelId) throw new Error('no channel id');
-    // id -> is it on air right now (a 라이브 in progress carries the LIVE badge; a finished one shows its length instead)
-    const live = new Map(
-      [...html.matchAll(/"richItemRenderer":\{"content":\{"lockupViewModel":\{[^]*?"contentId":"([\w-]{11})"([^]*?)(?="richItemRenderer"|$)/g)].map((m) => [
-        m[1],
-        m[0].includes('THUMBNAIL_OVERLAY_BADGE_STYLE_LIVE'),
-      ]),
-    );
-    const xml = await ytText(`https://www.youtube.com/feeds/videos.xml?channel_id=${channelId}`);
-    const items = [...xml.matchAll(/<entry>[^]*?<\/entry>/g)]
-      .map((m) => ({
-        id: m[0].match(/<yt:videoId>([\w-]{11})</)?.[1],
-        title: xmlText(m[0].match(/<title>([^<]*)</)?.[1] || ''),
-        published: m[0].match(/<published>([^<]+)</)?.[1],
+    // What the /streams page shows, newest first: id, title and whether it is on air right now
+    // (a 라이브 in progress carries the LIVE badge; a finished one shows its length instead).
+    const seen = new Map();
+    const blocks = [
+      ...html.matchAll(/"richItemRenderer":\{"content":\{"lockupViewModel":\{[^]*?"contentId":"([\w-]{11})"([^]*?)(?="richItemRenderer"|$)/g),
+      ...html.matchAll(/"videoRenderer":\{"videoId":"([\w-]{11})"([^]*?)(?="videoRenderer":\{"videoId"|$)/g),
+    ];
+    for (const m of blocks) {
+      if (seen.has(m[1])) continue;
+      const text = m[0];
+      seen.set(m[1], {
+        now: /THUMBNAIL_OVERLAY_BADGE_STYLE_LIVE|BADGE_STYLE_TYPE_LIVE_NOW|"style":"LIVE"/.test(text),
+        title: text.match(/"title":\{"content":"((?:[^"\\]|\\.)*)"/)?.[1] || text.match(/"title":\{"runs":\[\{"text":"((?:[^"\\]|\\.)*)"/)?.[1] || '',
+      });
+    }
+    // The exact date of each comes from the channel's public RSS feed; a 라이브 that is on air but not in the feed yet is today's.
+    const dates = new Map();
+    const channelId = html.match(/channel_id=(UC[\w-]{22})/)?.[1] || html.match(/"externalId":"(UC[\w-]{22})"/)?.[1];
+    const titles = new Map();
+    if (channelId) {
+      try {
+        const xml = await ytText(`https://www.youtube.com/feeds/videos.xml?channel_id=${channelId}`);
+        for (const m of xml.matchAll(/<entry>[^]*?<\/entry>/g)) {
+          const id = m[0].match(/<yt:videoId>([\w-]{11})</)?.[1];
+          const published = m[0].match(/<published>([^<]+)</)?.[1];
+          if (id && published) {
+            dates.set(id, kstDate(published));
+            titles.set(id, xmlText(m[0].match(/<title>([^<]*)</)?.[1] || ''));
+          }
+        }
+      } catch {
+        /* no feed: only what is on air can be placed (today) */
+      }
+    }
+    const todayKst = kstDate(new Date().toISOString());
+    const unescape = (t) => {
+      try {
+        return JSON.parse(`"${t}"`);
+      } catch {
+        return t;
+      }
+    };
+    const items = [...seen]
+      .map(([id, v]) => ({
+        id,
+        title: titles.get(id) || unescape(v.title),
+        date: dates.get(id) || (v.now ? todayKst : null),
+        url: `https://www.youtube.com/watch?v=${id}`,
+        now: v.now,
       }))
-      .filter((v) => v.id && v.published && live.has(v.id))
-      .map((v) => ({ id: v.id, title: v.title, date: kstDate(v.published), url: `https://www.youtube.com/watch?v=${v.id}`, now: live.get(v.id) }))
+      .filter((v) => v.date)
       .sort((a, b) => b.date.localeCompare(a.date));
     liveCache.set(page, { at: Date.now(), items });
     return items;
