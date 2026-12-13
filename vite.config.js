@@ -41,9 +41,8 @@ function spaFallback() {
       const dist = path.join(root, 'dist');
       const index = path.join(dist, 'index.html');
       if (!fs.existsSync(index)) return;
-      // Served from a domain's root (Cloudflare Pages): one rewrite rule does it, and a 404.html would only get in its way.
-      if (process.env.PAGES_BASE === '/') fs.writeFileSync(path.join(dist, '_redirects'), '/* /index.html 200\n');
-      else fs.copyFileSync(index, path.join(dist, '404.html'));
+      // Served from a domain's root (Cloudflare, see wrangler.jsonc): it falls back to index.html itself, a 404.html would only get in its way.
+      if (process.env.PAGES_BASE !== '/') fs.copyFileSync(index, path.join(dist, '404.html'));
       for (const page of LINKED_PAGES) {
         fs.mkdirSync(path.join(dist, page), { recursive: true });
         fs.copyFileSync(index, path.join(dist, page, 'index.html'));
