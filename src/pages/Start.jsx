@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import { Link, Navigate, useNavigate } from 'react-router-dom';
 import { Check, ChevronLeft, Copy, KeyRound, LogOut, Plus, ShieldCheck, Users } from 'lucide-react';
 import { useAuth } from '../auth.jsx';
 import { api, appUrl, copyText, hangulToKeys, useApi } from '../lib.js';
@@ -55,6 +55,9 @@ export default function Start() {
   };
 
   const inviteUrl = created ? appUrl(`/join/${created.invite_code}`) : '';
+
+  // The operator has no community of their own to start: straight to the overview.
+  if (user.operator && !communities.length && !mode) return <Navigate to="/operator" replace />;
 
   return (
     <div className="auth-wrap">
