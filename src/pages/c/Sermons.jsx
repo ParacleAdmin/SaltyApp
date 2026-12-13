@@ -293,7 +293,7 @@ function WeekSermon({ data, channel, base, onChanged }) {
   const saveNote = async () => {
     setBusy(true);
     try {
-      await api(`${base}/sermons/${sermon.id}/note`, { method: 'PUT', body: { body: text } });
+      await api(sermon ? `${base}/sermons/${sermon.id}/note` : `${base}/sermons/week/note`, { method: 'PUT', body: { body: text, start: data.start } });
       toast(text.trim() ? '노트를 저장했어요.' : '노트를 지웠어요.', 'success');
       setNote(null);
       onChanged();
@@ -303,13 +303,6 @@ function WeekSermon({ data, channel, base, onChanged }) {
       setBusy(false);
     }
   };
-  if (!sermon && !url)
-    return (
-      <Empty icon={BookOpen} title="이 주의 설교가 아직 없어요">
-        {channel ? '그 주의 라이브가 올라오면 여기에 자동으로 나와요.' : '교역자나 관리자가 올리면 여기에 나와요.'}
-      </Empty>
-    );
-
   return (
     <>
       {id ? (
@@ -330,24 +323,27 @@ function WeekSermon({ data, channel, base, onChanged }) {
         </a>
       ) : null}
       <div className="card mt-12">
-        <p className="strong" style={{ fontSize: 17 }}>
-          {sermon?.title || live?.title}
-        </p>
-        <p className="muted small mt-4">{[sermon?.passage, sermon?.preacher].filter(Boolean).join(' · ') || '본문과 설교자는 교역자가 적으면 나와요.'}</p>
+        {(sermon?.title || live?.title) && (
+          <>
+            <p className="strong" style={{ fontSize: 17 }}>
+              {sermon?.title || live?.title}
+            </p>
+            <p className="muted small mt-4">{[sermon?.passage, sermon?.preacher].filter(Boolean).join(' · ') || '본문과 설교자는 교역자가 적으면 나와요.'}</p>
+          </>
+        )}
+        {!sermon && !url && <p className="muted small">{channel ? '그 주의 라이브가 올라오면 영상이 여기에 자동으로 나와요.' : '교역자나 관리자가 올리면 영상이 나와요.'}</p>}
         <div className="sermon-summary">
           <span className="label-sm">말씀 요약</span>
           {sermon?.summary ? <p className="pre mt-4">{sermon.summary}</p> : <p className="muted mt-4">아직 올라온 말씀 요약이 없어요.</p>}
         </div>
       </div>
-      {sermon && (
-        <div className="card mt-12">
-          <span className="label-sm">내 노트</span>
-          <textarea className="textarea mt-4" rows={7} maxLength={20000} value={text} onChange={(e) => setNote(e.target.value)} placeholder="들은 말씀과 느낀 점을 적어 보세요." />
-          <Button className="mt-8" block loading={busy} disabled={note === null} onClick={saveNote}>
-            노트 저장
-          </Button>
-        </div>
-      )}
+      <div className="card mt-12">
+        <span className="label-sm">내 노트</span>
+        <textarea className="textarea mt-4" rows={7} maxLength={20000} value={text} onChange={(e) => setNote(e.target.value)} placeholder="들은 말씀과 느낀 점을 적어 보세요." />
+        <Button className="mt-8" block loading={busy} disabled={note === null} onClick={saveNote}>
+          노트 저장
+        </Button>
+      </div>
     </>
   );
 }

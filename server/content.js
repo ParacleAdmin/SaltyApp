@@ -653,8 +653,39 @@ contentRouter.post('/sermons/week', async (req, res) => {
     sermon = await q.get('SELECT * FROM sermons WHERE id = ?', r.id);
     list = await inWeek();
   }
+  // A 설교 made only so someone could write a 노트 picks up the 라이브 when it shows up.
+  if (sermon && live && !sermon.video_url) {
+    await q.run('UPDATE sermons SET video_url = ?, title = ? WHERE id = ?', live.url, sermon.title === sermonTitle(sermon.date) ? str(live.title, 100) || sermon.title : sermon.title, sermon.id);
+    sermon = await q.get('SELECT * FROM sermons WHERE id = ?', sermon.id);
+  }
   const mine = sermon ? await q.get('SELECT body, updated_at FROM sermon_notes WHERE sermon_id = ? AND user_id = ?', sermon.id, req.user.id) : null;
   res.json({ start, end, sermon: sermon || null, list, live, mine: mine || null });
+});
+
+/** 내 노트 of a week that has no 설교 yet (no 라이브 either): the 설교 is made with it, so the note has somewhere to live. */
+contentRouter.put('/sermons/week/note', async (req, res) => {
+  const start = req.body.start;
+  if (!isDate(start) || new Date(`${start}T00:00:00`).getDay() !== 0) fail(400, '주의 시작은 일요일 날짜여야 해요.');
+  let s = await q.get('SELECT * FROM sermons WHERE community_id = ? AND date >= ? AND date <= ? ORDER BY id DESC LIMIT 1', req.c.id, start, addDays(start, 6));
+  if (!s) {
+    const r = await q.run('INSERT INTO sermons (community_id, date, title, created_by) VALUES (?, ?, ?, ?)', req.c.id, start, sermonTitle(start), req.user.id);
+    s = await q.get('SELECT * FROM sermons WHERE id = ?', r.id);
+  }
+  const body = str(req.body.body, 20000) || '';
+  if (!body) {
+    await q.run('DELETE FROM sermon_notes WHERE sermon_id = ? AND user_id = ?', s.id, req.user.id);
+    return res.json({ ok: true, body: '' });
+  }
+  await q.run(
+    `INSERT INTO sermon_notes (sermon_id, user_id, body, updated_at) VALUES (?, ?, ?, ?)
+     ON CONFLICT (sermon_id, user_id) DO UPDATE SET body = excluded.body, updated_at = excluded.updated_at`,
+    s.id,
+    req.user.id,
+    body,
+    localStamp(),
+  );
+  await talentToday(req.c, req.user.id, 'sermon');
+  res.json({ ok: true, body });
 });
 
 /** The title when none is typed: '12월 6일 설교'. */
