@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { Check, ChevronLeft, Copy, KeyRound, LogOut, Plus, Users } from 'lucide-react';
+import { Check, ChevronLeft, Copy, KeyRound, LogOut, Plus, ShieldCheck, Users } from 'lucide-react';
 import { useAuth } from '../auth.jsx';
 import { api, appUrl, copyText, hangulToKeys, useApi } from '../lib.js';
 import { Button, ErrorBox, Field, Logo, toast } from '../components/ui.jsx';
@@ -97,6 +97,17 @@ export default function Start() {
                   <p>공동체 관리자에게 받은 6자리 코드나 초대 링크로 참여해요.</p>
                 </span>
               </button>
+              {user.operator && (
+                <button className="choice" onClick={() => navigate('/operator')}>
+                  <span className="choice-icon">
+                    <ShieldCheck size={22} />
+                  </span>
+                  <span>
+                    <h3>운영자 현황</h3>
+                    <p>공동체 목록, 가입 승인, 문제 알림을 확인해요.</p>
+                  </span>
+                </button>
+              )}
             </div>
           </>
         )}
