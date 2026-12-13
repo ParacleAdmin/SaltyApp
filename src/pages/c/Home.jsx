@@ -181,6 +181,23 @@ function FitLine({ children, max = 19, min = 13, className = '', bold }) {
   );
 }
 
+/** 지금 설교 라이브 중이면 홈 위에 알려요 (채널을 설정하지 않았거나 방송이 없으면 아무것도 안 보여요). */
+function LiveNow() {
+  const { base } = useCommunity();
+  const { data } = useApi(`${base}/sermons/live-now`);
+  if (!data?.live) return null;
+  return (
+    <Link to={`${base}/sermons`} className="card card-link live-now mb-12">
+      <span className="live-dot" />
+      <div className="grow">
+        <p className="strong">지금 라이브 중이에요</p>
+        <p className="muted small">{data.live.title}</p>
+      </div>
+      <ChevronRight size={18} />
+    </Link>
+  );
+}
+
 export default function Home() {
   const { base, me, counts, cellLabel } = useCommunity();
   const { data, error, loading, reload } = useApi(me.plain ? null : `${base}/home`); // 준회원: nothing to load
@@ -317,6 +334,7 @@ export default function Home() {
           <JoinRequests />
           <TeamRequests />
           {requestCard}
+          <LiveNow />
           <div className="home-grid">
             <HomeWelcome facts={data.greeting} />
             {qtCard}

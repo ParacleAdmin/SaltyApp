@@ -574,7 +574,7 @@ function videoUrl(v) {
 /* The channel's 라이브 (the /streams tab, not its uploads): their ids come from that page, their exact dates
    from the channel's public RSS feed (the latest 15 videos); only those in both are 라이브. */
 const liveCache = new Map(); // channel address -> { at, items: [{ id, title, date, url }] }, newest first
-const LIVE_TTL = 15 * 60 * 1000;
+const LIVE_TTL = 2 * 60 * 1000; // short, so a 라이브 that has just begun shows up within a couple of minutes
 
 async function ytText(url) {
   const r = await fetch(url, {
@@ -611,7 +611,13 @@ async function liveStreams(channel) {
     const html = await ytText(page);
     const channelId = html.match(/channel_id=(UC[\w-]{22})/)?.[1];
     if (!channelId) throw new Error('no channel id');
-    const live = new Set([...html.matchAll(/"richItemRenderer":\{"content":\{"lockupViewModel":\{[^]*?"contentId":"([\w-]{11})"/g)].map((m) => m[1]));
+    // id -> is it on air right now (a 라이브 in progress carries the LIVE badge; a finished one shows its length instead)
+    const live = new Map(
+      [...html.matchAll(/"richItemRenderer":\{"content":\{"lockupViewModel":\{[^]*?"contentId":"([\w-]{11})"([^]*?)(?="richItemRenderer"|$)/g)].map((m) => [
+        m[1],
+        m[0].includes('THUMBNAIL_OVERLAY_BADGE_STYLE_LIVE'),
+      ]),
+    );
     const xml = await ytText(`https://www.youtube.com/feeds/videos.xml?channel_id=${channelId}`);
     const items = [...xml.matchAll(/<entry>[^]*?<\/entry>/g)]
       .map((m) => ({
@@ -620,7 +626,7 @@ async function liveStreams(channel) {
         published: m[0].match(/<published>([^<]+)</)?.[1],
       }))
       .filter((v) => v.id && v.published && live.has(v.id))
-      .map((v) => ({ id: v.id, title: v.title, date: kstDate(v.published), url: `https://www.youtube.com/watch?v=${v.id}` }))
+      .map((v) => ({ id: v.id, title: v.title, date: kstDate(v.published), url: `https://www.youtube.com/watch?v=${v.id}`, now: live.get(v.id) }))
       .sort((a, b) => b.date.localeCompare(a.date));
     liveCache.set(page, { at: Date.now(), items });
     return items;
@@ -628,6 +634,12 @@ async function liveStreams(channel) {
     return hit?.items || []; // YouTube unreachable: what was known, else nothing
   }
 }
+
+/** Is the channel on air right now? (for the 홈 banner) */
+contentRouter.get('/sermons/live-now', async (req, res) => {
+  const now = (await liveStreams(req.c.sermon_channel)).find((v) => v.now) || null;
+  res.json({ live: now ? { title: now.title, url: now.url } : null });
+});
 
 /** The week (Sunday to Saturday) a 설교 belongs to: one 설교 a week. */
 contentRouter.post('/sermons/week', async (req, res) => {
