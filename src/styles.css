@@ -4569,9 +4569,10 @@ body.org-dragging {
   flex-shrink: 0;
 }
 .sermon-menu-list {
-  left: auto;
-  right: 0;
+  left: 0;
+  right: auto;
   min-width: 160px;
+  max-width: calc(100vw - 32px);
 }
 .sermon-menu-list button.switcher-item {
   width: 100%;
