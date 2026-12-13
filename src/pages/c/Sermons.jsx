@@ -316,6 +316,7 @@ function WeekSermon({ data, channel, base, onChanged }) {
           <span className="thumb-play">
             <Video size={22} />
           </span>
+          {live?.now && live.url === url && <span className="live-badge">● LIVE</span>}
         </a>
       ) : url ? (
         <a className="btn btn-secondary btn-block" href={url} target="_blank" rel="noopener noreferrer">
