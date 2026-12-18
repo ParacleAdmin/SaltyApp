@@ -41,7 +41,7 @@ export function ReportModal({ base, onClose }) {
         method: 'POST',
         body: { body, images, page: pathname, device: navigator.userAgent.slice(0, 300) },
       });
-      toast('보냈어요. 개발자가 확인할 거예요.');
+      toast('보냈어요. 관리자와 개발자가 확인할 거예요.');
       onClose();
     } catch (err) {
       toast(err.message, 'error');
@@ -93,4 +93,84 @@ export function deviceName(ua = '') {
   const os = /iPhone|iPad/.test(ua) ? (ua.includes('iPad') ? 'iPad' : 'iPhone') : /Android/.test(ua) ? 'Android' : /Windows/.test(ua) ? 'Windows' : /Mac OS/.test(ua) ? 'Mac' : '';
   const app = /KAKAOTALK/i.test(ua) ? '카카오톡' : /SamsungBrowser/.test(ua) ? '삼성 인터넷' : /Edg\//.test(ua) ? 'Edge' : /CriOS|Chrome\//.test(ua) ? 'Chrome' : /Safari\//.test(ua) ? 'Safari' : /Firefox\//.test(ua) ? 'Firefox' : '';
   return [os, app].filter(Boolean).join(' · ') || '알 수 없는 기기';
+}
+
+/** 문제 알림 for admins (in 공동체 설정): read, mark 확인함 · 해결됨, or delete. */
+export function ReportsCard() {
+  const { base, reload: reloadCommunity } = useCommunity();
+  const { data, error, reload } = useApi(`${base}/reports`);
+  const fresh = (data || []).filter((r) => r.status === 'new').length;
+
+  useEffect(() => {
+    if (data && location.hash === '#reports') document.getElementById('reports')?.scrollIntoView({ block: 'start' });
+  }, [data]);
+
+  const setStatus = async (r, status) => {
+    try {
+      await api(`${base}/reports/${r.id}`, { method: 'PATCH', body: { status } });
+      reload();
+      reloadCommunity();
+    } catch (err) {
+      toast(err.message, 'error');
+    }
+  };
+  const remove = async (r) => {
+    if (!(await confirmDialog('이 알림을 지울까요?', { danger: true, okText: '지우기' }))) return;
+    try {
+      await api(`${base}/reports/${r.id}`, { method: 'DELETE' });
+      reload();
+      reloadCommunity();
+    } catch (err) {
+      toast(err.message, 'error');
+    }
+  };
+
+  return (
+    <div className="card" id="reports">
+      <p className="card-title">
+        문제 알림 {fresh > 0 && <Badge tone="red">새 알림 {fresh}</Badge>}
+      </p>
+      <p className="muted mt-4">구성원이 더보기(컴퓨터에서는 왼쪽 메뉴 아래)의 '문제 알리기'로 보낸 내용이에요.</p>
+      <ErrorBox error={error} onRetry={reload} />
+      {data && !data.length && <p className="muted small mt-12">아직 받은 알림이 없어요.</p>}
+      <div className="report-list mt-12">
+        {(data || []).map((r) => (
+          <div key={r.id} className={`report-item ${r.status === 'done' ? 'done' : ''}`}>
+            <div className="row between gap-8">
+              <span className="strong">
+                {r.author || '(탈퇴한 사용자)'}
+                {r.member_name && r.member_name !== r.author ? ` · 명부: ${r.member_name}` : ''}
+              </span>
+              <Badge tone={REPORT_STATUS[r.status]?.tone || 'gray'}>{REPORT_STATUS[r.status]?.label || r.status}</Badge>
+            </div>
+            <p className="muted small">
+              {timeAgo(r.created_at)} · {r.created_at.slice(0, 16)} · {deviceName(r.device)}
+              {r.page ? ` · ${r.page}` : ''}
+            </p>
+            <p className="report-body">{r.body}</p>
+            {(r.images || (r.image ? [r.image] : [])).map((u, i) => (
+              <a key={i} href={u} target="_blank" rel="noreferrer">
+                <img className="report-img" src={u} alt={`보낸 화면 캡처 ${i + 1}`} />
+              </a>
+            ))}
+            <div className="row gap-8 mt-8 wrap">
+              {r.status !== 'seen' && (
+                <Button size="sm" variant="secondary" onClick={() => setStatus(r, 'seen')}>
+                  확인함
+                </Button>
+              )}
+              {r.status !== 'done' && (
+                <Button size="sm" variant="secondary" onClick={() => setStatus(r, 'done')}>
+                  해결됨
+                </Button>
+              )}
+              <Button size="sm" variant="danger-ghost" onClick={() => remove(r)}>
+                지우기
+              </Button>
+            </div>
+          </div>
+        ))}
+      </div>
+    </div>
+  );
 }

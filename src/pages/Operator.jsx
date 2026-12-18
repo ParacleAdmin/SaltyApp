@@ -109,6 +109,30 @@ export default function Operator() {
               </label>
             </div>
 
+            <div className="card mb-16">
+              <p className="card-title">메일 알림</p>
+              <p className="muted small mt-4">
+                문제 알림과 새 공동체 신청이 오면 메일로도 알려요.{' '}
+                {data.mail.key && data.mail.to ? '메일 설정이 되어 있어요.' : '아직 메일 설정이 비어 있어요 (RESEND_API_KEY, OPERATOR_EMAILS).'}
+              </p>
+              <Button
+                className="mt-8"
+                size="sm"
+                variant="secondary"
+                onClick={async () => {
+                  try {
+                    const r = await api('/operator/test-mail', { method: 'POST' });
+                    if (r.ok) toast(`테스트 메일을 보냈어요: ${r.to.join(', ')}`);
+                    else toast(r.error, 'error');
+                  } catch (err) {
+                    toast(err.message, 'error');
+                  }
+                }}
+              >
+                테스트 메일 보내기
+              </Button>
+            </div>
+
             {data.communities.some((c) => c.status === 'pending') && (
               <div className="card mb-16">
                 <p className="card-title">

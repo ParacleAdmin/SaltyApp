@@ -303,7 +303,9 @@ contentRouter.get('/posts', async (req, res) => {
   res.json(posts);
 });
 
-/* ---------- 문제 알리기: anyone tells the operator what went wrong (read in 운영자 현황) ---------- */
+/* ---------- 문제 알리기: anyone tells the admins what went wrong ---------- */
+
+const REPORT_STATUSES = ['new', 'seen', 'done'];
 
 contentRouter.post('/reports', async (req, res) => {
   const body = required(req.body.body, '내용', 3000);
@@ -328,12 +330,51 @@ contentRouter.post('/reports', async (req, res) => {
     str(req.body.page, 200),
     str(req.body.device, 300),
   );
-  // The operator is told by e-mail; the admins of the community do not see 문제 알림 any more.
+  // The community's admins read it in 공동체 설정; the operator is told by e-mail and reads every community's in 운영자 현황.
   await notifyOperators(
     `[SaltyApp] 문제 알림 · ${req.c.name}`,
     `${req.c.name} · ${req.user.name} (${req.user.email})\n${str(req.body.page, 200) || ''}\n${str(req.body.device, 300) || ''}\n\n${body}${saved.length ? `\n\n사진 ${saved.length}장은 운영자 현황의 문제 알림에서 볼 수 있어요.` : ''}`,
   );
   res.status(201).json({ id });
+});
+
+/** A report's pictures: its address, or the JSON list kept when there are several. */
+const reportImages = (image) => {
+  if (!image) return [];
+  if (!image.startsWith('[')) return [image];
+  try {
+    return JSON.parse(image).filter((u) => typeof u === 'string');
+  } catch {
+    return [];
+  }
+};
+
+contentRouter.get('/reports', requireAdmin, async (req, res) => {
+  res.json(
+    (
+      await q.all(
+      `SELECT r.id, r.body, r.image, r.page, r.device, r.status, r.created_at, u.name AS author, m.name AS member_name
+       FROM reports r LEFT JOIN users u ON u.id = r.user_id
+       LEFT JOIN memberships ms ON ms.community_id = r.community_id AND ms.user_id = r.user_id
+       LEFT JOIN members m ON m.id = ms.member_id
+       WHERE r.community_id = ? ORDER BY r.status = 'done', r.id DESC`,
+      req.c.id,
+      )
+    ).map((r) => ({ ...r, images: reportImages(r.image) })),
+  );
+});
+
+contentRouter.patch('/reports/:id', requireAdmin, async (req, res) => {
+  const r = await own(req, 'reports', req.params.id);
+  if (!REPORT_STATUSES.includes(req.body.status)) fail(400, '상태를 다시 골라 주세요.');
+  await q.run('UPDATE reports SET status = ? WHERE id = ?', req.body.status, r.id);
+  res.json({ ok: true });
+});
+
+contentRouter.delete('/reports/:id', requireAdmin, async (req, res) => {
+  const r = await own(req, 'reports', req.params.id);
+  await q.run('DELETE FROM reports WHERE id = ?', r.id);
+  res.json({ ok: true });
 });
 
 contentRouter.post('/posts', async (req, res) => {
