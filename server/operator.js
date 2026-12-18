@@ -32,10 +32,11 @@ const operatorList = () =>
  * Tells the operators by e-mail (through Resend, when RESEND_API_KEY is set). It never fails the request that
  * caused it: whatever goes wrong here is only logged. Resend's test sender can mail only the owner of the Resend account.
  */
-export async function notifyOperators(subject, text) {
+export async function sendOperatorMail(subject, text) {
   const key = mailKey();
   const to = operatorList();
-  if (!key || !to.length) return;
+  if (!key) return { ok: false, error: '메일 서비스 키(RESEND_API_KEY)가 설정되어 있지 않아요.' };
+  if (!to.length) return { ok: false, error: '받는 사람(OPERATOR_EMAILS)이 설정되어 있지 않아요.' };
   try {
     const r = await fetch('https://api.resend.com/emails', {
       method: 'POST',
@@ -43,10 +44,24 @@ export async function notifyOperators(subject, text) {
       body: JSON.stringify({ from: 'SaltyApp <onboarding@resend.dev>', to, subject, text }),
       signal: AbortSignal.timeout(8000),
     });
-    if (!r.ok) console.warn('operator mail failed', r.status, await r.text().catch(() => ''));
+    if (r.ok) return { ok: true, to };
+    const detail = await r.text().catch(() => '');
+    console.warn('operator mail failed', r.status, detail);
+    let message = '';
+    try {
+      message = JSON.parse(detail).message || '';
+    } catch {
+      /* not JSON */
+    }
+    return { ok: false, error: `메일 서비스가 거절했어요 (${r.status}) ${message}`.trim() };
   } catch (e) {
     console.warn('operator mail failed', e?.message);
+    return { ok: false, error: `메일을 보내지 못했어요: ${e?.message || e}` };
   }
+}
+
+export async function notifyOperators(subject, text) {
+  await sendOperatorMail(subject, text);
 }
 
 /* ---------- platform settings (table platform_settings; before it exists the defaults hold) ---------- */
@@ -153,9 +168,17 @@ operatorRouter.get('/overview', async (_req, res) => {
     },
     communities: list,
     settings: await settingsOf(),
+    mail: mailState(),
     pending: list.filter((c) => c.status === 'pending').length,
     reports_new: await newReports(),
   });
+});
+
+/** Can mails go out at all (the keys are set)? Never the keys themselves. */
+const mailState = () => ({ key: !!mailKey(), to: operatorList().length });
+
+operatorRouter.post('/test-mail', async (_req, res) => {
+  res.json(await sendOperatorMail('[SaltyApp] 테스트 메일', '이 메일이 보이면 문제 알림과 승인 요청 메일을 받을 수 있어요.'));
 });
 
 const settingsOf = async () => ({
