@@ -195,7 +195,7 @@ async function withRoles(req, members) {
 function editable(req, sc) {
   return {
     editableCellIds: req.isAdmin ? 'all' : req.leaderCellIds,
-    editableUnitIds: sc.myUnits === 'all' ? 'all' : [...sc.myUnits],
+    editableUnitIds: sc.checkUnits === 'all' ? 'all' : [...sc.checkUnits],
     units: sc.units,
   };
 }
