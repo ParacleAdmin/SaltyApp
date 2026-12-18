@@ -34,9 +34,10 @@ export default function ServiceCheck() {
     if (filter !== null || !data) return;
     if (me.isAdmin || me.isPastor) return setFilter('all');
     // Others start at what they look after: all of it when it is more than one 칸·셀.
-    const mine = units.length + (me.leaderCellIds.length ? 1 : 0);
-    if (mine > 1 || (units.length === 0 && me.leaderCellIds.length > 1)) return setFilter('all');
-    setFilter(units.length ? `u${units[0].id}` : (me.leaderCellIds[0] ?? 'all'));
+    const own = data.editableUnitIds === 'all' ? units : units.filter((u) => data.editableUnitIds.includes(u.id)); // 칸 I may mark (the rest I only look at)
+    const mine = own.length + (me.leaderCellIds.length ? 1 : 0);
+    if (mine > 1 || (own.length === 0 && me.leaderCellIds.length > 1)) return setFilter('all');
+    setFilter(own.length ? `u${own[0].id}` : (me.leaderCellIds[0] ?? 'all'));
   }, [data, filter, me, units]);
 
   const editable = (m) =>
@@ -167,7 +168,7 @@ export default function ServiceCheck() {
   const myCells = orderedCells.filter((c) => (seesAll || me.leaderCellIds.includes(c.id)) && data.members.some((m) => inCell(m, c.id)));
   const cellChips = [
     ...(seesAll ? [{ value: 'all', label: '전체' }] : units.length + myCells.length > 1 ? [{ value: 'all', label: '담당 전체' }] : []),
-    ...units.map((u) => ({ value: `u${u.id}`, label: u.name })),
+    ...units.map((u) => ({ value: `u${u.id}`, label: seesAll || data.editableUnitIds === 'all' || data.editableUnitIds?.includes(u.id) ? u.name : `${u.name} · 보기` })),
     ...myCells.map((c) => ({ value: c.id, label: c.name, group: community.group_label ? c.group_name || null : null })),
     ...(seesAll && data.members.some((m) => m.unit_id == null && m.cell_id == null) ? [{ value: 'none', label: '미배정' }] : []),
   ];

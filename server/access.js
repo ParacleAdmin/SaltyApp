@@ -373,7 +373,8 @@ export async function own(req, table, id) {
  * - units: the 칸 the caller may see, in the 조직도's order ([{ id, name }])
  * - myUnits: 'all' (관리자·교역자) or the Set of 칸 the caller is in and every 칸 below them
  * 교역자 are left out of 출석 altogether (with their 교역자 칸).
- * - sees(m), canCheck(m): a 칸's people are seen and checked by those of that 칸 and the 칸 above it;
+ * - sees(m), canCheck(m): a 칸's people are seen by those of that 칸 and the 칸 above it, but marked only by those
+ *   of that very 칸 (the 칸 above only looks);
  *   everyone else as before, by their 셀 (관리자 every one, 교역자 sees every one).
  */
 export async function attendanceScope(req) {
@@ -394,9 +395,11 @@ export async function attendanceScope(req) {
     const had = unitOf.get(r.member_id);
     if (had == null || order.get(r.unit_id) < order.get(had)) unitOf.set(r.member_id, r.unit_id);
   }
-  let myUnits = 'all';
+  let myUnits = 'all'; // the 칸 whose people the caller sees: their own and every 칸 below
+  let checkUnits = 'all'; // the 칸 whose people the caller may mark: only the ones they are in themselves
   if (!req.isAdmin && !req.isPastor) {
-    myUnits = new Set(req.myMember ? rows.filter((r) => r.member_id === req.myMember.id).map((r) => r.unit_id) : []);
+    checkUnits = new Set(req.myMember ? rows.filter((r) => r.member_id === req.myMember.id && order.has(r.unit_id)).map((r) => r.unit_id) : []);
+    myUnits = new Set(checkUnits);
     for (const u of tree) if (myUnits.has(u.parent_id)) myUnits.add(u.id);
   }
   const all = myUnits === 'all';
@@ -404,6 +407,7 @@ export async function attendanceScope(req) {
   const scope = {
     unitOf,
     myUnits,
+    checkUnits,
     units: tree.filter((u) => all || myUnits.has(u.id)).map(({ id, name }) => ({ id, name })),
     sees(m) {
       if (pastors.has(m.id)) return false;
@@ -414,7 +418,7 @@ export async function attendanceScope(req) {
     canCheck(m) {
       if (req.isAdmin) return true;
       const u = unitOf.get(m.id);
-      if (u != null) return all || myUnits.has(u);
+      if (u != null) return checkUnits === 'all' || checkUnits.has(u);
       return inCell(m);
     },
   };
